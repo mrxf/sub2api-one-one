@@ -1,32 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-  <title id="title">Sub2API</title>
-  <desc id="desc">An interlocking S symbol representing subscription routing into APIs.</desc>
+  <title id="title">妙计AI · One One</title>
+  <desc id="desc">Interlocking mint-to-cobalt kinetic ribbons forming MJ and twin 1:1 parallel paths with an AI star accent.</desc>
   <defs>
-    <linearGradient id="s2a-bg" x1="72" y1="44" x2="442" y2="478" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#142B56"/>
+    <linearGradient id="mj-bg" x1="60" y1="36" x2="452" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#163061"/>
       <stop offset=".52" stop-color="#0A1A39"/>
       <stop offset="1" stop-color="#061127"/>
     </linearGradient>
-    <radialGradient id="s2a-ambient" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(168 92) rotate(51) scale(342 382)">
-      <stop stop-color="#3E68B0" stop-opacity=".28"/>
+    <radialGradient id="mj-ambient" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(168 96) rotate(51) scale(340 380)">
+      <stop stop-color="#3E68B0" stop-opacity=".34"/>
       <stop offset="1" stop-color="#3E68B0" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="s2a-brand" x1="4" y1="4" x2="20" y2="20" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#79F4BD"/>
-      <stop offset=".48" stop-color="#39D9E7"/>
+    <linearGradient id="mj-rib-l" x1="112" y1="120" x2="296" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#79F4BD"/>
+      <stop offset=".55" stop-color="#39D9E7"/>
+      <stop offset="1" stop-color="#3882F6"/>
+    </linearGradient>
+    <linearGradient id="mj-rib-r" x1="392" y1="120" x2="220" y2="392" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#E0F2FE"/>
+      <stop offset=".4" stop-color="#39D9E7"/>
       <stop offset="1" stop-color="#3875F6"/>
     </linearGradient>
-    <filter id="s2a-shadow" x="-25%" y="-25%" width="150%" height="165%" color-interpolation-filters="sRGB">
-      <feDropShadow dx="0" dy=".55" stdDeviation=".65" flood-color="#020817" flood-opacity=".34"/>
+    <filter id="mj-shadow" x="-25%" y="-25%" width="150%" height="155%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="9" stdDeviation="10" flood-color="#020817" flood-opacity=".42"/>
     </filter>
   </defs>
 
-  <rect x="16" y="16" width="480" height="480" rx="120" fill="url(#s2a-bg)"/>
-  <rect x="16" y="16" width="480" height="480" rx="120" fill="url(#s2a-ambient)"/>
-  <rect x="16.75" y="16.75" width="478.5" height="478.5" rx="119.25" fill="none" stroke="#A5BFFF" stroke-opacity=".16" stroke-width="1.5"/>
+  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#mj-bg)"/>
+  <rect x="16" y="16" width="480" height="480" rx="116" fill="url(#mj-ambient)"/>
+  <rect x="17.5" y="17.5" width="477" height="477" rx="114.5" fill="none" stroke="#A5BFFF" stroke-opacity=".28" stroke-width="2.5"/>
 
-  <g transform="translate(52 52) scale(17)" fill="none" stroke="url(#s2a-brand)" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.7" filter="url(#s2a-shadow)">
-    <path d="m19.25 7.65-2.55-3.2a1.33 1.33 0 0 0-1.03-.5H8.58c-.34 0-.67.13-.91.37L4.15 7.65c-.93.88-.6 1.52.65 2.3l9.55 5.97"/>
-    <path d="m4.75 16.35 2.55 3.2c.25.31.63.5 1.03.5h7.09c.34 0 .67-.13.91-.37l3.52-3.33c.93-.88.6-1.52-.65-2.3L9.65 8.08"/>
+  <g filter="url(#mj-shadow)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 116 168 L 152 132 L 152 356" stroke="url(#mj-rib-l)" stroke-width="42"/>
+    <path d="M 152 132 L 246 250 L 296 196" stroke="url(#mj-rib-l)" stroke-width="42"/>
+    <path d="M 342 166 L 378 132 L 378 296 C 378 346 342 380 292 380 L 234 380" stroke="url(#mj-rib-r)" stroke-width="42"/>
+    <path d="M 254 114 C 256 132 263 139 281 141 C 263 143 256 150 254 168 C 252 150 245 143 227 141 C 245 139 252 132 254 114 Z" fill="#79F4BD" stroke="none"/>
   </g>
 </svg>
