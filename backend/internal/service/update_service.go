@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -25,12 +26,14 @@ import (
 var (
 	ErrNoUpdateAvailable         = infraerrors.Conflict("ALREADY_UP_TO_DATE", "no update available; current version is latest")
 	ErrRollbackVersionNotAllowed = infraerrors.BadRequest("ROLLBACK_VERSION_NOT_ALLOWED", "version is not in the allowed rollback list")
+	ErrGitHubReleaseNotFound     = errors.New("github release not found")
 )
 
 const (
-	updateCacheKey = "update_check_cache"
-	updateCacheTTL = 1200 // 20 minutes
-	githubRepo     = "Wei-Shaw/sub2api"
+	updateCacheKey          = "update_check_cache"
+	updateCacheTTL          = 1200 // 20 minutes
+	defaultUpdateGitHubRepo = "mrxf/sub2api-one-one"
+	updateGitHubRepoEnvKey  = "UPDATE_GITHUB_REPO"
 
 	// Security: allowed download domains for updates
 	allowedDownloadHost = "github.com"
@@ -65,15 +68,38 @@ type UpdateService struct {
 	githubClient   GitHubReleaseClient
 	currentVersion string
 	buildType      string // "source" for manual builds, "release" for CI builds
+	githubRepo     string
+	updateDisabled bool
+}
+
+// resolveUpdateGitHubRepo resolves the target GitHub repository from raw env input.
+// Empty falls back to defaultUpdateGitHubRepo; "disabled"/"off"/"none"/"false" disables updates.
+func resolveUpdateGitHubRepo(raw string) (repo string, disabled bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return defaultUpdateGitHubRepo, false
+	}
+	switch strings.ToLower(trimmed) {
+	case "disabled", "disable", "off", "none", "false", "0":
+		return "", true
+	}
+	parts := strings.Split(trimmed, "/")
+	if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
+		return defaultUpdateGitHubRepo, false
+	}
+	return strings.TrimSpace(parts[0]) + "/" + strings.TrimSpace(parts[1]), false
 }
 
 // NewUpdateService creates a new UpdateService
 func NewUpdateService(cache UpdateCache, githubClient GitHubReleaseClient, version, buildType string) *UpdateService {
+	repo, disabled := resolveUpdateGitHubRepo(os.Getenv(updateGitHubRepoEnvKey))
 	return &UpdateService{
 		cache:          cache,
 		githubClient:   githubClient,
 		currentVersion: version,
 		buildType:      buildType,
+		githubRepo:     repo,
+		updateDisabled: disabled,
 	}
 }
 
@@ -131,6 +157,15 @@ type GitHubAsset struct {
 
 // CheckUpdate checks for available updates
 func (s *UpdateService) CheckUpdate(ctx context.Context, force bool) (*UpdateInfo, error) {
+	if s.updateDisabled {
+		return &UpdateInfo{
+			CurrentVersion: s.currentVersion,
+			LatestVersion:  s.currentVersion,
+			HasUpdate:      false,
+			BuildType:      s.buildType,
+		}, nil
+	}
+
 	// Try cache first
 	if !force {
 		if cached, err := s.getFromCache(ctx); err == nil && cached != nil {
@@ -163,12 +198,16 @@ func (s *UpdateService) CheckUpdate(ctx context.Context, force bool) (*UpdateInf
 // PerformUpdate downloads and applies the update
 // Uses atomic file replacement pattern for safe in-place updates
 func (s *UpdateService) PerformUpdate(ctx context.Context) error {
+	if s.updateDisabled {
+		return ErrNoUpdateAvailable
+	}
+
 	info, err := s.CheckUpdate(ctx, true)
 	if err != nil {
 		return err
 	}
 
-	if !info.HasUpdate {
+	if !info.HasUpdate || info.ReleaseInfo == nil {
 		return ErrNoUpdateAvailable
 	}
 
@@ -197,12 +236,12 @@ func (s *UpdateService) applyReleaseAssets(ctx context.Context, releaseAssets []
 		return fmt.Errorf("no compatible release found for %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
 
-	// SECURITY: Validate download URL is from trusted domain
-	if err := validateDownloadURL(downloadURL); err != nil {
+	// SECURITY: Validate download URL is from trusted domain and matches configured repository
+	if err := validateDownloadURLForRepo(downloadURL, s.githubRepo); err != nil {
 		return fmt.Errorf("invalid download URL: %w", err)
 	}
 	if checksumURL != "" {
-		if err := validateDownloadURL(checksumURL); err != nil {
+		if err := validateDownloadURLForRepo(checksumURL, s.githubRepo); err != nil {
 			return fmt.Errorf("invalid checksum URL: %w", err)
 		}
 	}
@@ -307,8 +346,14 @@ func (s *UpdateService) Rollback() error {
 // strictly older than the current version (the current version itself is excluded),
 // newest first. Draft and prerelease entries are skipped.
 func (s *UpdateService) ListRollbackVersions(ctx context.Context) ([]RollbackVersion, error) {
+	if s.updateDisabled {
+		return []RollbackVersion{}, nil
+	}
 	releases, err := s.fetchRollbackCandidates(ctx)
 	if err != nil {
+		if errors.Is(err, ErrGitHubReleaseNotFound) {
+			return []RollbackVersion{}, nil
+		}
 		return nil, err
 	}
 
@@ -327,6 +372,9 @@ func (s *UpdateService) ListRollbackVersions(ctx context.Context) ([]RollbackVer
 // The target must be one of the versions returned by ListRollbackVersions;
 // anything else (including the current version) is rejected.
 func (s *UpdateService) RollbackToVersion(ctx context.Context, version string) error {
+	if s.updateDisabled {
+		return ErrRollbackVersionNotAllowed
+	}
 	target := strings.TrimPrefix(strings.TrimSpace(version), "v")
 	if target == "" {
 		return ErrRollbackVersionNotAllowed
@@ -363,7 +411,10 @@ func (s *UpdateService) RollbackToVersion(ctx context.Context, version string) e
 // fetchRollbackCandidates fetches recent releases and keeps the newest
 // maxRollbackVersions entries strictly older than the current version.
 func (s *UpdateService) fetchRollbackCandidates(ctx context.Context) ([]*GitHubRelease, error) {
-	releases, err := s.githubClient.FetchRecentReleases(ctx, githubRepo, rollbackFetchPageSize)
+	if s.updateDisabled || s.githubRepo == "" {
+		return nil, nil
+	}
+	releases, err := s.githubClient.FetchRecentReleases(ctx, s.githubRepo, rollbackFetchPageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -400,8 +451,19 @@ func (s *UpdateService) fetchRollbackCandidates(ctx context.Context) ([]*GitHubR
 }
 
 func (s *UpdateService) fetchLatestRelease(ctx context.Context) (*UpdateInfo, error) {
-	release, err := s.githubClient.FetchLatestRelease(ctx, githubRepo)
+	release, err := s.githubClient.FetchLatestRelease(ctx, s.githubRepo)
 	if err != nil {
+		// Fork repos that deploy via Docker / GHCR may have no GitHub Releases yet (404).
+		// Report up-to-date without surfacing an update warning or button.
+		if errors.Is(err, ErrGitHubReleaseNotFound) {
+			return &UpdateInfo{
+				CurrentVersion: s.currentVersion,
+				LatestVersion:  s.currentVersion,
+				HasUpdate:      false,
+				Cached:         false,
+				BuildType:      s.buildType,
+			}, nil
+		}
 		return nil, err
 	}
 
@@ -442,9 +504,20 @@ func (s *UpdateService) getArchiveName() string {
 	return fmt.Sprintf("%s_%s", osName, arch)
 }
 
-// validateDownloadURL checks if the URL is from an allowed domain
-// SECURITY: This prevents SSRF and ensures downloads only come from trusted GitHub domains
+// validateDownloadURL checks if the URL is from an allowed domain for the default repository.
 func validateDownloadURL(rawURL string) error {
+	return validateDownloadURLForRepo(rawURL, defaultUpdateGitHubRepo)
+}
+
+// validateDownloadURLForRepo checks if the URL is from an allowed GitHub domain
+// and, for github.com URLs, belongs strictly to the configured owner/repo.
+// SECURITY: This prevents SSRF and prevents a fork from accidentally downloading
+// upstream/official binaries.
+func validateDownloadURLForRepo(rawURL, repo string) error {
+	if strings.TrimSpace(repo) == "" {
+		return fmt.Errorf("update repository is not configured")
+	}
+
 	parsedURL, err := url.Parse(rawURL)
 	if err != nil {
 		return fmt.Errorf("invalid URL: %w", err)
@@ -456,13 +529,18 @@ func validateDownloadURL(rawURL string) error {
 	}
 
 	// Check against allowed hosts
-	host := parsedURL.Host
-	// GitHub release URLs can be from github.com or objects.githubusercontent.com
-	if host != allowedDownloadHost &&
-		!strings.HasSuffix(host, "."+allowedDownloadHost) &&
-		host != allowedAssetHost &&
-		!strings.HasSuffix(host, "."+allowedAssetHost) {
-		return fmt.Errorf("download from untrusted host: %s", host)
+	host := strings.ToLower(parsedURL.Host)
+	isGitHubHost := host == allowedDownloadHost || strings.HasSuffix(host, "."+allowedDownloadHost)
+	isAssetHost := host == allowedAssetHost || strings.HasSuffix(host, "."+allowedAssetHost)
+	if !isGitHubHost && !isAssetHost {
+		return fmt.Errorf("download from untrusted host: %s", parsedURL.Host)
+	}
+
+	if isGitHubHost {
+		expectedPrefix := "/" + strings.ToLower(strings.TrimSpace(repo)) + "/releases/download/"
+		if !strings.HasPrefix(strings.ToLower(parsedURL.Path), expectedPrefix) {
+			return fmt.Errorf("download URL path %q does not belong to repository %s", parsedURL.Path, repo)
+		}
 	}
 
 	return nil
@@ -600,12 +678,17 @@ func (s *UpdateService) getFromCache(ctx context.Context) (*UpdateInfo, error) {
 	}
 
 	var cached struct {
+		Repo        string       `json:"repo"`
 		Latest      string       `json:"latest"`
 		ReleaseInfo *ReleaseInfo `json:"release_info"`
 		Timestamp   int64        `json:"timestamp"`
 	}
 	if err := json.Unmarshal([]byte(data), &cached); err != nil {
 		return nil, err
+	}
+
+	if !strings.EqualFold(strings.TrimSpace(cached.Repo), strings.TrimSpace(s.githubRepo)) {
+		return nil, fmt.Errorf("cache repo mismatch")
 	}
 
 	if time.Now().Unix()-cached.Timestamp > updateCacheTTL {
@@ -624,10 +707,12 @@ func (s *UpdateService) getFromCache(ctx context.Context) (*UpdateInfo, error) {
 
 func (s *UpdateService) saveToCache(ctx context.Context, info *UpdateInfo) {
 	cacheData := struct {
+		Repo        string       `json:"repo"`
 		Latest      string       `json:"latest"`
 		ReleaseInfo *ReleaseInfo `json:"release_info"`
 		Timestamp   int64        `json:"timestamp"`
 	}{
+		Repo:        s.githubRepo,
 		Latest:      info.LatestVersion,
 		ReleaseInfo: info.ReleaseInfo,
 		Timestamp:   time.Now().Unix(),
