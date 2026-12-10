@@ -1,98 +1,108 @@
 /**
- * Sub2API Skin: Professional ("pro") — Default System Skin
- * Style Direction: Stripe / GitHub Enterprise Slate-Blue
+ * Sub2API Skin: Claude Warm Editorial ("pro") — Default System Skin
+ * Style Direction: Anthropic Claude.ai & Claude Console (Warm Parchment / Warm Charcoal + Terracotta)
  *
  * Activation: Active by default via `html:not([data-skin='default'])` and `<html data-skin="pro">`
  *             (supports both Light and `.dark` modes; set `data-skin="default"` to restore legacy Teal skin)
  * Design Principles:
- *   1. Authoritative cobalt-slate primary palette + cool architectural gray/charcoal surfaces
- *   2. Crisp 1px structural borders instead of frosted glass, mesh gradients, or neon glows
- *   3. Taut enterprise geometry (6px controls, 8px containers) & tabular numeric alignment
- *   4. 100% pure CSS — zero Vue template / DOM element modifications required
+ *   1. Anthropic warm parchment (#FAF9F5) light canvas & warm charcoal (#191816) dark canvas — zero cold blue-slate
+ *   2. Iconic Claude terracotta clay (#D97757) primary accent paired with warm stone neutrals
+ *   3. Calm, generous organic geometry (10px controls, 12px nested panels, 16px containers, pill badges)
+ *   4. Whisper-thin 1px warm hairline borders, subtle shadows, editorial typography & tabular numerals
  */
 
 /* ==========================================================================
-   1. Design Tokens (Light & Dark Palettes)
+   1. Design Tokens (Claude Warm Light & Warm Charcoal Dark Palettes)
    ========================================================================== */
 
 html:not([data-skin='default']) {
-  /* Primary — Executive Cobalt / Slate-Blue (Stripe & GitHub Primer inspired) */
-  --color-primary-50: 243 246 252;
-  --color-primary-100: 229 237 250;
-  --color-primary-200: 202 218 245;
-  --color-primary-300: 154 186 237;
-  --color-primary-400: 96 144 224;
-  --color-primary-500: 47 102 201;
-  --color-primary-600: 31 81 176;
-  --color-primary-700: 24 65 145;
-  --color-primary-800: 21 53 117;
-  --color-primary-900: 19 43 92;
-  --color-primary-950: 12 26 56;
+  /* Primary — Anthropic Claude Terracotta / Clay (#D97757) */
+  --color-primary-50: 253 244 240;
+  --color-primary-100: 249 229 220;
+  --color-primary-200: 243 203 185;
+  --color-primary-300: 235 168 140;
+  --color-primary-400: 226 138 107;
+  --color-primary-500: 217 119 87;
+  --color-primary-600: 198 100 68;
+  --color-primary-700: 168 80 53;
+  --color-primary-800: 134 64 43;
+  --color-primary-900: 104 51 35;
+  --color-primary-950: 58 26 16;
 
-  /* Accent — Cool Architectural Slate */
-  --color-accent-50: 246 248 250;
-  --color-accent-100: 238 241 245;
-  --color-accent-200: 216 222 228;
-  --color-accent-300: 191 199 208;
-  --color-accent-400: 140 149 159;
-  --color-accent-500: 89 99 110;
-  --color-accent-600: 66 74 83;
-  --color-accent-700: 47 54 61;
-  --color-accent-800: 31 35 40;
-  --color-accent-900: 20 25 31;
-  --color-accent-950: 13 17 23;
+  /* Accent — Warm Stone Neutral */
+  --color-accent-50: 250 249 245;
+  --color-accent-100: 243 240 232;
+  --color-accent-200: 230 226 216;
+  --color-accent-300: 213 207 194;
+  --color-accent-400: 155 149 137;
+  --color-accent-500: 115 110 100;
+  --color-accent-600: 89 85 77;
+  --color-accent-700: 66 62 56;
+  --color-accent-800: 40 38 34;
+  --color-accent-900: 20 20 19;
+  --color-accent-950: 12 12 11;
 
-  /* Neutral Gray — GitHub Primer / Stripe Cool Neutral */
-  --color-gray-50: 246 248 250;
-  --color-gray-100: 238 241 245;
-  --color-gray-200: 216 222 228;
-  --color-gray-300: 191 199 208;
-  --color-gray-400: 140 149 159;
-  --color-gray-500: 89 99 110;
-  --color-gray-600: 66 74 83;
-  --color-gray-700: 47 54 61;
-  --color-gray-800: 31 35 40;
-  --color-gray-900: 20 25 31;
-  --color-gray-950: 11 15 20;
+  /* Neutral Gray — Anthropic Warm Parchment & Stone */
+  --color-gray-50: 250 249 245;
+  --color-gray-100: 243 240 232;
+  --color-gray-200: 230 226 216;
+  --color-gray-300: 213 207 194;
+  --color-gray-400: 155 149 137;
+  --color-gray-500: 115 110 100;
+  --color-gray-600: 89 85 77;
+  --color-gray-700: 66 62 56;
+  --color-gray-800: 40 38 34;
+  --color-gray-900: 20 20 19;
+  --color-gray-950: 12 12 11;
 
-  /* Dark Scale — Low-glare Charcoal-Slate (GitHub Dark / Stripe Dark) */
-  --color-dark-50: 240 246 252;
-  --color-dark-100: 230 237 243;
-  --color-dark-200: 201 209 217;
-  --color-dark-300: 175 184 193;
-  --color-dark-400: 139 148 158;
-  --color-dark-500: 110 118 129;
-  --color-dark-600: 61 68 77;
-  --color-dark-700: 48 54 61;
-  --color-dark-800: 28 33 40;
-  --color-dark-900: 22 27 34;
-  --color-dark-950: 13 17 23;
+  /* Dark Scale — Anthropic Warm Charcoal (zero cool blue tint) */
+  --color-dark-50: 247 245 240;
+  --color-dark-100: 237 234 226;
+  --color-dark-200: 213 207 194;
+  --color-dark-300: 188 182 170;
+  --color-dark-400: 157 152 142;
+  --color-dark-500: 126 121 112;
+  --color-dark-600: 75 71 64;
+  --color-dark-700: 56 53 48;
+  --color-dark-800: 43 41 38;
+  --color-dark-900: 34 33 30;
+  --color-dark-950: 25 24 22;
 
   /* Surface, Radius & Elevation Tokens */
+  --surface-canvas: 250 249 245;
+  --surface-sidebar: 244 241 234;
   --surface-card: 255 255 255;
-  --radius-control: 6px;
-  --radius-container: 8px;
+  --surface-subtle: 246 244 238;
 
-  --shadow-card: 0 1px 2px rgba(20, 25, 31, 0.04);
-  --shadow-card-hover: 0 2px 6px rgba(20, 25, 31, 0.07);
-  --shadow-glass: 0 1px 3px rgba(20, 25, 31, 0.06), 0 1px 2px rgba(20, 25, 31, 0.04);
-  --shadow-glass-sm: 0 1px 2px rgba(20, 25, 31, 0.05);
-  --shadow-glow: 0 1px 2px rgba(20, 25, 31, 0.08);
-  --shadow-glow-lg: 0 4px 12px rgba(20, 25, 31, 0.1);
+  --radius-control: 10px;
+  --radius-inner: 12px;
+  --radius-container: 16px;
+  --radius-pill: 9999px;
 
-  --bg-gradient-primary: linear-gradient(180deg, rgb(47 102 201) 0%, rgb(31 81 176) 100%);
+  --shadow-card: 0 1px 2px rgba(20, 20, 19, 0.04);
+  --shadow-card-hover: 0 4px 16px rgba(20, 20, 19, 0.06), 0 1px 2px rgba(20, 20, 19, 0.04);
+  --shadow-glass: 0 2px 10px rgba(20, 20, 19, 0.05), 0 1px 2px rgba(20, 20, 19, 0.03);
+  --shadow-glass-sm: 0 1px 3px rgba(20, 20, 19, 0.04);
+  --shadow-glow: 0 2px 8px rgba(217, 119, 87, 0.16);
+  --shadow-glow-lg: 0 8px 24px rgba(20, 20, 19, 0.08);
+
+  --bg-gradient-primary: linear-gradient(180deg, rgb(217 119 87) 0%, rgb(198 100 68) 100%);
   --bg-mesh-gradient: none;
-  --settings-tab-indicator: rgb(var(--color-primary-600));
+  --settings-tab-indicator: rgb(var(--color-primary-500));
 }
 
 html:not([data-skin='default']).dark {
-  --surface-card: 22 27 34;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-card-hover: 0 3px 10px rgba(0, 0, 0, 0.36);
-  --shadow-glass: 0 2px 8px rgba(0, 0, 0, 0.36);
-  --shadow-glass-sm: 0 1px 3px rgba(0, 0, 0, 0.28);
-  --shadow-glow: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --shadow-glow-lg: 0 4px 14px rgba(0, 0, 0, 0.45);
+  --surface-canvas: 25 24 22;
+  --surface-sidebar: 29 28 25;
+  --surface-card: 34 33 30;
+  --surface-subtle: 41 39 36;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --shadow-card-hover: 0 6px 20px rgba(0, 0, 0, 0.34);
+  --shadow-glass: 0 4px 14px rgba(0, 0, 0, 0.32);
+  --shadow-glass-sm: 0 1px 4px rgba(0, 0, 0, 0.24);
+  --shadow-glow: 0 2px 8px rgba(217, 119, 87, 0.22);
+  --shadow-glow-lg: 0 8px 24px rgba(0, 0, 0, 0.42);
   --settings-tab-indicator: rgb(var(--color-primary-400));
 }
 
@@ -101,18 +111,38 @@ html:not([data-skin='default']).dark {
    ========================================================================== */
 
 html:not([data-skin='default']) body {
-  background-color: rgb(var(--color-gray-50));
+  background-color: rgb(var(--surface-canvas));
   color: rgb(var(--color-gray-900));
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
-  letter-spacing: -0.006em;
+  letter-spacing: -0.008em;
+  line-height: 1.55;
 }
 
 html:not([data-skin='default']).dark body {
-  background-color: rgb(var(--color-dark-950));
+  background-color: rgb(var(--surface-canvas));
   color: rgb(var(--color-dark-100));
 }
 
-/* Strip decorative ambient orbs, grid meshes, and gradient headline fills */
+/* Warm selection & subtle scrollbars */
+html:not([data-skin='default']) ::selection {
+  background-color: rgb(var(--color-primary-500) / 0.18);
+  color: rgb(var(--color-gray-900));
+}
+
+html:not([data-skin='default']).dark ::selection {
+  background-color: rgb(var(--color-primary-400) / 0.26);
+  color: rgb(var(--color-dark-50));
+}
+
+html:not([data-skin='default']) *:hover::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--color-gray-400) / 0.35);
+}
+
+html:not([data-skin='default']).dark *:hover::-webkit-scrollbar-thumb {
+  background-color: rgb(var(--color-dark-500) / 0.4);
+}
+
+/* Strip decorative ambient orbs, neon grid meshes, and gradient headline fills */
 html:not([data-skin='default']) .bg-mesh-gradient {
   background-image: none !important;
 }
@@ -133,16 +163,17 @@ html:not([data-skin='default']).dark .text-gradient {
   color: rgb(var(--color-dark-50)) !important;
 }
 
-/* Enterprise typography hierarchy & numeric alignment */
+/* Editorial typography hierarchy & tabular numeric alignment */
 html:not([data-skin='default']) .page-title,
 html:not([data-skin='default']) h1 {
-  letter-spacing: -0.022em;
+  letter-spacing: -0.024em;
   font-weight: 600;
 }
 
 html:not([data-skin='default']) h2,
+html:not([data-skin='default']) h3,
 html:not([data-skin='default']) .modal-title {
-  letter-spacing: -0.015em;
+  letter-spacing: -0.016em;
   font-weight: 600;
 }
 
@@ -152,35 +183,38 @@ html:not([data-skin='default']) .table-wrapper td {
   font-variant-numeric: tabular-nums;
 }
 
-/* Converge oversized utility radii to crisp architectural proportions */
-html:not([data-skin='default']) .rounded-3xl,
+/* Harmonize utility radii into Claude's calm organic proportions */
+html:not([data-skin='default']) .rounded-3xl {
+  border-radius: 20px;
+}
+
 html:not([data-skin='default']) .rounded-2xl {
   border-radius: var(--radius-container);
 }
 
 html:not([data-skin='default']) .rounded-xl {
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-inner);
 }
 
 /* ==========================================================================
-   3. Glass Replacement -> Crisp Opaque Architectural Surfaces
+   3. Glass Replacement -> Warm Translucent / Crisp Editorial Surfaces
    ========================================================================== */
 
 html:not([data-skin='default']) .glass {
-  background-color: #ffffff;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  background-color: rgb(var(--surface-canvas) / 0.92);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border-color: rgb(var(--color-gray-200));
 }
 
 html:not([data-skin='default']).dark .glass {
-  background-color: rgb(var(--color-dark-900));
+  background-color: rgb(var(--surface-canvas) / 0.92);
   border-color: rgb(var(--color-dark-700));
 }
 
 html:not([data-skin='default']) .glass-card,
 html:not([data-skin='default']) .card-glass {
-  background-color: #ffffff;
+  background-color: rgb(var(--surface-card));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   border-radius: var(--radius-container);
@@ -190,59 +224,53 @@ html:not([data-skin='default']) .card-glass {
 
 html:not([data-skin='default']).dark .glass-card,
 html:not([data-skin='default']).dark .card-glass {
-  background-color: rgb(var(--color-dark-900));
+  background-color: rgb(var(--surface-card));
   border-color: rgb(var(--color-dark-700));
 }
 
 /* ==========================================================================
-   4. Buttons (Stripe / GitHub Primer Tactile Precision)
+   4. Buttons (Claude Tactile Warmth & Restraint)
    ========================================================================== */
 
 html:not([data-skin='default']) .btn {
   border-radius: var(--radius-control);
-  padding: 0.5rem 0.875rem;
+  padding: 0.5625rem 1rem;
   font-weight: 500;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.006em;
   transition:
-    background-color 0.14s ease,
-    border-color 0.14s ease,
-    color 0.14s ease,
-    box-shadow 0.14s ease;
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
 }
 
 html:not([data-skin='default']) .btn:active:not(:disabled) {
-  transform: none;
+  transform: scale(0.99);
 }
 
 html:not([data-skin='default']) .btn:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgb(var(--color-primary-500) / 0.22);
+  box-shadow: 0 0 0 3px rgb(var(--color-primary-500) / 0.24);
 }
 
 html:not([data-skin='default']) .btn-primary {
   background-image: none;
-  background-color: rgb(var(--color-primary-600));
+  background-color: rgb(var(--color-primary-500));
   color: #ffffff;
-  border: 1px solid rgba(15, 23, 42, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    0 1px 2px rgba(20, 25, 31, 0.08);
+  border: 1px solid rgb(var(--color-primary-600) / 0.35);
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.08);
 }
 
 html:not([data-skin='default']) .btn-primary:hover:not(:disabled) {
   background-image: none;
-  background-color: rgb(var(--color-primary-700));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 1px 3px rgba(20, 25, 31, 0.12);
+  background-color: rgb(var(--color-primary-600));
+  box-shadow: 0 2px 6px rgba(198, 100, 68, 0.22);
 }
 
 html:not([data-skin='default']).dark .btn-primary {
   background-color: rgb(var(--color-primary-500));
-  border-color: rgba(240, 246, 252, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 1px 2px rgba(0, 0, 0, 0.3);
+  border-color: rgba(255, 250, 245, 0.1);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
 html:not([data-skin='default']).dark .btn-primary:hover:not(:disabled) {
@@ -253,24 +281,24 @@ html:not([data-skin='default']) .btn-secondary {
   background-color: #ffffff;
   color: rgb(var(--color-gray-800));
   border: 1px solid rgb(var(--color-gray-200));
-  box-shadow: 0 1px 1px rgba(20, 25, 31, 0.04);
+  box-shadow: 0 1px 1px rgba(20, 20, 19, 0.03);
 }
 
 html:not([data-skin='default']) .btn-secondary:hover:not(:disabled) {
-  background-color: rgb(var(--color-gray-50));
+  background-color: rgb(var(--surface-subtle));
   border-color: rgb(var(--color-gray-300));
 }
 
 html:not([data-skin='default']).dark .btn-secondary {
-  background-color: rgb(33 38 45);
+  background-color: rgb(var(--color-dark-800));
   color: rgb(var(--color-dark-100));
   border-color: rgb(var(--color-dark-600));
-  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.2);
+  box-shadow: none;
 }
 
 html:not([data-skin='default']).dark .btn-secondary:hover:not(:disabled) {
-  background-color: rgb(41 47 56);
-  border-color: rgb(84 93 104);
+  background-color: rgb(52 49 45);
+  border-color: rgb(92 87 79);
 }
 
 html:not([data-skin='default']) .btn-ghost {
@@ -295,91 +323,85 @@ html:not([data-skin='default']).dark .btn-ghost:hover:not(:disabled) {
 
 html:not([data-skin='default']) .btn-danger {
   background-image: none;
-  background-color: #cf222e;
-  border: 1px solid rgba(20, 25, 31, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 1px 2px rgba(20, 25, 31, 0.08);
+  background-color: #c84b31;
+  border: 1px solid rgba(20, 20, 19, 0.1);
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.08);
 }
 
 html:not([data-skin='default']) .btn-danger:hover:not(:disabled) {
   background-image: none;
-  background-color: #a40e26;
-  box-shadow: 0 1px 3px rgba(20, 25, 31, 0.12);
+  background-color: #af3d26;
+  box-shadow: 0 2px 6px rgba(200, 75, 49, 0.22);
 }
 
 html:not([data-skin='default']).dark .btn-danger {
-  background-color: #da3633;
-  border-color: rgba(240, 246, 252, 0.12);
+  background-color: #d45239;
+  border-color: rgba(255, 250, 245, 0.1);
 }
 
 html:not([data-skin='default']).dark .btn-danger:hover:not(:disabled) {
-  background-color: #b62324;
+  background-color: #be442c;
 }
 
 html:not([data-skin='default']) .btn-success {
   background-image: none;
-  background-color: #1a7f37;
-  border: 1px solid rgba(20, 25, 31, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 1px 2px rgba(20, 25, 31, 0.08);
+  background-color: #2d7a56;
+  border: 1px solid rgba(20, 20, 19, 0.1);
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.08);
 }
 
 html:not([data-skin='default']) .btn-success:hover:not(:disabled) {
   background-image: none;
-  background-color: #116329;
-  box-shadow: 0 1px 3px rgba(20, 25, 31, 0.12);
+  background-color: #236345;
+  box-shadow: 0 2px 6px rgba(45, 122, 86, 0.2);
 }
 
 html:not([data-skin='default']).dark .btn-success {
-  background-color: #238636;
-  border-color: rgba(240, 246, 252, 0.12);
+  background-color: #2f855c;
+  border-color: rgba(255, 250, 245, 0.1);
 }
 
 html:not([data-skin='default']).dark .btn-success:hover:not(:disabled) {
-  background-color: #2ea043;
+  background-color: #389a6b;
 }
 
 html:not([data-skin='default']) .btn-warning {
   background-image: none;
-  background-color: #bf8700;
-  border: 1px solid rgba(20, 25, 31, 0.14);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.12),
-    0 1px 2px rgba(20, 25, 31, 0.08);
+  background-color: #c47f17;
+  border: 1px solid rgba(20, 20, 19, 0.1);
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.08);
 }
 
 html:not([data-skin='default']) .btn-warning:hover:not(:disabled) {
   background-image: none;
-  background-color: #9a6700;
-  box-shadow: 0 1px 3px rgba(20, 25, 31, 0.12);
+  background-color: #a86a10;
+  box-shadow: 0 2px 6px rgba(196, 127, 23, 0.2);
 }
 
-/* Remove colored neon shadows on payment brand buttons */
+/* Remove loud neon shadows on payment brand buttons */
 html:not([data-skin='default']) .btn-stripe,
 html:not([data-skin='default']) .btn-airwallex,
 html:not([data-skin='default']) .btn-alipay,
 html:not([data-skin='default']) .btn-wxpay {
-  box-shadow: 0 1px 2px rgba(20, 25, 31, 0.1);
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.1);
 }
 
-/* Button size modifiers (must follow .btn to preserve cascade priority) */
+/* Button size modifiers */
 html:not([data-skin='default']) .btn-sm {
-  border-radius: 5px;
-  padding: 0.3125rem 0.6875rem;
+  border-radius: 8px;
+  padding: 0.375rem 0.75rem;
   font-size: 0.75rem;
 }
 
 html:not([data-skin='default']) .btn-md {
   border-radius: var(--radius-control);
-  padding: 0.4375rem 0.875rem;
+  padding: 0.5rem 1rem;
   font-size: 0.875rem;
 }
 
 html:not([data-skin='default']) .btn-lg {
-  border-radius: var(--radius-container);
-  padding: 0.625rem 1.25rem;
+  border-radius: var(--radius-inner);
+  padding: 0.6875rem 1.375rem;
   font-size: 0.9375rem;
 }
 
@@ -396,14 +418,15 @@ html:not([data-skin='default']) .input,
 html:not([data-skin='default']) .select-trigger,
 html:not([data-skin='default']) .date-picker-trigger {
   border-radius: var(--radius-control);
-  padding: 0.5rem 0.75rem;
+  padding: 0.5625rem 0.875rem;
   background-color: #ffffff;
   border: 1px solid rgb(var(--color-gray-200));
   color: rgb(var(--color-gray-900));
-  box-shadow: inset 0 1px 1px rgba(20, 25, 31, 0.03);
+  box-shadow: 0 1px 1px rgba(20, 20, 19, 0.02);
   transition:
-    border-color 0.14s ease,
-    box-shadow 0.14s ease;
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    background-color 0.16s ease;
 }
 
 html:not([data-skin='default']) .input:hover:not(:disabled):not(:focus),
@@ -425,7 +448,7 @@ html:not([data-skin='default']) .date-picker-trigger-open {
 html:not([data-skin='default']).dark .input,
 html:not([data-skin='default']).dark .select-trigger,
 html:not([data-skin='default']).dark .date-picker-trigger {
-  background-color: rgb(var(--color-dark-950));
+  background-color: rgb(28 27 24);
   border-color: rgb(var(--color-dark-600));
   color: rgb(var(--color-dark-100));
   box-shadow: none;
@@ -434,7 +457,7 @@ html:not([data-skin='default']).dark .date-picker-trigger {
 html:not([data-skin='default']).dark .input:hover:not(:disabled):not(:focus),
 html:not([data-skin='default']).dark .select-trigger:hover:not(.select-trigger-disabled):not(.select-trigger-open),
 html:not([data-skin='default']).dark .date-picker-trigger:hover {
-  border-color: rgb(84 93 104);
+  border-color: rgb(96 90 82);
 }
 
 html:not([data-skin='default']).dark .input:focus,
@@ -448,30 +471,30 @@ html:not([data-skin='default']).dark .date-picker-trigger-open {
 
 html:not([data-skin='default']) .input-error,
 html:not([data-skin='default']) .select-trigger-error {
-  border-color: #cf222e !important;
+  border-color: #c84b31 !important;
 }
 
 html:not([data-skin='default']) .input-error:focus,
 html:not([data-skin='default']) .select-trigger-error:focus {
-  box-shadow: 0 0 0 3px rgba(207, 34, 46, 0.16) !important;
+  box-shadow: 0 0 0 3px rgba(200, 75, 49, 0.18) !important;
 }
 
 /* ==========================================================================
-   6. Cards, Stat Metrics & Dashboard Restraint
+   6. Cards, Stat Metrics & Warm Editorial Hierarchy
    ========================================================================== */
 
 html:not([data-skin='default']) .card {
-  background-color: #ffffff;
+  background-color: rgb(var(--surface-card));
   border-radius: var(--radius-container);
   border: 1px solid rgb(var(--color-gray-200));
   box-shadow: var(--shadow-card);
   transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 html:not([data-skin='default']).dark .card {
-  background-color: rgb(var(--color-dark-900));
+  background-color: rgb(var(--surface-card));
   border-color: rgb(var(--color-dark-700));
   box-shadow: var(--shadow-card);
 }
@@ -488,7 +511,7 @@ html:not([data-skin='default']).dark .card-hover:hover {
 
 html:not([data-skin='default']) .card-header {
   border-bottom: 1px solid rgb(var(--color-gray-200));
-  padding: 0.875rem 1.25rem;
+  padding: 1rem 1.5rem;
 }
 
 html:not([data-skin='default']).dark .card-header {
@@ -497,18 +520,18 @@ html:not([data-skin='default']).dark .card-header {
 
 html:not([data-skin='default']) .card-footer {
   border-top: 1px solid rgb(var(--color-gray-200));
-  padding: 0.875rem 1.25rem;
+  padding: 1rem 1.5rem;
 }
 
 html:not([data-skin='default']).dark .card-footer {
   border-top-color: rgb(var(--color-dark-700));
 }
 
-/* Stat card & rainbow dashboard icon tiles -> unified executive slate tiles */
+/* Stat card & dashboard icon tiles -> unified warm Claude tiles */
 html:not([data-skin='default']) .stat-icon {
-  height: 2.5rem;
-  width: 2.5rem;
-  border-radius: var(--radius-control);
+  height: 2.75rem;
+  width: 2.75rem;
+  border-radius: var(--radius-inner);
   border: 1px solid rgb(var(--color-gray-200));
 }
 
@@ -517,20 +540,20 @@ html:not([data-skin='default']).dark .stat-icon {
 }
 
 html:not([data-skin='default']) .stat-icon-primary {
-  background-color: rgb(var(--color-primary-50));
-  color: rgb(var(--color-primary-600));
-  border-color: rgb(var(--color-primary-200) / 0.7);
+  background-color: rgb(var(--color-primary-500) / 0.1);
+  color: rgb(var(--color-primary-500));
+  border-color: rgb(var(--color-primary-500) / 0.2);
 }
 
 html:not([data-skin='default']).dark .stat-icon-primary {
-  background-color: rgb(var(--color-primary-500) / 0.14);
+  background-color: rgb(var(--color-primary-500) / 0.15);
   color: rgb(var(--color-primary-400));
-  border-color: rgb(var(--color-primary-400) / 0.25);
+  border-color: rgb(var(--color-primary-400) / 0.24);
 }
 
 html:not([data-skin='default']) .card .flex > .rounded-lg.p-2[class*='bg-'] {
-  background-color: rgb(var(--color-gray-50));
-  border: 1px solid rgb(var(--color-gray-200));
+  background-color: rgb(var(--color-primary-500) / 0.09);
+  border: 1px solid rgb(var(--color-primary-500) / 0.16);
   border-radius: var(--radius-control);
 }
 
@@ -540,8 +563,8 @@ html:not([data-skin='default']) .card .flex > .rounded-lg.p-2[class*='bg-'] > sv
 }
 
 html:not([data-skin='default']).dark .card .flex > .rounded-lg.p-2[class*='bg-'] {
-  background-color: rgb(var(--color-dark-800));
-  border-color: rgb(var(--color-dark-700));
+  background-color: rgb(var(--color-primary-500) / 0.14);
+  border-color: rgb(var(--color-primary-400) / 0.2);
 }
 
 html:not([data-skin='default']).dark .card .flex > .rounded-lg.p-2[class*='bg-'],
@@ -549,7 +572,7 @@ html:not([data-skin='default']).dark .card .flex > .rounded-lg.p-2[class*='bg-']
   color: rgb(var(--color-primary-400));
 }
 
-/* Replace purple/violet metric accents in cards with business slate-blue (no purple on dark) */
+/* Harmonize purple/violet metric accents into Claude terracotta (no purple on dark) */
 html:not([data-skin='default']) .card .text-purple-600,
 html:not([data-skin='default']) .card .text-violet-600 {
   color: rgb(var(--color-primary-600));
@@ -561,25 +584,25 @@ html:not([data-skin='default']).dark .card .dark\:text-violet-400 {
 }
 
 /* ==========================================================================
-   7. Sidebar & Header Navigation
+   7. Sidebar & Header Navigation (Claude.ai Warm Left Rail)
    ========================================================================== */
 
 html:not([data-skin='default']) .sidebar {
-  background-color: #ffffff;
+  background-color: rgb(var(--surface-sidebar));
   border-right: 1px solid rgb(var(--color-gray-200));
 }
 
 html:not([data-skin='default']).dark .sidebar {
-  background-color: rgb(var(--color-dark-900));
+  background-color: rgb(var(--surface-sidebar));
   border-right-color: rgb(var(--color-dark-700));
 }
 
 html:not([data-skin='default']) .sidebar-header {
-  border-bottom: 1px solid rgb(var(--color-gray-200));
+  border-bottom: 1px solid rgb(var(--color-gray-200) / 0.8);
 }
 
 html:not([data-skin='default']).dark .sidebar-header {
-  border-bottom-color: rgb(var(--color-dark-700));
+  border-bottom-color: rgb(var(--color-dark-700) / 0.85);
 }
 
 html:not([data-skin='default']) .sidebar-logo {
@@ -589,19 +612,19 @@ html:not([data-skin='default']) .sidebar-logo {
 
 html:not([data-skin='default']) .sidebar-link {
   border-radius: var(--radius-control);
-  padding-top: 0.46875rem;
-  padding-bottom: 0.46875rem;
-  font-size: 0.84375rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+  font-size: 0.875rem;
   font-weight: 500;
   color: rgb(var(--color-gray-600));
   transition:
-    background-color 0.12s ease,
-    color 0.12s ease;
+    background-color 0.14s ease,
+    color 0.14s ease;
 }
 
 html:not([data-skin='default']) .sidebar-link:not(.sidebar-link-collapsed) {
-  padding-left: 0.75rem;
-  padding-right: 0.75rem;
+  padding-left: 0.8125rem;
+  padding-right: 0.8125rem;
 }
 
 html:not([data-skin='default']) .sidebar-link.sidebar-link-collapsed {
@@ -615,7 +638,7 @@ html:not([data-skin='default']).dark .sidebar-link {
 }
 
 html:not([data-skin='default']) .sidebar-link:hover {
-  background-color: rgb(var(--color-gray-100));
+  background-color: rgb(233 229 219 / 0.72);
   color: rgb(var(--color-gray-900));
 }
 
@@ -624,46 +647,48 @@ html:not([data-skin='default']).dark .sidebar-link:hover {
   color: rgb(var(--color-dark-50));
 }
 
+/* Soft Claude.ai pill active state (warm sand pill + terracotta text/icon) */
 html:not([data-skin='default']) .sidebar-link-active {
-  background-color: rgb(var(--color-primary-50));
-  color: rgb(var(--color-primary-700));
+  background-color: rgb(235 229 218);
+  color: rgb(var(--color-gray-900));
   font-weight: 600;
 }
 
-html:not([data-skin='default']) .sidebar-link-active:not(.sidebar-link-collapsed) {
-  box-shadow: inset 3px 0 0 rgb(var(--color-primary-600));
+html:not([data-skin='default']) .sidebar-link-active svg {
+  color: rgb(var(--color-primary-500));
 }
 
 html:not([data-skin='default']) .sidebar-link-active:hover {
-  background-color: rgb(var(--color-primary-100) / 0.75);
-  color: rgb(var(--color-primary-700));
+  background-color: rgb(229 223 211);
+  color: rgb(var(--color-gray-900));
 }
 
 html:not([data-skin='default']).dark .sidebar-link-active {
-  background-color: rgb(var(--color-primary-500) / 0.15);
-  color: rgb(var(--color-primary-300));
+  background-color: rgb(47 45 40);
+  color: rgb(var(--color-dark-50));
 }
 
-html:not([data-skin='default']).dark .sidebar-link-active:not(.sidebar-link-collapsed) {
-  box-shadow: inset 3px 0 0 rgb(var(--color-primary-400));
+html:not([data-skin='default']).dark .sidebar-link-active svg {
+  color: rgb(var(--color-primary-400));
 }
 
 html:not([data-skin='default']).dark .sidebar-link-active:hover {
-  background-color: rgb(var(--color-primary-500) / 0.22);
-  color: rgb(var(--color-primary-200));
+  background-color: rgb(54 51 46);
+  color: rgb(var(--color-dark-50));
 }
 
 html:not([data-skin='default']) .sidebar-section-title {
   font-size: 0.6875rem;
+  font-weight: 600;
   letter-spacing: 0.05em;
-  color: rgb(var(--color-gray-500));
+  color: rgb(var(--color-gray-400));
 }
 
 html:not([data-skin='default']).dark .sidebar-section-title {
-  color: rgb(var(--color-dark-400));
+  color: rgb(var(--color-dark-500));
 }
 
-/* Header balance chip & avatar refinement */
+/* Header subtle hairline */
 html:not([data-skin='default']) header.glass {
   border-bottom-color: rgb(var(--color-gray-200));
 }
@@ -673,28 +698,28 @@ html:not([data-skin='default']).dark header.glass {
 }
 
 /* ==========================================================================
-   8. Enterprise Data Tables
+   8. Warm Editorial Data Tables
    ========================================================================== */
 
 html:not([data-skin='default']) .table-container,
 html:not([data-skin='default']) .table-scroll-container {
   border-radius: var(--radius-container);
   border: 1px solid rgb(var(--color-gray-200));
-  background-color: #ffffff;
+  background-color: rgb(var(--surface-card));
   box-shadow: var(--shadow-card);
 }
 
 html:not([data-skin='default']).dark .table-container,
 html:not([data-skin='default']).dark .table-scroll-container {
   border-color: rgb(var(--color-dark-700));
-  background-color: rgb(var(--color-dark-900));
+  background-color: rgb(var(--surface-card));
 }
 
 html:not([data-skin='default']) .table-scroll-container thead,
 html:not([data-skin='default']) .table th,
 html:not([data-skin='default']) .table-wrapper .table-header,
 html:not([data-skin='default']) .table-wrapper .sticky-header-cell {
-  background-color: rgb(var(--color-gray-50));
+  background-color: rgb(var(--surface-subtle));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -703,7 +728,7 @@ html:not([data-skin='default']).dark .table-scroll-container thead,
 html:not([data-skin='default']).dark .table th,
 html:not([data-skin='default']).dark .table-wrapper .table-header,
 html:not([data-skin='default']).dark .table-wrapper .sticky-header-cell {
-  background-color: rgb(var(--color-dark-800));
+  background-color: rgb(var(--surface-subtle));
 }
 
 html:not([data-skin='default']) .table th,
@@ -711,11 +736,11 @@ html:not([data-skin='default']) .table-scroll-container th,
 html:not([data-skin='default']) .table-wrapper .sticky-header-cell {
   font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  color: rgb(var(--color-gray-600));
+  letter-spacing: 0.02em;
+  color: rgb(var(--color-gray-500));
   border-bottom: 1px solid rgb(var(--color-gray-200));
-  padding-top: 0.6875rem;
-  padding-bottom: 0.6875rem;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
 }
 
 html:not([data-skin='default']).dark .table th,
@@ -727,14 +752,24 @@ html:not([data-skin='default']).dark .table-wrapper .sticky-header-cell {
 
 html:not([data-skin='default']) .table td,
 html:not([data-skin='default']) .table-scroll-container td {
-  padding-top: 0.75rem;
-  padding-bottom: 0.75rem;
+  padding-top: 0.8125rem;
+  padding-bottom: 0.8125rem;
   border-bottom-color: rgb(var(--color-gray-100));
 }
 
 html:not([data-skin='default']).dark .table td,
 html:not([data-skin='default']).dark .table-scroll-container td {
-  border-bottom-color: rgb(var(--color-dark-700) / 0.75);
+  border-bottom-color: rgb(var(--color-dark-700) / 0.7);
+}
+
+html:not([data-skin='default']) .table tbody tr:hover,
+html:not([data-skin='default']) .table-scroll-container tbody tr:hover {
+  background-color: rgb(var(--color-gray-50));
+}
+
+html:not([data-skin='default']).dark .table tbody tr:hover,
+html:not([data-skin='default']).dark .table-scroll-container tbody tr:hover {
+  background-color: rgb(var(--color-dark-800) / 0.55);
 }
 
 /* ==========================================================================
@@ -742,10 +777,9 @@ html:not([data-skin='default']).dark .table-scroll-container td {
    ========================================================================== */
 
 html:not([data-skin='default']) .badge {
-  border-radius: 5px;
-  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  padding: 0.1875rem 0.625rem;
   font-weight: 500;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 20%, transparent);
 }
 
 html:not([data-skin='default']) .badge-purple {
@@ -760,12 +794,12 @@ html:not([data-skin='default']).dark .badge-purple {
 
 html:not([data-skin='default']) .dropdown,
 html:not([data-skin='default']) .select-dropdown-portal {
-  border-radius: var(--radius-container);
-  background-color: #ffffff;
+  border-radius: var(--radius-inner);
+  background-color: rgb(var(--surface-card));
   border: 1px solid rgb(var(--color-gray-200));
   box-shadow:
-    0 8px 24px rgba(20, 25, 31, 0.12),
-    0 1px 3px rgba(20, 25, 31, 0.06);
+    0 10px 28px rgba(20, 20, 19, 0.1),
+    0 1px 3px rgba(20, 20, 19, 0.05);
 }
 
 html:not([data-skin='default']).dark .dropdown,
@@ -773,89 +807,101 @@ html:not([data-skin='default']).dark .select-dropdown-portal {
   background-color: rgb(var(--color-dark-800));
   border-color: rgb(var(--color-dark-700));
   box-shadow:
-    0 12px 28px rgba(0, 0, 0, 0.48),
-    0 1px 3px rgba(0, 0, 0, 0.3);
+    0 12px 32px rgba(0, 0, 0, 0.45),
+    0 1px 3px rgba(0, 0, 0, 0.28);
 }
 
 html:not([data-skin='default']) .dropdown-item {
-  border-radius: 5px;
+  border-radius: 8px;
   margin: 0 0.25rem;
-  padding: 0.4375rem 0.6875rem;
+  padding: 0.4375rem 0.75rem;
 }
 
 /* Modals & Dialogs */
 html:not([data-skin='default']) .modal-overlay,
 html:not([data-skin='default']) .dialog-overlay {
-  background-color: rgba(15, 23, 42, 0.45);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  background-color: rgba(20, 18, 15, 0.42);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
 }
 
 html:not([data-skin='default']).dark .modal-overlay,
 html:not([data-skin='default']).dark .dialog-overlay {
-  background-color: rgba(1, 4, 9, 0.68);
+  background-color: rgba(12, 11, 9, 0.68);
 }
 
 html:not([data-skin='default']) .modal-content,
 html:not([data-skin='default']) .dialog-container {
   border-radius: var(--radius-container);
-  background-color: #ffffff;
+  background-color: rgb(var(--surface-card));
   border: 1px solid rgb(var(--color-gray-200));
   box-shadow:
-    0 16px 36px rgba(20, 25, 31, 0.16),
-    0 2px 6px rgba(20, 25, 31, 0.08);
+    0 20px 44px rgba(20, 20, 19, 0.14),
+    0 2px 6px rgba(20, 20, 19, 0.06);
 }
 
 html:not([data-skin='default']).dark .modal-content,
 html:not([data-skin='default']).dark .dialog-container {
-  background-color: rgb(var(--color-dark-900));
+  background-color: rgb(var(--surface-card));
   border-color: rgb(var(--color-dark-700));
   box-shadow:
-    0 20px 44px rgba(0, 0, 0, 0.55),
-    0 0 0 1px rgba(240, 246, 252, 0.04);
+    0 24px 48px rgba(0, 0, 0, 0.52),
+    0 0 0 1px rgba(255, 250, 240, 0.04);
+}
+
+html:not([data-skin='default']) .dialog-footer {
+  background-color: rgb(var(--surface-subtle));
+  border-top-color: rgb(var(--color-gray-200));
+}
+
+html:not([data-skin='default']).dark .dialog-footer {
+  background-color: rgb(28 27 24);
+  border-top-color: rgb(var(--color-dark-700));
 }
 
 /* Segmented Tabs & Admin Settings Tab Bar */
 html:not([data-skin='default']) .tabs {
-  border-radius: var(--radius-container);
+  border-radius: var(--radius-inner);
   background-color: rgb(var(--color-gray-100));
   border: 1px solid rgb(var(--color-gray-200));
-  padding: 0.1875rem;
+  padding: 0.25rem;
 }
 
 html:not([data-skin='default']).dark .tabs {
-  background-color: rgb(var(--color-dark-950));
+  background-color: rgb(28 27 24);
   border-color: rgb(var(--color-dark-700));
 }
 
 html:not([data-skin='default']) .tab {
-  border-radius: 5px;
-  padding: 0.375rem 0.875rem;
+  border-radius: 8px;
+  padding: 0.4375rem 0.9375rem;
 }
 
 html:not([data-skin='default']) .tab-active {
   background-color: #ffffff;
-  box-shadow: 0 1px 2px rgba(20, 25, 31, 0.06);
+  color: rgb(var(--color-gray-900));
+  box-shadow: 0 1px 2px rgba(20, 20, 19, 0.06);
 }
 
 html:not([data-skin='default']).dark .tab-active {
   background-color: rgb(var(--color-dark-800));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  color: rgb(var(--color-dark-50));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
 }
 
 html:not([data-skin='default']) .settings-tabs-shell {
   border-radius: var(--radius-container);
   border: 1px solid rgb(var(--color-gray-200));
-  background: #ffffff;
+  background: rgb(var(--surface-card));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  box-shadow: 0 1px 3px rgba(20, 25, 31, 0.06);
+  box-shadow: var(--shadow-card);
 }
 
 html:not([data-skin='default']).dark .settings-tabs-shell {
   border-color: rgb(var(--color-dark-700));
-  background: rgb(var(--color-dark-900));
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  background: rgb(var(--surface-card));
+  box-shadow: var(--shadow-card);
 }
 
 html:not([data-skin='default']) .settings-tab {
@@ -879,8 +925,8 @@ html:not([data-skin='default']) .settings-tab-active {
 }
 
 html:not([data-skin='default']).dark .settings-tab-active {
-  background-color: rgb(var(--color-primary-500) / 0.15);
-  border-color: rgb(var(--color-primary-400) / 0.3);
+  background-color: rgb(var(--color-primary-500) / 0.14);
+  border-color: rgb(var(--color-primary-400) / 0.28);
   color: rgb(var(--color-primary-300));
   box-shadow: none;
 }
@@ -888,22 +934,30 @@ html:not([data-skin='default']).dark .settings-tab-active {
 html:not([data-skin='default']) .settings-save-dock {
   border-radius: var(--radius-container);
   border: 1px solid rgb(var(--color-gray-200));
-  background: #ffffff;
+  background: rgb(var(--surface-card));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  box-shadow: 0 4px 12px rgba(20, 25, 31, 0.1);
+  box-shadow: 0 6px 20px rgba(20, 20, 19, 0.08);
 }
 
 html:not([data-skin='default']).dark .settings-save-dock {
   border-color: rgb(var(--color-dark-700));
   background: rgb(var(--color-dark-800));
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
 }
 
 /* Progress Bar & Toast */
+html:not([data-skin='default']) .progress {
+  background-color: rgb(var(--color-gray-200) / 0.75);
+}
+
+html:not([data-skin='default']).dark .progress {
+  background-color: rgb(var(--color-dark-700));
+}
+
 html:not([data-skin='default']) .progress-bar {
   background-image: none;
-  background-color: rgb(var(--color-primary-600));
+  background-color: rgb(var(--color-primary-500));
 }
 
 html:not([data-skin='default']).dark .progress-bar {
@@ -911,24 +965,50 @@ html:not([data-skin='default']).dark .progress-bar {
 }
 
 html:not([data-skin='default']) .toast {
-  border-radius: var(--radius-container);
+  border-radius: var(--radius-inner);
   border-top: 1px solid rgb(var(--color-gray-200));
   border-right: 1px solid rgb(var(--color-gray-200));
   border-bottom: 1px solid rgb(var(--color-gray-200));
-  box-shadow: 0 8px 24px rgba(20, 25, 31, 0.12);
+  box-shadow: 0 10px 28px rgba(20, 20, 19, 0.1);
 }
 
 html:not([data-skin='default']).dark .toast {
   border-top-color: rgb(var(--color-dark-700));
   border-right-color: rgb(var(--color-dark-700));
   border-bottom-color: rgb(var(--color-dark-700));
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
 }
 
-/* Landing terminal card flatten perspective tilt for serious enterprise feel */
+/* Code inline & blocks */
+html:not([data-skin='default']) .code {
+  background-color: rgb(var(--color-gray-100));
+  color: rgb(var(--color-primary-700));
+  border-radius: 6px;
+}
+
+html:not([data-skin='default']).dark .code {
+  background-color: rgb(var(--color-dark-800));
+  color: rgb(var(--color-primary-300));
+}
+
+html:not([data-skin='default']) .code-block {
+  background-color: #1c1b18;
+  color: #edeae2;
+  border: 1px solid rgb(var(--color-dark-700));
+  border-radius: var(--radius-inner);
+}
+
+/* Landing terminal card -> warm Anthropic charcoal */
 html:not([data-skin='default']) .terminal-window {
+  background: #1c1b18;
+  border-color: rgba(244, 241, 234, 0.12);
   border-radius: var(--radius-container);
   transform: none;
+}
+
+html:not([data-skin='default']) .terminal-header {
+  background: #252320;
+  border-bottom-color: rgba(244, 241, 234, 0.08);
 }
 
 html:not([data-skin='default']) .terminal-window:hover {

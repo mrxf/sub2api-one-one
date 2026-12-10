@@ -3,20 +3,20 @@
     <div class="space-y-6">
       <!-- Top Isolation & Zero-Overflow Guarantee Banner -->
       <div
-        class="relative overflow-hidden rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-emerald-50/90 via-teal-50/70 to-cyan-50/60 p-4 shadow-sm dark:border-emerald-800/50 dark:from-emerald-950/40 dark:via-teal-950/30 dark:to-dark-800"
+        class="relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-4 shadow-card dark:border-dark-700 dark:bg-dark-900"
       >
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex items-start gap-3">
             <div
-              class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400"
+              class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-500/12 text-primary-600 dark:bg-primary-500/18 dark:text-primary-400"
             >
               <Icon name="shield" size="md" />
             </div>
             <div>
-              <h3 class="text-sm font-semibold text-emerald-950 dark:text-emerald-200">
+              <h3 class="text-sm font-semibold text-gray-900 dark:text-dark-50">
                 {{ t('dedicatedAccounts.banner.isolationTitle') }}
               </h3>
-              <p class="mt-0.5 text-xs leading-relaxed text-emerald-800/90 dark:text-emerald-300/80">
+              <p class="mt-0.5 text-xs leading-relaxed text-gray-500 dark:text-dark-400">
                 {{ t('dedicatedAccounts.banner.isolationDesc') }}
               </p>
             </div>
@@ -807,13 +807,13 @@
                 </span>
                 <span
                   v-if="item.group_name"
-                  class="inline-flex items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-300"
+                  class="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 font-medium text-gray-700 dark:bg-dark-800 dark:text-dark-200"
                 >
                   {{ item.group_name }}
                 </span>
                 <span
                   v-if="item.buyout_available && (item.buyout_price_cny ?? 0) > 0"
-                  class="inline-flex items-center gap-1 rounded-lg bg-amber-100/90 px-2.5 py-1 font-semibold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                  class="inline-flex items-center gap-1 rounded-full bg-primary-50 px-2.5 py-1 font-medium text-primary-700 dark:bg-primary-500/15 dark:text-primary-300"
                 >
                   <Icon name="key" size="xs" />
                   {{
@@ -827,44 +827,44 @@
               <!-- Optional Seller Highlights -->
               <p
                 v-if="item.description"
-                class="rounded-xl bg-gray-50 px-3 py-2 text-xs leading-relaxed text-gray-600 dark:bg-dark-900/50 dark:text-gray-300"
+                class="rounded-xl bg-gray-50 px-3.5 py-2.5 text-xs leading-relaxed text-gray-600 dark:bg-dark-800/70 dark:text-dark-300"
               >
                 {{ item.description }}
               </p>
 
-              <!-- Quota Preview -->
+              <!-- Quota Preview (Official Used % Style) -->
               <div
                 v-if="item.quota_preview?.five_hour || item.quota_preview?.seven_day"
-                class="space-y-2 rounded-xl border border-gray-100 bg-gray-50/60 p-3 dark:border-dark-700 dark:bg-dark-900/30"
+                class="space-y-2.5 rounded-xl border border-gray-200/80 bg-gray-50/70 p-3.5 dark:border-dark-700 dark:bg-dark-950/40"
               >
-                <div class="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+                <div class="text-[11px] font-semibold text-gray-500 dark:text-dark-400">
                   {{ t('dedicatedAccounts.market.quotaPreviewTitle') }}
                 </div>
-                <div v-if="item.quota_preview?.five_hour" class="flex items-center justify-between text-xs">
-                  <span class="text-gray-600 dark:text-gray-400">5H</span>
-                  <div class="flex items-center gap-2 w-2/3">
-                    <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+                <div v-if="item.quota_preview?.five_hour" class="flex items-center justify-between gap-3 text-xs">
+                  <span class="shrink-0 text-gray-600 dark:text-dark-300">{{ t('dedicatedAccounts.my.quota.currentSession') }}</span>
+                  <div class="flex flex-1 items-center gap-2.5">
+                    <div class="h-2 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
                       <div
-                        :class="['h-full rounded-full', quotaBarColor(item.quota_preview.five_hour.remaining_percent)]"
-                        :style="{ width: clampPercent(item.quota_preview.five_hour.remaining_percent) + '%' }"
+                        :class="['h-full rounded-full transition-all', usageBarFillClass(usageUsedPercent(item.quota_preview.five_hour))]"
+                        :style="{ width: usageUsedPercent(item.quota_preview.five_hour) + '%' }"
                       />
                     </div>
-                    <span class="w-16 text-right font-semibold tabular-nums text-gray-800 dark:text-gray-200">
-                      {{ formatPercent(item.quota_preview.five_hour.remaining_percent) }}%
+                    <span class="w-16 shrink-0 text-right font-medium tabular-nums text-gray-700 dark:text-dark-200">
+                      {{ t('dedicatedAccounts.my.quota.usedPercent', { percent: formatPercent(usageUsedPercent(item.quota_preview.five_hour)) }) }}
                     </span>
                   </div>
                 </div>
-                <div v-if="item.quota_preview?.seven_day" class="flex items-center justify-between text-xs">
-                  <span class="text-gray-600 dark:text-gray-400">7D</span>
-                  <div class="flex items-center gap-2 w-2/3">
-                    <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+                <div v-if="item.quota_preview?.seven_day" class="flex items-center justify-between gap-3 text-xs">
+                  <span class="shrink-0 text-gray-600 dark:text-dark-300">{{ t('dedicatedAccounts.my.quota.allModels') }}</span>
+                  <div class="flex flex-1 items-center gap-2.5">
+                    <div class="h-2 flex-1 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
                       <div
-                        :class="['h-full rounded-full', quotaBarColor(item.quota_preview.seven_day.remaining_percent)]"
-                        :style="{ width: clampPercent(item.quota_preview.seven_day.remaining_percent) + '%' }"
+                        :class="['h-full rounded-full transition-all', usageBarFillClass(usageUsedPercent(item.quota_preview.seven_day))]"
+                        :style="{ width: usageUsedPercent(item.quota_preview.seven_day) + '%' }"
                       />
                     </div>
-                    <span class="w-16 text-right font-semibold tabular-nums text-gray-800 dark:text-gray-200">
-                      {{ formatPercent(item.quota_preview.seven_day.remaining_percent) }}%
+                    <span class="w-16 shrink-0 text-right font-medium tabular-nums text-gray-700 dark:text-dark-200">
+                      {{ t('dedicatedAccounts.my.quota.usedPercent', { percent: formatPercent(usageUsedPercent(item.quota_preview.seven_day)) }) }}
                     </span>
                   </div>
                 </div>
@@ -872,15 +872,15 @@
 
               <!-- Price & Daily Decay Box -->
               <div
-                class="rounded-xl border border-amber-200/70 bg-gradient-to-br from-amber-50/70 to-orange-50/40 p-3.5 dark:border-amber-800/40 dark:from-amber-950/30 dark:to-dark-900/60"
+                class="rounded-xl border border-primary-200/70 bg-primary-50/55 p-4 dark:border-primary-500/20 dark:bg-primary-500/[0.08]"
               >
                 <div class="flex items-start justify-between gap-3">
                   <div class="min-w-0">
-                    <span class="text-xs text-gray-500 dark:text-gray-400">
+                    <span class="text-xs text-gray-500 dark:text-dark-400">
                       {{ t('dedicatedAccounts.market.priceLabel') }}
                     </span>
                     <div class="mt-0.5 flex flex-wrap items-baseline gap-2">
-                      <span class="text-2xl font-extrabold tabular-nums text-gray-900 dark:text-white">
+                      <span class="text-2xl font-bold tabular-nums text-gray-900 dark:text-dark-50">
                         ¥{{ item.current_price_cny.toFixed(2) }}
                       </span>
                       <span
@@ -893,13 +893,13 @@
                   </div>
                   <span
                     v-if="item.daily_price_decay_cny > 0"
-                    class="shrink-0 whitespace-nowrap rounded-lg bg-amber-500/15 px-2.5 py-1 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                    class="shrink-0 whitespace-nowrap rounded-full bg-primary-500/15 px-2.5 py-1 text-[11px] font-semibold text-primary-700 dark:bg-primary-500/20 dark:text-primary-300"
                   >
                     {{ t('dedicatedAccounts.market.decayBadge', { decay: item.daily_price_decay_cny.toFixed(2) }) }}
                   </span>
                 </div>
 
-                <div v-if="item.daily_price_decay_cny > 0" class="mt-2 space-y-0.5 text-[11px] text-amber-800/80 dark:text-amber-300/80">
+                <div v-if="item.daily_price_decay_cny > 0" class="mt-2 space-y-0.5 text-[11px] text-primary-700/85 dark:text-primary-300/85">
                   <div>
                     {{
                       t('dedicatedAccounts.market.decayFloorHint', {
@@ -915,7 +915,7 @@
                     {{ t('dedicatedAccounts.market.atMinPrice') }}
                   </div>
                 </div>
-                <div v-else class="mt-1.5 text-[11px] text-gray-500 dark:text-gray-400">
+                <div v-else class="mt-1.5 text-[11px] text-gray-500 dark:text-dark-400">
                   {{ t('dedicatedAccounts.market.fixedPriceHint') }}
                 </div>
               </div>
@@ -945,7 +945,7 @@
                 type="button"
                 :data-testid="`market-buyout-btn-${item.id}`"
                 @click="openMarketBuyoutDialog(item)"
-                class="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2.5 text-xs font-semibold text-white shadow-sm transition-all hover:from-amber-600 hover:to-orange-700"
+                class="btn btn-secondary w-full justify-center gap-1.5 border-primary-300/80 py-2 text-xs font-semibold text-primary-700 hover:bg-primary-50 dark:border-primary-500/35 dark:text-primary-300 dark:hover:bg-primary-500/15"
               >
                 <Icon name="key" size="xs" />
                 <span>
@@ -2023,13 +2023,6 @@ function usagePercentTextClass(usedPercent?: number, isClaude = false): string {
   if (used >= 75) return 'text-[#B85738] dark:text-[#EE9B7F]'
   if (isClaude) return 'text-[#5E5A51] dark:text-[#B6B0A4]'
   return 'text-gray-600 dark:text-gray-300'
-}
-
-function quotaBarColor(remainingPercent?: number): string {
-  const p = clampPercent(remainingPercent)
-  if (p <= 15) return 'bg-rose-500'
-  if (p <= 40) return 'bg-amber-500'
-  return 'bg-emerald-500'
 }
 
 function formatCountdownOnly(isoDate: string): string {
