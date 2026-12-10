@@ -74,17 +74,18 @@ html:not([data-skin='default']) {
   --surface-card: 255 255 255;
   --surface-subtle: 246 244 238;
 
-  --radius-control: 10px;
-  --radius-inner: 12px;
-  --radius-container: 16px;
-  --radius-pill: 9999px;
+  --radius-control: 7px;
+  --radius-inner: 8px;
+  --radius-container: 10px;
+  --radius-pill: 6px;
 
   --shadow-card: 0 1px 2px rgba(20, 20, 19, 0.04);
-  --shadow-card-hover: 0 4px 16px rgba(20, 20, 19, 0.06), 0 1px 2px rgba(20, 20, 19, 0.04);
-  --shadow-glass: 0 2px 10px rgba(20, 20, 19, 0.05), 0 1px 2px rgba(20, 20, 19, 0.03);
-  --shadow-glass-sm: 0 1px 3px rgba(20, 20, 19, 0.04);
-  --shadow-glow: 0 2px 8px rgba(217, 119, 87, 0.16);
-  --shadow-glow-lg: 0 8px 24px rgba(20, 20, 19, 0.08);
+  --shadow-card-hover: 0 3px 10px rgba(20, 20, 19, 0.06), 0 1px 2px rgba(20, 20, 19, 0.04);
+  --shadow-glass: 0 2px 8px rgba(20, 20, 19, 0.05), 0 1px 2px rgba(20, 20, 19, 0.03);
+  --shadow-glass-sm: 0 1px 2px rgba(20, 20, 19, 0.04);
+  --shadow-glow: 0 1px 4px rgba(217, 119, 87, 0.16);
+  --shadow-glow-lg: 0 6px 18px rgba(20, 20, 19, 0.08);
+  --shadow-icon-tile: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(20, 20, 19, 0.06);
 
   --bg-gradient-primary: linear-gradient(180deg, rgb(217 119 87) 0%, rgb(198 100 68) 100%);
   --bg-mesh-gradient: none;
@@ -98,16 +99,17 @@ html:not([data-skin='default']).dark {
   --surface-subtle: 41 39 36;
 
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24);
-  --shadow-card-hover: 0 6px 20px rgba(0, 0, 0, 0.34);
-  --shadow-glass: 0 4px 14px rgba(0, 0, 0, 0.32);
-  --shadow-glass-sm: 0 1px 4px rgba(0, 0, 0, 0.24);
-  --shadow-glow: 0 2px 8px rgba(217, 119, 87, 0.22);
-  --shadow-glow-lg: 0 8px 24px rgba(0, 0, 0, 0.42);
+  --shadow-card-hover: 0 4px 14px rgba(0, 0, 0, 0.34);
+  --shadow-glass: 0 4px 12px rgba(0, 0, 0, 0.32);
+  --shadow-glass-sm: 0 1px 3px rgba(0, 0, 0, 0.24);
+  --shadow-glow: 0 1px 6px rgba(217, 119, 87, 0.22);
+  --shadow-glow-lg: 0 6px 20px rgba(0, 0, 0, 0.42);
+  --shadow-icon-tile: inset 0 1px 0 rgba(255, 250, 240, 0.07), 0 1px 2px rgba(0, 0, 0, 0.32);
   --settings-tab-indicator: rgb(var(--color-primary-400));
 }
 
 /* ==========================================================================
-   2. Base Typography, Surfaces & Decorative Noise Removal
+   2. Base Typography, Compact Density & Decorative Noise Removal
    ========================================================================== */
 
 html:not([data-skin='default']) body {
@@ -115,12 +117,26 @@ html:not([data-skin='default']) body {
   color: rgb(var(--color-gray-900));
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   letter-spacing: -0.008em;
-  line-height: 1.55;
+  line-height: 1.5;
 }
 
 html:not([data-skin='default']).dark body {
   background-color: rgb(var(--surface-canvas));
   color: rgb(var(--color-dark-100));
+}
+
+/* Compact vertical rhythm on main dashboard/admin pages */
+html:not([data-skin='default']) main > .space-y-6 > :not([hidden]) ~ :not([hidden]),
+html:not([data-skin='default']) main .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1rem;
+}
+
+html:not([data-skin='default']) main .gap-6 {
+  gap: 1rem;
+}
+
+html:not([data-skin='default']) main .gap-4 {
+  gap: 0.75rem;
 }
 
 /* Warm selection & subtle scrollbars */
@@ -166,14 +182,14 @@ html:not([data-skin='default']).dark .text-gradient {
 /* Editorial typography hierarchy & tabular numeric alignment */
 html:not([data-skin='default']) .page-title,
 html:not([data-skin='default']) h1 {
-  letter-spacing: -0.024em;
+  letter-spacing: -0.022em;
   font-weight: 600;
 }
 
 html:not([data-skin='default']) h2,
 html:not([data-skin='default']) h3,
 html:not([data-skin='default']) .modal-title {
-  letter-spacing: -0.016em;
+  letter-spacing: -0.014em;
   font-weight: 600;
 }
 
@@ -183,9 +199,9 @@ html:not([data-skin='default']) .table-wrapper td {
   font-variant-numeric: tabular-nums;
 }
 
-/* Harmonize utility radii into Claude's calm organic proportions */
+/* Crisp Claude Console geometry (refined, never pillowy) */
 html:not([data-skin='default']) .rounded-3xl {
-  border-radius: 20px;
+  border-radius: 12px;
 }
 
 html:not([data-skin='default']) .rounded-2xl {
@@ -196,19 +212,23 @@ html:not([data-skin='default']) .rounded-xl {
   border-radius: var(--radius-inner);
 }
 
+html:not([data-skin='default']) .rounded-lg {
+  border-radius: var(--radius-control);
+}
+
 /* ==========================================================================
    3. Glass Replacement -> Warm Translucent / Crisp Editorial Surfaces
    ========================================================================== */
 
 html:not([data-skin='default']) .glass {
-  background-color: rgb(var(--surface-canvas) / 0.92);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
+  background-color: rgb(var(--surface-canvas) / 0.94);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
   border-color: rgb(var(--color-gray-200));
 }
 
 html:not([data-skin='default']).dark .glass {
-  background-color: rgb(var(--surface-canvas) / 0.92);
+  background-color: rgb(var(--surface-canvas) / 0.94);
   border-color: rgb(var(--color-dark-700));
 }
 
@@ -229,19 +249,20 @@ html:not([data-skin='default']).dark .card-glass {
 }
 
 /* ==========================================================================
-   4. Buttons (Claude Tactile Warmth & Restraint)
+   4. Buttons (Claude Console Compact Tactile Precision)
    ========================================================================== */
 
 html:not([data-skin='default']) .btn {
   border-radius: var(--radius-control);
-  padding: 0.5625rem 1rem;
+  padding: 0.4375rem 0.875rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  letter-spacing: -0.006em;
+  letter-spacing: -0.005em;
   transition:
-    background-color 0.16s ease,
-    border-color 0.16s ease,
-    color 0.16s ease,
-    box-shadow 0.16s ease;
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
 }
 
 html:not([data-skin='default']) .btn:active:not(:disabled) {
@@ -388,45 +409,58 @@ html:not([data-skin='default']) .btn-wxpay {
 
 /* Button size modifiers */
 html:not([data-skin='default']) .btn-sm {
-  border-radius: 8px;
-  padding: 0.375rem 0.75rem;
+  border-radius: 6px;
+  padding: 0.3125rem 0.625rem;
   font-size: 0.75rem;
 }
 
 html:not([data-skin='default']) .btn-md {
   border-radius: var(--radius-control);
-  padding: 0.5rem 1rem;
-  font-size: 0.875rem;
+  padding: 0.4375rem 0.875rem;
+  font-size: 0.8125rem;
 }
 
 html:not([data-skin='default']) .btn-lg {
   border-radius: var(--radius-inner);
-  padding: 0.6875rem 1.375rem;
-  font-size: 0.9375rem;
+  padding: 0.5625rem 1.125rem;
+  font-size: 0.875rem;
 }
 
 html:not([data-skin='default']) .btn-icon {
   border-radius: var(--radius-control);
-  padding: 0.5rem;
+  padding: 0.4375rem;
 }
 
 /* ==========================================================================
-   5. Form Inputs, Selects & Pickers
+   5. Form Inputs, Labels, Selects & Pickers (Compact Commercial Density)
    ========================================================================== */
+
+html:not([data-skin='default']) .input-label {
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: rgb(var(--color-gray-600));
+}
+
+html:not([data-skin='default']).dark .input-label {
+  color: rgb(var(--color-dark-300));
+}
 
 html:not([data-skin='default']) .input,
 html:not([data-skin='default']) .select-trigger,
 html:not([data-skin='default']) .date-picker-trigger {
   border-radius: var(--radius-control);
-  padding: 0.5625rem 0.875rem;
+  padding: 0.375rem 0.6875rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   background-color: #ffffff;
   border: 1px solid rgb(var(--color-gray-200));
   color: rgb(var(--color-gray-900));
   box-shadow: 0 1px 1px rgba(20, 20, 19, 0.02);
   transition:
-    border-color 0.16s ease,
-    box-shadow 0.16s ease,
-    background-color 0.16s ease;
+    border-color 0.14s ease,
+    box-shadow 0.14s ease,
+    background-color 0.14s ease;
 }
 
 html:not([data-skin='default']) .input:hover:not(:disabled):not(:focus),
@@ -441,7 +475,7 @@ html:not([data-skin='default']) .select-trigger-open,
 html:not([data-skin='default']) .date-picker-trigger:focus,
 html:not([data-skin='default']) .date-picker-trigger-open {
   border-color: rgb(var(--color-primary-500));
-  box-shadow: 0 0 0 3px rgb(var(--color-primary-500) / 0.16);
+  box-shadow: 0 0 0 2.5px rgb(var(--color-primary-500) / 0.16);
   outline: none;
 }
 
@@ -466,7 +500,7 @@ html:not([data-skin='default']).dark .select-trigger-open,
 html:not([data-skin='default']).dark .date-picker-trigger:focus,
 html:not([data-skin='default']).dark .date-picker-trigger-open {
   border-color: rgb(var(--color-primary-400));
-  box-shadow: 0 0 0 3px rgb(var(--color-primary-400) / 0.2);
+  box-shadow: 0 0 0 2.5px rgb(var(--color-primary-400) / 0.2);
 }
 
 html:not([data-skin='default']) .input-error,
@@ -476,11 +510,11 @@ html:not([data-skin='default']) .select-trigger-error {
 
 html:not([data-skin='default']) .input-error:focus,
 html:not([data-skin='default']) .select-trigger-error:focus {
-  box-shadow: 0 0 0 3px rgba(200, 75, 49, 0.18) !important;
+  box-shadow: 0 0 0 2.5px rgba(200, 75, 49, 0.18) !important;
 }
 
 /* ==========================================================================
-   6. Cards, Stat Metrics & Warm Editorial Hierarchy
+   6. Cards, Compact Metrics & Tactile Ceramic Icon Tiles
    ========================================================================== */
 
 html:not([data-skin='default']) .card {
@@ -489,8 +523,20 @@ html:not([data-skin='default']) .card {
   border: 1px solid rgb(var(--color-gray-200));
   box-shadow: var(--shadow-card);
   transition:
-    border-color 0.18s ease,
-    box-shadow 0.18s ease;
+    border-color 0.16s ease,
+    box-shadow 0.16s ease;
+}
+
+html:not([data-skin='default']) .card.p-6 {
+  padding: 1.125rem;
+}
+
+html:not([data-skin='default']) .card.p-5 {
+  padding: 0.9375rem;
+}
+
+html:not([data-skin='default']) .card.p-4 {
+  padding: 0.875rem 1rem;
 }
 
 html:not([data-skin='default']).dark .card {
@@ -511,65 +557,92 @@ html:not([data-skin='default']).dark .card-hover:hover {
 
 html:not([data-skin='default']) .card-header {
   border-bottom: 1px solid rgb(var(--color-gray-200));
-  padding: 1rem 1.5rem;
+  padding: 0.75rem 1.125rem;
 }
 
 html:not([data-skin='default']).dark .card-header {
   border-bottom-color: rgb(var(--color-dark-700));
 }
 
+html:not([data-skin='default']) .card-body {
+  padding: 1rem 1.125rem;
+}
+
 html:not([data-skin='default']) .card-footer {
   border-top: 1px solid rgb(var(--color-gray-200));
-  padding: 1rem 1.5rem;
+  padding: 0.75rem 1.125rem;
 }
 
 html:not([data-skin='default']).dark .card-footer {
   border-top-color: rgb(var(--color-dark-700));
 }
 
-/* Stat card & dashboard icon tiles -> unified warm Claude tiles */
+html:not([data-skin='default']) .stat-card {
+  padding: 0.875rem 1rem;
+  gap: 0.75rem;
+}
+
+/* Tactile Ceramic Icon Tiles — unified across Dashboard, Usage, Quick Actions & Stat Cards */
+html:not([data-skin='default']) .claude-icon-tile,
+html:not([data-skin='default']) .stat-icon,
+html:not([data-skin='default']) .card .flex > [class*='bg-'][class*='rounded-']:has(> svg) {
+  background: linear-gradient(180deg, #ffffff 0%, #f3efe6 100%) !important;
+  border: 1px solid #dfd9cd !important;
+  border-radius: var(--radius-control) !important;
+  box-shadow: var(--shadow-icon-tile);
+  color: rgb(var(--color-gray-700)) !important;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+html:not([data-skin='default']) .claude-icon-tile > svg,
+html:not([data-skin='default']) .stat-icon > svg,
+html:not([data-skin='default']) .card .flex > [class*='bg-'][class*='rounded-']:has(> svg) > svg {
+  color: rgb(var(--color-gray-700)) !important;
+  stroke-width: 1.75;
+  transition: color 0.15s ease;
+}
+
+html:not([data-skin='default']) .card:hover .flex > [class*='bg-'][class*='rounded-']:has(> svg),
+html:not([data-skin='default']) button:hover > .claude-icon-tile {
+  border-color: rgb(var(--color-primary-300)) !important;
+}
+
+html:not([data-skin='default']) .card:hover .flex > [class*='bg-'][class*='rounded-']:has(> svg) > svg,
+html:not([data-skin='default']) button:hover > .claude-icon-tile > svg {
+  color: rgb(var(--color-primary-600)) !important;
+}
+
 html:not([data-skin='default']) .stat-icon {
-  height: 2.75rem;
-  width: 2.75rem;
-  border-radius: var(--radius-inner);
-  border: 1px solid rgb(var(--color-gray-200));
+  height: 2.375rem;
+  width: 2.375rem;
 }
 
-html:not([data-skin='default']).dark .stat-icon {
-  border-color: rgb(var(--color-dark-700));
+html:not([data-skin='default']).dark .claude-icon-tile,
+html:not([data-skin='default']).dark .stat-icon,
+html:not([data-skin='default']).dark .card .flex > [class*='bg-'][class*='rounded-']:has(> svg) {
+  background: linear-gradient(180deg, #32302b 0%, #262420 100%) !important;
+  border: 1px solid #444039 !important;
+  box-shadow: var(--shadow-icon-tile);
+  color: rgb(var(--color-dark-200)) !important;
 }
 
-html:not([data-skin='default']) .stat-icon-primary {
-  background-color: rgb(var(--color-primary-500) / 0.1);
-  color: rgb(var(--color-primary-500));
-  border-color: rgb(var(--color-primary-500) / 0.2);
+html:not([data-skin='default']).dark .claude-icon-tile > svg,
+html:not([data-skin='default']).dark .stat-icon > svg,
+html:not([data-skin='default']).dark .card .flex > [class*='bg-'][class*='rounded-']:has(> svg) > svg {
+  color: rgb(var(--color-dark-200)) !important;
 }
 
-html:not([data-skin='default']).dark .stat-icon-primary {
-  background-color: rgb(var(--color-primary-500) / 0.15);
-  color: rgb(var(--color-primary-400));
-  border-color: rgb(var(--color-primary-400) / 0.24);
+html:not([data-skin='default']).dark .card:hover .flex > [class*='bg-'][class*='rounded-']:has(> svg),
+html:not([data-skin='default']).dark button:hover > .claude-icon-tile {
+  border-color: rgb(var(--color-primary-400) / 0.45) !important;
 }
 
-html:not([data-skin='default']) .card .flex > .rounded-lg.p-2[class*='bg-'] {
-  background-color: rgb(var(--color-primary-500) / 0.09);
-  border: 1px solid rgb(var(--color-primary-500) / 0.16);
-  border-radius: var(--radius-control);
-}
-
-html:not([data-skin='default']) .card .flex > .rounded-lg.p-2[class*='bg-'],
-html:not([data-skin='default']) .card .flex > .rounded-lg.p-2[class*='bg-'] > svg {
-  color: rgb(var(--color-primary-600));
-}
-
-html:not([data-skin='default']).dark .card .flex > .rounded-lg.p-2[class*='bg-'] {
-  background-color: rgb(var(--color-primary-500) / 0.14);
-  border-color: rgb(var(--color-primary-400) / 0.2);
-}
-
-html:not([data-skin='default']).dark .card .flex > .rounded-lg.p-2[class*='bg-'],
-html:not([data-skin='default']).dark .card .flex > .rounded-lg.p-2[class*='bg-'] > svg {
-  color: rgb(var(--color-primary-400));
+html:not([data-skin='default']).dark .card:hover .flex > [class*='bg-'][class*='rounded-']:has(> svg) > svg,
+html:not([data-skin='default']).dark button:hover > .claude-icon-tile > svg {
+  color: rgb(var(--color-primary-400)) !important;
 }
 
 /* Harmonize purple/violet metric accents into Claude terracotta (no purple on dark) */
@@ -584,7 +657,7 @@ html:not([data-skin='default']).dark .card .dark\:text-violet-400 {
 }
 
 /* ==========================================================================
-   7. Sidebar & Header Navigation (Claude.ai Warm Left Rail)
+   7. Sidebar & Header Navigation (Compact Claude Console Left Rail)
    ========================================================================== */
 
 html:not([data-skin='default']) .sidebar {
@@ -598,11 +671,22 @@ html:not([data-skin='default']).dark .sidebar {
 }
 
 html:not([data-skin='default']) .sidebar-header {
+  height: 3.5rem;
+  padding-left: 1rem;
+  padding-right: 1rem;
   border-bottom: 1px solid rgb(var(--color-gray-200) / 0.8);
 }
 
 html:not([data-skin='default']).dark .sidebar-header {
   border-bottom-color: rgb(var(--color-dark-700) / 0.85);
+}
+
+html:not([data-skin='default']) .sidebar-nav {
+  padding: 0.625rem;
+}
+
+html:not([data-skin='default']) .sidebar-section {
+  margin-bottom: 1rem;
 }
 
 html:not([data-skin='default']) .sidebar-logo {
@@ -612,29 +696,41 @@ html:not([data-skin='default']) .sidebar-logo {
 
 html:not([data-skin='default']) .sidebar-link {
   border-radius: var(--radius-control);
-  padding-top: 0.5rem;
-  padding-bottom: 0.5rem;
-  font-size: 0.875rem;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  font-size: 0.8125rem;
   font-weight: 500;
   color: rgb(var(--color-gray-600));
   transition:
-    background-color 0.14s ease,
-    color 0.14s ease;
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+html:not([data-skin='default']) .sidebar-link svg {
+  width: 1.0625rem;
+  height: 1.0625rem;
+  stroke-width: 1.75;
+  color: rgb(var(--color-gray-500));
+  transition: color 0.12s ease;
 }
 
 html:not([data-skin='default']) .sidebar-link:not(.sidebar-link-collapsed) {
-  padding-left: 0.8125rem;
-  padding-right: 0.8125rem;
+  padding-left: 0.6875rem;
+  padding-right: 0.6875rem;
 }
 
 html:not([data-skin='default']) .sidebar-link.sidebar-link-collapsed {
   gap: 0;
-  padding-left: 0.875rem;
-  padding-right: 0.875rem;
+  padding-left: 0.8125rem;
+  padding-right: 0.8125rem;
 }
 
 html:not([data-skin='default']).dark .sidebar-link {
   color: rgb(var(--color-dark-300));
+}
+
+html:not([data-skin='default']).dark .sidebar-link svg {
+  color: rgb(var(--color-dark-400));
 }
 
 html:not([data-skin='default']) .sidebar-link:hover {
@@ -642,20 +738,29 @@ html:not([data-skin='default']) .sidebar-link:hover {
   color: rgb(var(--color-gray-900));
 }
 
+html:not([data-skin='default']) .sidebar-link:hover svg {
+  color: rgb(var(--color-gray-800));
+}
+
 html:not([data-skin='default']).dark .sidebar-link:hover {
   background-color: rgb(var(--color-dark-800));
   color: rgb(var(--color-dark-50));
 }
 
-/* Soft Claude.ai pill active state (warm sand pill + terracotta text/icon) */
+html:not([data-skin='default']).dark .sidebar-link:hover svg {
+  color: rgb(var(--color-dark-100));
+}
+
+/* Crisp Claude Console active nav item */
 html:not([data-skin='default']) .sidebar-link-active {
   background-color: rgb(235 229 218);
   color: rgb(var(--color-gray-900));
   font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgb(var(--color-gray-300) / 0.45);
 }
 
 html:not([data-skin='default']) .sidebar-link-active svg {
-  color: rgb(var(--color-primary-500));
+  color: rgb(var(--color-primary-600));
 }
 
 html:not([data-skin='default']) .sidebar-link-active:hover {
@@ -666,6 +771,7 @@ html:not([data-skin='default']) .sidebar-link-active:hover {
 html:not([data-skin='default']).dark .sidebar-link-active {
   background-color: rgb(47 45 40);
   color: rgb(var(--color-dark-50));
+  box-shadow: inset 0 0 0 1px rgb(var(--color-dark-600) / 0.55);
 }
 
 html:not([data-skin='default']).dark .sidebar-link-active svg {
@@ -678,9 +784,12 @@ html:not([data-skin='default']).dark .sidebar-link-active:hover {
 }
 
 html:not([data-skin='default']) .sidebar-section-title {
+  margin-bottom: 0.375rem;
+  padding-left: 0.6875rem;
+  padding-right: 0.6875rem;
   font-size: 0.6875rem;
   font-weight: 600;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
   color: rgb(var(--color-gray-400));
 }
 
@@ -698,7 +807,7 @@ html:not([data-skin='default']).dark header.glass {
 }
 
 /* ==========================================================================
-   8. Warm Editorial Data Tables
+   8. Compact Commercial Data Tables
    ========================================================================== */
 
 html:not([data-skin='default']) .table-container,
@@ -734,13 +843,13 @@ html:not([data-skin='default']).dark .table-wrapper .sticky-header-cell {
 html:not([data-skin='default']) .table th,
 html:not([data-skin='default']) .table-scroll-container th,
 html:not([data-skin='default']) .table-wrapper .sticky-header-cell {
-  font-size: 0.75rem;
+  font-size: 0.71875rem;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: rgb(var(--color-gray-500));
   border-bottom: 1px solid rgb(var(--color-gray-200));
-  padding-top: 0.75rem;
-  padding-bottom: 0.75rem;
+  padding-top: 0.5625rem;
+  padding-bottom: 0.5625rem;
 }
 
 html:not([data-skin='default']).dark .table th,
@@ -752,8 +861,9 @@ html:not([data-skin='default']).dark .table-wrapper .sticky-header-cell {
 
 html:not([data-skin='default']) .table td,
 html:not([data-skin='default']) .table-scroll-container td {
-  padding-top: 0.8125rem;
-  padding-bottom: 0.8125rem;
+  font-size: 0.8125rem;
+  padding-top: 0.625rem;
+  padding-bottom: 0.625rem;
   border-bottom-color: rgb(var(--color-gray-100));
 }
 
@@ -778,7 +888,8 @@ html:not([data-skin='default']).dark .table-scroll-container tbody tr:hover {
 
 html:not([data-skin='default']) .badge {
   border-radius: var(--radius-pill);
-  padding: 0.1875rem 0.625rem;
+  padding: 0.125rem 0.4375rem;
+  font-size: 0.71875rem;
   font-weight: 500;
 }
 

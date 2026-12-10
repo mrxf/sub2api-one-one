@@ -15,7 +15,7 @@
       <AppHeader />
 
       <!-- Main Content -->
-      <main class="p-5 md:p-7 lg:p-8">
+      <main class="p-4 md:p-5 lg:p-5">
         <slot />
       </main>
     </div>
