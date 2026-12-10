@@ -229,3 +229,92 @@ func TestIsAccountAllowedForRequestContext_BidirectionalIsolation(t *testing.T) 
 	accDefaultAlias := &Account{ID: 89, Name: "secret-internal-name", Platform: PlatformAnthropic}
 	require.Equal(t, "Claude 独享 #89", accDefaultAlias.PublicDisplayName())
 }
+
+func TestValidateAccountBuyoutPricing(t *testing.T) {
+	info := strPtrDedicatedTest("email: a@example.com\npass: secret")
+
+	// Buyout disabled -> always allowed regardless of sale/sold price
+	require.NoError(t, ValidateAccountBuyoutPricing(AccountSaleStatusListed, 250, 0, 0, nil))
+	require.NoError(t, ValidateAccountBuyoutPricing(AccountSaleStatusSold, 250, 250, 0, nil))
+
+	// Listed: buyout_price must be strictly greater than sale_price
+	require.NoError(t, ValidateAccountBuyoutPricing(AccountSaleStatusListed, 250, 0, 251, info))
+	require.NoError(t, ValidateAccountBuyoutPricing(AccountSaleStatusListed, 250, 0, 250.01, info))
+	require.ErrorIs(t, ValidateAccountBuyoutPricing(AccountSaleStatusListed, 250, 0, 250, info), ErrDedicatedSaleConfigInvalid)
+	require.ErrorIs(t, ValidateAccountBuyoutPricing(AccountSaleStatusListed, 250, 0, 1, info), ErrDedicatedSaleConfigInvalid)
+	require.ErrorIs(t, ValidateAccountBuyoutPricing(AccountSaleStatusListed, 250, 0, 251, nil), ErrDedicatedBuyoutInfoRequired)
+
+	// Sold with recorded sold_price > 0: buyout_price must be strictly greater than sold_price
+	require.NoError(t, ValidateAccountBuyoutPricing(AccountSaleStatusSold, 250, 220, 251, info))
+	require.ErrorIs(t, ValidateAccountBuyoutPricing(AccountSaleStatusSold, 250, 220, 220, info), ErrDedicatedSaleConfigInvalid)
+	require.ErrorIs(t, ValidateAccountBuyoutPricing(AccountSaleStatusSold, 250, 220, 100, info), ErrDedicatedSaleConfigInvalid)
+
+	// Sold manually assigned (sold_price == 0): any buyout >= 0.01 is valid
+	require.NoError(t, ValidateAccountBuyoutPricing(AccountSaleStatusSold, 0, 0, 199, info))
+}
+
+func TestAccountEffectiveBuyoutPriceAndCredit(t *testing.T) {
+	info := strPtrDedicatedTest("email: a@example.com\npass: secret")
+
+	// Direct buyout on shelf (not owned): full buyout price, zero credit
+	shelfAcc := &Account{
+		ID:          201,
+		SaleStatus:  AccountSaleStatusListed,
+		SalePrice:   250,
+		BuyoutPrice: 251,
+		BuyoutInfo:  info,
+	}
+	require.InDelta(t, 251.00, shelfAcc.EffectiveBuyoutPrice(false), 1e-6)
+	require.InDelta(t, 0.00, shelfAcc.BuyoutCreditCNY(false), 1e-6)
+
+	// Owned after buying exclusive at 250 -> upgrade pays 1.00, credit 250.00
+	ownedAt250 := &Account{
+		ID:          202,
+		SaleStatus:  AccountSaleStatusSold,
+		OwnerUserID: int64PtrDedicatedTest(10),
+		SalePrice:   250,
+		SoldPrice:   250,
+		BuyoutPrice: 251,
+		BuyoutInfo:  info,
+	}
+	require.InDelta(t, 1.00, ownedAt250.EffectiveBuyoutPrice(true), 1e-6)
+	require.InDelta(t, 250.00, ownedAt250.BuyoutCreditCNY(true), 1e-6)
+
+	// Owned after buying exclusive at decayed price 220 -> upgrade pays 31.00, credit 220.00
+	ownedAt220 := &Account{
+		ID:          203,
+		SaleStatus:  AccountSaleStatusSold,
+		OwnerUserID: int64PtrDedicatedTest(10),
+		SalePrice:   250,
+		SoldPrice:   220,
+		BuyoutPrice: 251,
+		BuyoutInfo:  info,
+	}
+	require.InDelta(t, 31.00, ownedAt220.EffectiveBuyoutPrice(true), 1e-6)
+	require.InDelta(t, 220.00, ownedAt220.BuyoutCreditCNY(true), 1e-6)
+
+	// Manually assigned exclusive (sold_price == 0) -> pays full buyout_price, zero credit
+	manualOwned := &Account{
+		ID:          204,
+		SaleStatus:  AccountSaleStatusSold,
+		OwnerUserID: int64PtrDedicatedTest(10),
+		SoldPrice:   0,
+		BuyoutPrice: 251,
+		BuyoutInfo:  info,
+	}
+	require.InDelta(t, 251.00, manualOwned.EffectiveBuyoutPrice(true), 1e-6)
+	require.InDelta(t, 0.00, manualOwned.BuyoutCreditCNY(true), 1e-6)
+
+	// Safety floor: if buyout_price <= sold_price, clamp to 0.01 CNY
+	clampedAcc := &Account{
+		ID:          205,
+		SaleStatus:  AccountSaleStatusSold,
+		OwnerUserID: int64PtrDedicatedTest(10),
+		SoldPrice:   260,
+		BuyoutPrice: 251,
+		BuyoutInfo:  info,
+	}
+	require.InDelta(t, 0.01, clampedAcc.EffectiveBuyoutPrice(true), 1e-6)
+	require.InDelta(t, 250.99, clampedAcc.BuyoutCreditCNY(true), 1e-6)
+}
+

@@ -1443,6 +1443,7 @@ export interface Account {
   sold_at?: string | null
   sale_description?: string | null
   locked_until?: string | null
+  sold_price?: number
   buyout_price?: number
   buyout_info?: string | null
   bought_out_at?: string | null
@@ -1700,6 +1701,7 @@ export interface UserDedicatedAccountView {
   group_id?: number | null
   group_name?: string
   sold_at?: string | null
+  sold_price_cny?: number
   expires_at?: string | null
   remaining_days?: number | null
   rate_limit_reset_at?: string | null
@@ -1710,6 +1712,8 @@ export interface UserDedicatedAccountView {
   bought_out: boolean
   bought_out_at?: string | null
   buyout_available: boolean
+  buyout_total_price_cny?: number
+  buyout_credit_cny?: number
   buyout_price_cny?: number
   buyout_price_balance?: number
   balance_currency_multiplier?: number

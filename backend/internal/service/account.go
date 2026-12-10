@@ -73,6 +73,7 @@ type Account struct {
 	MinSalePrice     float64    // 递减保底价（CNY 元）
 	ListedAt         *time.Time // 上架起算时间
 	SoldAt           *time.Time // 售出成交时间
+	SoldPrice        float64    // 独享开通实际成交价（CNY 元，用于升级买断时自动抵扣差价）
 	SaleDescription  *string    // 商城卡片卖点说明
 	LockedByOrderID  *int64     // 待支付锁定的订单 ID
 	LockedUntil      *time.Time // 订单锁定截止时间

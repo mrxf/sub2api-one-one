@@ -284,16 +284,20 @@ func init() {
 	accountDescMinSalePrice := accountFields[33].Descriptor()
 	// account.DefaultMinSalePrice holds the default value on creation for the min_sale_price field.
 	account.DefaultMinSalePrice = accountDescMinSalePrice.Default.(float64)
+	// accountDescSoldPrice is the schema descriptor for sold_price field.
+	accountDescSoldPrice := accountFields[36].Descriptor()
+	// account.DefaultSoldPrice holds the default value on creation for the sold_price field.
+	account.DefaultSoldPrice = accountDescSoldPrice.Default.(float64)
 	// accountDescSaleDescription is the schema descriptor for sale_description field.
-	accountDescSaleDescription := accountFields[36].Descriptor()
+	accountDescSaleDescription := accountFields[37].Descriptor()
 	// account.DefaultSaleDescription holds the default value on creation for the sale_description field.
 	account.DefaultSaleDescription = accountDescSaleDescription.Default.(string)
 	// accountDescBuyoutPrice is the schema descriptor for buyout_price field.
-	accountDescBuyoutPrice := accountFields[39].Descriptor()
+	accountDescBuyoutPrice := accountFields[40].Descriptor()
 	// account.DefaultBuyoutPrice holds the default value on creation for the buyout_price field.
 	account.DefaultBuyoutPrice = accountDescBuyoutPrice.Default.(float64)
 	// accountDescBuyoutInfo is the schema descriptor for buyout_info field.
-	accountDescBuyoutInfo := accountFields[40].Descriptor()
+	accountDescBuyoutInfo := accountFields[41].Descriptor()
 	// account.DefaultBuyoutInfo holds the default value on creation for the buyout_info field.
 	account.DefaultBuyoutInfo = accountDescBuyoutInfo.Default.(string)
 	accountgroupFields := schema.AccountGroup{}.Fields()

@@ -11,6 +11,7 @@ export interface DedicatedSaleFormState {
   sale_description: string
   owner_user_id: number | null
   owner_user_email: string
+  sold_price?: number | null
   buyout_price: number | null
   buyout_info: string
   bought_out_at: string | null
@@ -44,6 +45,7 @@ export function createDefaultDedicatedSaleFormState(): DedicatedSaleFormState {
     sale_description: '',
     owner_user_id: null,
     owner_user_email: '',
+    sold_price: null,
     buyout_price: null,
     buyout_info: '',
     bought_out_at: null
@@ -72,6 +74,8 @@ export function initDedicatedSaleFormFromAccount(account?: Account | null): Dedi
     sale_description: account.sale_description ?? '',
     owner_user_id: account.owner_user_id && account.owner_user_id > 0 ? account.owner_user_id : null,
     owner_user_email: account.owner_user_email ?? '',
+    sold_price:
+      typeof account.sold_price === 'number' && account.sold_price > 0 ? account.sold_price : null,
     buyout_price:
       typeof account.buyout_price === 'number' && account.buyout_price > 0 ? account.buyout_price : null,
     buyout_info: account.buyout_info ?? '',
@@ -119,8 +123,21 @@ export function validateDedicatedSaleForm(
     if (!Number.isFinite(buyoutPrice) || buyoutPrice < 0) {
       return t('dedicatedAccounts.admin.validation.buyoutPriceNegative')
     }
-    if (buyoutPrice > 0 && !state.buyout_info.trim()) {
-      return t('dedicatedAccounts.admin.validation.buyoutInfoRequired')
+    if (buyoutPrice > 0) {
+      if (!state.buyout_info.trim()) {
+        return t('dedicatedAccounts.admin.validation.buyoutInfoRequired')
+      }
+      if (state.sale_status === 'listed') {
+        const salePrice = Number(state.sale_price)
+        if (Number.isFinite(salePrice) && salePrice > 0 && Math.round(buyoutPrice * 100) <= Math.round(salePrice * 100)) {
+          return t('dedicatedAccounts.admin.validation.buyoutMustExceedSalePrice')
+        }
+      } else if (state.sale_status === 'sold') {
+        const soldPrice = Number(state.sold_price ?? 0)
+        if (Number.isFinite(soldPrice) && soldPrice > 0 && Math.round(buyoutPrice * 100) <= Math.round(soldPrice * 100)) {
+          return t('dedicatedAccounts.admin.validation.buyoutMustExceedSoldPrice')
+        }
+      }
     }
   }
 

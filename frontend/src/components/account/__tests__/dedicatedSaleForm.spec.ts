@@ -80,4 +80,41 @@ describe('dedicatedSaleForm', () => {
     expect(bulkUpdate.buyout_price).toBeUndefined()
     expect(bulkUpdate.buyout_info).toBeUndefined()
   })
+
+  it('requires total buyout_price to exceed sale_price when listed and sold_price when sold', () => {
+    const listed = createDefaultDedicatedSaleFormState()
+    listed.sale_status = 'listed'
+    listed.sale_price = 250
+    listed.buyout_info = 'email: a@example.com / pass: secret'
+
+    listed.buyout_price = 1
+    expect(validateDedicatedSaleForm(listed, t)).toBe(
+      'dedicatedAccounts.admin.validation.buyoutMustExceedSalePrice'
+    )
+
+    listed.buyout_price = 250
+    expect(validateDedicatedSaleForm(listed, t)).toBe(
+      'dedicatedAccounts.admin.validation.buyoutMustExceedSalePrice'
+    )
+
+    listed.buyout_price = 251
+    expect(validateDedicatedSaleForm(listed, t)).toBeNull()
+
+    const sold = initDedicatedSaleFormFromAccount({
+      id: 43,
+      sale_status: 'sold',
+      owner_user_id: 10,
+      sold_price: 220,
+      buyout_price: 220,
+      buyout_info: 'email: a@example.com'
+    } as unknown as Account)
+    expect(sold.sold_price).toBe(220)
+    expect(validateDedicatedSaleForm(sold, t)).toBe(
+      'dedicatedAccounts.admin.validation.buyoutMustExceedSoldPrice'
+    )
+
+    sold.buyout_price = 251
+    expect(validateDedicatedSaleForm(sold, t)).toBeNull()
+  })
 })
+

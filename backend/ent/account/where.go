@@ -235,6 +235,11 @@ func SoldAt(v time.Time) predicate.Account {
 	return predicate.Account(sql.FieldEQ(FieldSoldAt, v))
 }
 
+// SoldPrice applies equality check predicate on the "sold_price" field. It's identical to SoldPriceEQ.
+func SoldPrice(v float64) predicate.Account {
+	return predicate.Account(sql.FieldEQ(FieldSoldPrice, v))
+}
+
 // SaleDescription applies equality check predicate on the "sale_description" field. It's identical to SaleDescriptionEQ.
 func SaleDescription(v string) predicate.Account {
 	return predicate.Account(sql.FieldEQ(FieldSaleDescription, v))
@@ -2073,6 +2078,46 @@ func SoldAtIsNil() predicate.Account {
 // SoldAtNotNil applies the NotNil predicate on the "sold_at" field.
 func SoldAtNotNil() predicate.Account {
 	return predicate.Account(sql.FieldNotNull(FieldSoldAt))
+}
+
+// SoldPriceEQ applies the EQ predicate on the "sold_price" field.
+func SoldPriceEQ(v float64) predicate.Account {
+	return predicate.Account(sql.FieldEQ(FieldSoldPrice, v))
+}
+
+// SoldPriceNEQ applies the NEQ predicate on the "sold_price" field.
+func SoldPriceNEQ(v float64) predicate.Account {
+	return predicate.Account(sql.FieldNEQ(FieldSoldPrice, v))
+}
+
+// SoldPriceIn applies the In predicate on the "sold_price" field.
+func SoldPriceIn(vs ...float64) predicate.Account {
+	return predicate.Account(sql.FieldIn(FieldSoldPrice, vs...))
+}
+
+// SoldPriceNotIn applies the NotIn predicate on the "sold_price" field.
+func SoldPriceNotIn(vs ...float64) predicate.Account {
+	return predicate.Account(sql.FieldNotIn(FieldSoldPrice, vs...))
+}
+
+// SoldPriceGT applies the GT predicate on the "sold_price" field.
+func SoldPriceGT(v float64) predicate.Account {
+	return predicate.Account(sql.FieldGT(FieldSoldPrice, v))
+}
+
+// SoldPriceGTE applies the GTE predicate on the "sold_price" field.
+func SoldPriceGTE(v float64) predicate.Account {
+	return predicate.Account(sql.FieldGTE(FieldSoldPrice, v))
+}
+
+// SoldPriceLT applies the LT predicate on the "sold_price" field.
+func SoldPriceLT(v float64) predicate.Account {
+	return predicate.Account(sql.FieldLT(FieldSoldPrice, v))
+}
+
+// SoldPriceLTE applies the LTE predicate on the "sold_price" field.
+func SoldPriceLTE(v float64) predicate.Account {
+	return predicate.Account(sql.FieldLTE(FieldSoldPrice, v))
 }
 
 // SaleDescriptionEQ applies the EQ predicate on the "sale_description" field.

@@ -326,6 +326,20 @@
         </div>
       </div>
 
+      <div
+        v-if="buyoutDiffPreview"
+        data-testid="buyout-diff-preview"
+        :class="[
+          'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs',
+          buyoutDiffPreview.invalid
+            ? 'border-red-200 bg-red-50/80 text-red-700 dark:border-red-800/50 dark:bg-red-900/20 dark:text-red-300'
+            : 'border-amber-200/80 bg-amber-50/70 text-amber-800 dark:border-amber-800/40 dark:bg-amber-900/20 dark:text-amber-300'
+        ]"
+      >
+        <Icon :name="buyoutDiffPreview.invalid ? 'exclamationTriangle' : 'sparkles'" size="xs" class="flex-shrink-0" />
+        <span>{{ buyoutDiffPreview.text }}</span>
+      </div>
+
       <div>
         <label class="input-label">
           {{ t('dedicatedAccounts.admin.buyoutInfo') }}
@@ -484,6 +498,52 @@ const livePreview = computed(() => {
     day3: computePriceAtDay(base, decay, floor, 2).toFixed(2),
     day7: computePriceAtDay(base, decay, floor, 6).toFixed(2)
   }
+})
+
+const buyoutDiffPreview = computed(() => {
+  const buyout = Number(props.modelValue.buyout_price ?? 0)
+  if (!Number.isFinite(buyout) || buyout <= 0) return null
+
+  if (props.modelValue.sale_status === 'listed') {
+    const sale = Number(props.modelValue.sale_price ?? 0)
+    if (!Number.isFinite(sale) || sale <= 0) return null
+    const diffCents = Math.round(buyout * 100) - Math.round(sale * 100)
+    if (diffCents <= 0) {
+      return {
+        invalid: true,
+        text: t('dedicatedAccounts.admin.validation.buyoutMustExceedSalePrice')
+      }
+    }
+    return {
+      invalid: false,
+      text: t('dedicatedAccounts.admin.buyoutListedPreview', {
+        total: buyout.toFixed(2),
+        sale: sale.toFixed(2),
+        diff: (diffCents / 100).toFixed(2)
+      })
+    }
+  }
+
+  if (props.modelValue.sale_status === 'sold') {
+    const sold = Number(props.modelValue.sold_price ?? 0)
+    if (!Number.isFinite(sold) || sold <= 0) return null
+    const diffCents = Math.round(buyout * 100) - Math.round(sold * 100)
+    if (diffCents <= 0) {
+      return {
+        invalid: true,
+        text: t('dedicatedAccounts.admin.validation.buyoutMustExceedSoldPrice')
+      }
+    }
+    return {
+      invalid: false,
+      text: t('dedicatedAccounts.admin.buyoutSoldPreview', {
+        sold: sold.toFixed(2),
+        diff: (diffCents / 100).toFixed(2)
+      })
+    }
+  }
+
+  return null
 })
 
 // Debounced Admin User Search

@@ -722,6 +722,27 @@ func (_u *AccountUpdate) ClearSoldAt() *AccountUpdate {
 	return _u
 }
 
+// SetSoldPrice sets the "sold_price" field.
+func (_u *AccountUpdate) SetSoldPrice(v float64) *AccountUpdate {
+	_u.mutation.ResetSoldPrice()
+	_u.mutation.SetSoldPrice(v)
+	return _u
+}
+
+// SetNillableSoldPrice sets the "sold_price" field if the given value is not nil.
+func (_u *AccountUpdate) SetNillableSoldPrice(v *float64) *AccountUpdate {
+	if v != nil {
+		_u.SetSoldPrice(*v)
+	}
+	return _u
+}
+
+// AddSoldPrice adds value to the "sold_price" field.
+func (_u *AccountUpdate) AddSoldPrice(v float64) *AccountUpdate {
+	_u.mutation.AddSoldPrice(v)
+	return _u
+}
+
 // SetSaleDescription sets the "sale_description" field.
 func (_u *AccountUpdate) SetSaleDescription(v string) *AccountUpdate {
 	_u.mutation.SetSaleDescription(v)
@@ -1274,6 +1295,12 @@ func (_u *AccountUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if _u.mutation.SoldAtCleared() {
 		_spec.ClearField(account.FieldSoldAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.SoldPrice(); ok {
+		_spec.SetField(account.FieldSoldPrice, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedSoldPrice(); ok {
+		_spec.AddField(account.FieldSoldPrice, field.TypeFloat64, value)
 	}
 	if value, ok := _u.mutation.SaleDescription(); ok {
 		_spec.SetField(account.FieldSaleDescription, field.TypeString, value)
@@ -2224,6 +2251,27 @@ func (_u *AccountUpdateOne) ClearSoldAt() *AccountUpdateOne {
 	return _u
 }
 
+// SetSoldPrice sets the "sold_price" field.
+func (_u *AccountUpdateOne) SetSoldPrice(v float64) *AccountUpdateOne {
+	_u.mutation.ResetSoldPrice()
+	_u.mutation.SetSoldPrice(v)
+	return _u
+}
+
+// SetNillableSoldPrice sets the "sold_price" field if the given value is not nil.
+func (_u *AccountUpdateOne) SetNillableSoldPrice(v *float64) *AccountUpdateOne {
+	if v != nil {
+		_u.SetSoldPrice(*v)
+	}
+	return _u
+}
+
+// AddSoldPrice adds value to the "sold_price" field.
+func (_u *AccountUpdateOne) AddSoldPrice(v float64) *AccountUpdateOne {
+	_u.mutation.AddSoldPrice(v)
+	return _u
+}
+
 // SetSaleDescription sets the "sale_description" field.
 func (_u *AccountUpdateOne) SetSaleDescription(v string) *AccountUpdateOne {
 	_u.mutation.SetSaleDescription(v)
@@ -2806,6 +2854,12 @@ func (_u *AccountUpdateOne) sqlSave(ctx context.Context) (_node *Account, err er
 	}
 	if _u.mutation.SoldAtCleared() {
 		_spec.ClearField(account.FieldSoldAt, field.TypeTime)
+	}
+	if value, ok := _u.mutation.SoldPrice(); ok {
+		_spec.SetField(account.FieldSoldPrice, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.AddedSoldPrice(); ok {
+		_spec.AddField(account.FieldSoldPrice, field.TypeFloat64, value)
 	}
 	if value, ok := _u.mutation.SaleDescription(); ok {
 		_spec.SetField(account.FieldSaleDescription, field.TypeString, value)

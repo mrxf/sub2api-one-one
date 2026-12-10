@@ -531,6 +531,20 @@ func (_c *AccountCreate) SetNillableSoldAt(v *time.Time) *AccountCreate {
 	return _c
 }
 
+// SetSoldPrice sets the "sold_price" field.
+func (_c *AccountCreate) SetSoldPrice(v float64) *AccountCreate {
+	_c.mutation.SetSoldPrice(v)
+	return _c
+}
+
+// SetNillableSoldPrice sets the "sold_price" field if the given value is not nil.
+func (_c *AccountCreate) SetNillableSoldPrice(v *float64) *AccountCreate {
+	if v != nil {
+		_c.SetSoldPrice(*v)
+	}
+	return _c
+}
+
 // SetSaleDescription sets the "sale_description" field.
 func (_c *AccountCreate) SetSaleDescription(v string) *AccountCreate {
 	_c.mutation.SetSaleDescription(v)
@@ -797,6 +811,10 @@ func (_c *AccountCreate) defaults() error {
 		v := account.DefaultMinSalePrice
 		_c.mutation.SetMinSalePrice(v)
 	}
+	if _, ok := _c.mutation.SoldPrice(); !ok {
+		v := account.DefaultSoldPrice
+		_c.mutation.SetSoldPrice(v)
+	}
 	if _, ok := _c.mutation.SaleDescription(); !ok {
 		v := account.DefaultSaleDescription
 		_c.mutation.SetSaleDescription(v)
@@ -910,6 +928,9 @@ func (_c *AccountCreate) check() error {
 	}
 	if _, ok := _c.mutation.MinSalePrice(); !ok {
 		return &ValidationError{Name: "min_sale_price", err: errors.New(`ent: missing required field "Account.min_sale_price"`)}
+	}
+	if _, ok := _c.mutation.SoldPrice(); !ok {
+		return &ValidationError{Name: "sold_price", err: errors.New(`ent: missing required field "Account.sold_price"`)}
 	}
 	if _, ok := _c.mutation.SaleDescription(); !ok {
 		return &ValidationError{Name: "sale_description", err: errors.New(`ent: missing required field "Account.sale_description"`)}
@@ -1094,6 +1115,10 @@ func (_c *AccountCreate) createSpec() (*Account, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SoldAt(); ok {
 		_spec.SetField(account.FieldSoldAt, field.TypeTime, value)
 		_node.SoldAt = &value
+	}
+	if value, ok := _c.mutation.SoldPrice(); ok {
+		_spec.SetField(account.FieldSoldPrice, field.TypeFloat64, value)
+		_node.SoldPrice = value
 	}
 	if value, ok := _c.mutation.SaleDescription(); ok {
 		_spec.SetField(account.FieldSaleDescription, field.TypeString, value)
@@ -1884,6 +1909,24 @@ func (u *AccountUpsert) UpdateSoldAt() *AccountUpsert {
 // ClearSoldAt clears the value of the "sold_at" field.
 func (u *AccountUpsert) ClearSoldAt() *AccountUpsert {
 	u.SetNull(account.FieldSoldAt)
+	return u
+}
+
+// SetSoldPrice sets the "sold_price" field.
+func (u *AccountUpsert) SetSoldPrice(v float64) *AccountUpsert {
+	u.Set(account.FieldSoldPrice, v)
+	return u
+}
+
+// UpdateSoldPrice sets the "sold_price" field to the value that was provided on create.
+func (u *AccountUpsert) UpdateSoldPrice() *AccountUpsert {
+	u.SetExcluded(account.FieldSoldPrice)
+	return u
+}
+
+// AddSoldPrice adds v to the "sold_price" field.
+func (u *AccountUpsert) AddSoldPrice(v float64) *AccountUpsert {
+	u.Add(account.FieldSoldPrice, v)
 	return u
 }
 
@@ -2766,6 +2809,27 @@ func (u *AccountUpsertOne) UpdateSoldAt() *AccountUpsertOne {
 func (u *AccountUpsertOne) ClearSoldAt() *AccountUpsertOne {
 	return u.Update(func(s *AccountUpsert) {
 		s.ClearSoldAt()
+	})
+}
+
+// SetSoldPrice sets the "sold_price" field.
+func (u *AccountUpsertOne) SetSoldPrice(v float64) *AccountUpsertOne {
+	return u.Update(func(s *AccountUpsert) {
+		s.SetSoldPrice(v)
+	})
+}
+
+// AddSoldPrice adds v to the "sold_price" field.
+func (u *AccountUpsertOne) AddSoldPrice(v float64) *AccountUpsertOne {
+	return u.Update(func(s *AccountUpsert) {
+		s.AddSoldPrice(v)
+	})
+}
+
+// UpdateSoldPrice sets the "sold_price" field to the value that was provided on create.
+func (u *AccountUpsertOne) UpdateSoldPrice() *AccountUpsertOne {
+	return u.Update(func(s *AccountUpsert) {
+		s.UpdateSoldPrice()
 	})
 }
 
@@ -3831,6 +3895,27 @@ func (u *AccountUpsertBulk) UpdateSoldAt() *AccountUpsertBulk {
 func (u *AccountUpsertBulk) ClearSoldAt() *AccountUpsertBulk {
 	return u.Update(func(s *AccountUpsert) {
 		s.ClearSoldAt()
+	})
+}
+
+// SetSoldPrice sets the "sold_price" field.
+func (u *AccountUpsertBulk) SetSoldPrice(v float64) *AccountUpsertBulk {
+	return u.Update(func(s *AccountUpsert) {
+		s.SetSoldPrice(v)
+	})
+}
+
+// AddSoldPrice adds v to the "sold_price" field.
+func (u *AccountUpsertBulk) AddSoldPrice(v float64) *AccountUpsertBulk {
+	return u.Update(func(s *AccountUpsert) {
+		s.AddSoldPrice(v)
+	})
+}
+
+// UpdateSoldPrice sets the "sold_price" field to the value that was provided on create.
+func (u *AccountUpsertBulk) UpdateSoldPrice() *AccountUpsertBulk {
+	return u.Update(func(s *AccountUpsert) {
+		s.UpdateSoldPrice()
 	})
 }
 

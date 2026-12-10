@@ -29,7 +29,7 @@ type DedicatedAccountRepository interface {
 	LockAccountForOrderInTx(ctx context.Context, tx *dbent.Tx, accountID int64, orderID int64, lockUntil time.Time) (*Account, error)
 	LockAccountForBuyoutOrderInTx(ctx context.Context, tx *dbent.Tx, accountID int64, buyerUserID int64, orderID int64, lockUntil time.Time) (*Account, error)
 	UnlockAccountForOrder(ctx context.Context, accountID int64, orderID int64) error
-	FulfillOrderInTx(ctx context.Context, tx *dbent.Tx, accountID int64, buyerUserID int64, orderID int64, keyGen func() (string, error)) (*Account, *APIKey, error)
+	FulfillOrderInTx(ctx context.Context, tx *dbent.Tx, accountID int64, buyerUserID int64, orderID int64, paidPriceCNY float64, keyGen func() (string, error)) (*Account, *APIKey, error)
 	FulfillBuyoutOrderInTx(ctx context.Context, tx *dbent.Tx, accountID int64, buyerUserID int64, orderID int64, keyGen func() (string, error)) (*Account, *APIKey, string, error)
 	PurchaseWithBalance(ctx context.Context, buyerUserID int64, accountID int64, balanceMultiplier float64, keyGen func() (string, error)) (*DedicatedBalancePurchaseOutcome, error)
 	BuyoutWithBalance(ctx context.Context, buyerUserID int64, accountID int64, balanceMultiplier float64, keyGen func() (string, error)) (*DedicatedBalanceBuyoutOutcome, error)
@@ -108,6 +108,7 @@ type UserDedicatedAccountView struct {
 	GroupID                   *int64                        `json:"group_id,omitempty"`
 	GroupName                 string                        `json:"group_name,omitempty"`
 	SoldAt                    *time.Time                    `json:"sold_at,omitempty"`
+	SoldPriceCNY              float64                       `json:"sold_price_cny,omitempty"`
 	ExpiresAt                 *time.Time                    `json:"expires_at,omitempty"`
 	RemainingDays             *int                          `json:"remaining_days,omitempty"`
 	RateLimitResetAt          *time.Time                    `json:"rate_limit_reset_at,omitempty"`
@@ -118,6 +119,8 @@ type UserDedicatedAccountView struct {
 	BoughtOut                 bool                          `json:"bought_out"`
 	BoughtOutAt               *time.Time                    `json:"bought_out_at,omitempty"`
 	BuyoutAvailable           bool                          `json:"buyout_available"`
+	BuyoutTotalPriceCNY       float64                       `json:"buyout_total_price_cny,omitempty"`
+	BuyoutCreditCNY           float64                       `json:"buyout_credit_cny,omitempty"`
 	BuyoutPriceCNY            float64                       `json:"buyout_price_cny,omitempty"`
 	BuyoutPriceBalance        float64                       `json:"buyout_price_balance,omitempty"`
 	BalanceCurrencyMultiplier float64                       `json:"balance_currency_multiplier,omitempty"`
@@ -497,7 +500,7 @@ func (s *DedicatedAccountService) QuoteBuyoutAccountForOrder(ctx context.Context
 			return 0, "", ErrDedicatedAccountUnavailable
 		}
 	}
-	priceCNY := decimal.NewFromFloat(acc.BuyoutPrice).Round(2).InexactFloat64()
+	priceCNY := acc.EffectiveBuyoutPrice(isOwnedByBuyer)
 	if priceCNY < 0.01 {
 		return 0, "", ErrDedicatedBuyoutUnavailable
 	}
@@ -530,11 +533,11 @@ func (s *DedicatedAccountService) UnlockAccountForOrder(ctx context.Context, acc
 }
 
 // FulfillDedicatedOrderInTx 在支付成功事务中完成账号归属绑定与默认 1 对 1 API Key 自动生成。
-func (s *DedicatedAccountService) FulfillDedicatedOrderInTx(ctx context.Context, tx *dbent.Tx, accountID int64, buyerUserID int64, orderID int64) (*Account, *APIKey, error) {
+func (s *DedicatedAccountService) FulfillDedicatedOrderInTx(ctx context.Context, tx *dbent.Tx, accountID int64, buyerUserID int64, orderID int64, paidPriceCNY float64) (*Account, *APIKey, error) {
 	if s == nil || s.repo == nil {
 		return nil, nil, ErrDedicatedAccountUnavailable
 	}
-	return s.repo.FulfillOrderInTx(ctx, tx, accountID, buyerUserID, orderID, s.generateAPIKeyString)
+	return s.repo.FulfillOrderInTx(ctx, tx, accountID, buyerUserID, orderID, paidPriceCNY, s.generateAPIKeyString)
 }
 
 // FulfillDedicatedBuyoutOrderInTx 在线支付买断订单成功回调时完成买断标记（及商城首次归属分配）。
@@ -1283,10 +1286,16 @@ func (s *DedicatedAccountService) buildUserAccountView(
 	effExpiresAt := effectiveDedicatedExpiresAt(acc)
 	boughtOut := acc.IsBoughtOut()
 	buyoutAvailable := acc.IsBuyoutEnabled()
-	var buyoutCNY, buyoutBal float64
+	var buyoutTotalCNY, buyoutCreditCNY, buyoutCNY, buyoutBal float64
 	if buyoutAvailable {
-		buyoutCNY = decimal.NewFromFloat(acc.BuyoutPrice).Round(2).InexactFloat64()
+		buyoutTotalCNY = decimal.NewFromFloat(acc.BuyoutPrice).Round(2).InexactFloat64()
+		buyoutCNY = acc.EffectiveBuyoutPrice(true)
+		buyoutCreditCNY = acc.BuyoutCreditCNY(true)
 		buyoutBal = calculateCreditedBalance(buyoutCNY, multiplier)
+	}
+	var soldPriceCNY float64
+	if acc.SoldPrice > 0 {
+		soldPriceCNY = decimal.NewFromFloat(acc.SoldPrice).Round(2).InexactFloat64()
 	}
 	return UserDedicatedAccountView{
 		ID:                        acc.ID,
@@ -1299,6 +1308,7 @@ func (s *DedicatedAccountService) buildUserAccountView(
 		GroupID:                   groupID,
 		GroupName:                 acc.SanitizePublicText(firstAccountGroupName(acc)),
 		SoldAt:                    acc.SoldAt,
+		SoldPriceCNY:              soldPriceCNY,
 		ExpiresAt:                 effExpiresAt,
 		RemainingDays:             computeRemainingDays(effExpiresAt, now),
 		RateLimitResetAt:          acc.RateLimitResetAt,
@@ -1309,6 +1319,8 @@ func (s *DedicatedAccountService) buildUserAccountView(
 		BoughtOut:                 boughtOut,
 		BoughtOutAt:               acc.BoughtOutAt,
 		BuyoutAvailable:           buyoutAvailable,
+		BuyoutTotalPriceCNY:       buyoutTotalCNY,
+		BuyoutCreditCNY:           buyoutCreditCNY,
 		BuyoutPriceCNY:            buyoutCNY,
 		BuyoutPriceBalance:        buyoutBal,
 		BalanceCurrencyMultiplier: multiplier,

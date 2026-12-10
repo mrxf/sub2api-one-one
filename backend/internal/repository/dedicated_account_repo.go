@@ -442,9 +442,10 @@ func (r *dedicatedAccountRepository) FulfillOrderInTx(
 	accountID int64,
 	buyerUserID int64,
 	orderID int64,
+	paidPriceCNY float64,
 	keyGen func() (string, error),
 ) (*service.Account, *service.APIKey, error) {
-	return r.assignDedicatedAccountInTx(ctx, tx, accountID, buyerUserID, orderID, keyGen)
+	return r.assignDedicatedAccountInTx(ctx, tx, accountID, buyerUserID, orderID, paidPriceCNY, keyGen)
 }
 
 func (r *dedicatedAccountRepository) FulfillBuyoutOrderInTx(
@@ -521,7 +522,8 @@ func (r *dedicatedAccountRepository) FulfillBuyoutOrderInTx(
 		return nil, nil, "", service.ErrDedicatedAccountUnavailable
 	}
 
-	assignedAcc, createdKey, assignErr := r.assignLockedAccountWithBuyoutInTx(ctx, tx, accEntity, buyerUserID, now, true, keyGen)
+	directPriceCNY := accSvc.EffectiveBuyoutPrice(false)
+	assignedAcc, createdKey, assignErr := r.assignLockedAccountWithBuyoutInTx(ctx, tx, accEntity, buyerUserID, now, directPriceCNY, true, keyGen)
 	if assignErr != nil {
 		return nil, nil, "", assignErr
 	}
@@ -575,7 +577,7 @@ func (r *dedicatedAccountRepository) PurchaseWithBalance(
 		return nil, err
 	}
 
-	assignedAcc, createdKey, err := r.assignLockedAccountWithBuyoutInTx(ctx, tx, accEntity, buyerUserID, now, false, keyGen)
+	assignedAcc, createdKey, err := r.assignLockedAccountWithBuyoutInTx(ctx, tx, accEntity, buyerUserID, now, priceCNY, false, keyGen)
 	if err != nil {
 		return nil, err
 	}
@@ -655,7 +657,7 @@ func (r *dedicatedAccountRepository) BuyoutWithBalance(
 		}
 	}
 
-	priceCNY := decimal.NewFromFloat(accSvc.BuyoutPrice).Round(2).InexactFloat64()
+	priceCNY := accSvc.EffectiveBuyoutPrice(isOwnedByBuyer)
 	if priceCNY < 0.01 {
 		return nil, service.ErrDedicatedBuyoutUnavailable
 	}
@@ -671,7 +673,7 @@ func (r *dedicatedAccountRepository) BuyoutWithBalance(
 	if isOwnedByBuyer {
 		finalAcc, finalKey, err = r.markOwnedAccountBoughtOutInTx(ctx, tx, accEntity, buyerUserID, now, keyGen)
 	} else {
-		finalAcc, finalKey, err = r.assignLockedAccountWithBuyoutInTx(ctx, tx, accEntity, buyerUserID, now, true, keyGen)
+		finalAcc, finalKey, err = r.assignLockedAccountWithBuyoutInTx(ctx, tx, accEntity, buyerUserID, now, priceCNY, true, keyGen)
 	}
 	if err != nil {
 		return nil, err
@@ -745,6 +747,7 @@ func (r *dedicatedAccountRepository) assignDedicatedAccountInTx(
 	accountID int64,
 	buyerUserID int64,
 	orderID int64,
+	paidPriceCNY float64,
 	keyGen func() (string, error),
 ) (*service.Account, *service.APIKey, error) {
 	now := time.Now()
@@ -796,7 +799,16 @@ func (r *dedicatedAccountRepository) assignDedicatedAccountInTx(
 		return nil, nil, service.ErrDedicatedAccountUnavailable
 	}
 
-	return r.assignLockedAccountWithBuyoutInTx(ctx, tx, accEntity, buyerUserID, now, false, keyGen)
+	if paidPriceCNY <= 0 {
+		if accSvc := dedicatedAccountEntityToService(accEntity); accSvc != nil {
+			paidPriceCNY = accSvc.CurrentSalePrice(now)
+		}
+	}
+	if paidPriceCNY > 0 {
+		paidPriceCNY = decimal.NewFromFloat(paidPriceCNY).Round(2).InexactFloat64()
+	}
+
+	return r.assignLockedAccountWithBuyoutInTx(ctx, tx, accEntity, buyerUserID, now, paidPriceCNY, false, keyGen)
 }
 
 func (r *dedicatedAccountRepository) assignLockedAccountWithBuyoutInTx(
@@ -805,6 +817,7 @@ func (r *dedicatedAccountRepository) assignLockedAccountWithBuyoutInTx(
 	accEntity *dbent.Account,
 	buyerUserID int64,
 	now time.Time,
+	soldPriceCNY float64,
 	markBoughtOut bool,
 	keyGen func() (string, error),
 ) (*service.Account, *service.APIKey, error) {
@@ -813,10 +826,14 @@ func (r *dedicatedAccountRepository) assignLockedAccountWithBuyoutInTx(
 		return nil, nil, err
 	}
 
+	if soldPriceCNY < 0 {
+		soldPriceCNY = 0
+	}
 	upd := tx.Account.UpdateOneID(accEntity.ID).
 		SetOwnerUserID(buyerUserID).
 		SetSaleStatus(service.AccountSaleStatusSold).
 		SetSoldAt(now).
+		SetSoldPrice(soldPriceCNY).
 		SetSchedulable(true).
 		ClearLockedByOrderID().
 		ClearLockedUntil()
@@ -835,25 +852,27 @@ func (r *dedicatedAccountRepository) assignLockedAccountWithBuyoutInTx(
 			SET owner_user_id = $1,
 			    sale_status = $2,
 			    sold_at = $3,
+			    sold_price = $4,
 			    bought_out_at = $3,
 			    schedulable = TRUE,
 			    locked_by_order_id = NULL,
 			    locked_until = NULL,
 			    updated_at = NOW()
-			WHERE parent_account_id = $4 AND deleted_at IS NULL
-		`, buyerUserID, service.AccountSaleStatusSold, now, accEntity.ID)
+			WHERE parent_account_id = $5 AND deleted_at IS NULL
+		`, buyerUserID, service.AccountSaleStatusSold, now, soldPriceCNY, accEntity.ID)
 	} else {
 		_, _ = tx.Client().ExecContext(ctx, `
 			UPDATE accounts
 			SET owner_user_id = $1,
 			    sale_status = $2,
 			    sold_at = $3,
+			    sold_price = $4,
 			    schedulable = TRUE,
 			    locked_by_order_id = NULL,
 			    locked_until = NULL,
 			    updated_at = NOW()
-			WHERE parent_account_id = $4 AND deleted_at IS NULL
-		`, buyerUserID, service.AccountSaleStatusSold, now, accEntity.ID)
+			WHERE parent_account_id = $5 AND deleted_at IS NULL
+		`, buyerUserID, service.AccountSaleStatusSold, now, soldPriceCNY, accEntity.ID)
 	}
 
 	reloadedAcc, reloadErr := tx.Account.Query().
@@ -1018,6 +1037,7 @@ func (r *dedicatedAccountRepository) RevokeOwnershipOnRefund(
 		SetSaleStatus(service.AccountSaleStatusNone).
 		SetSchedulable(false).
 		ClearSoldAt().
+		SetSoldPrice(0).
 		ClearLockedByOrderID().
 		ClearLockedUntil().
 		Save(ctx); err != nil {
@@ -1030,6 +1050,7 @@ func (r *dedicatedAccountRepository) RevokeOwnershipOnRefund(
 		    sale_status = $1,
 		    schedulable = FALSE,
 		    sold_at = NULL,
+		    sold_price = 0,
 		    updated_at = NOW()
 		WHERE parent_account_id = $2 AND deleted_at IS NULL
 	`, service.AccountSaleStatusNone, accountID)

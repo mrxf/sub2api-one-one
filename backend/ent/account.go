@@ -97,6 +97,8 @@ type Account struct {
 	ListedAt *time.Time `json:"listed_at,omitempty"`
 	// SoldAt holds the value of the "sold_at" field.
 	SoldAt *time.Time `json:"sold_at,omitempty"`
+	// Actual CNY price paid when exclusive access was purchased.
+	SoldPrice float64 `json:"sold_price,omitempty"`
 	// SaleDescription holds the value of the "sale_description" field.
 	SaleDescription string `json:"sale_description,omitempty"`
 	// LockedByOrderID holds the value of the "locked_by_order_id" field.
@@ -201,7 +203,7 @@ func (*Account) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case account.FieldAutoPauseOnExpired, account.FieldSchedulable:
 			values[i] = new(sql.NullBool)
-		case account.FieldRateMultiplier, account.FieldSalePrice, account.FieldDailyPriceDecay, account.FieldMinSalePrice, account.FieldBuyoutPrice:
+		case account.FieldRateMultiplier, account.FieldSalePrice, account.FieldDailyPriceDecay, account.FieldMinSalePrice, account.FieldSoldPrice, account.FieldBuyoutPrice:
 			values[i] = new(sql.NullFloat64)
 		case account.FieldID, account.FieldProxyID, account.FieldProxyFallbackOriginID, account.FieldConcurrency, account.FieldLoadFactor, account.FieldPriority, account.FieldParentAccountID, account.FieldOwnerUserID, account.FieldLockedByOrderID:
 			values[i] = new(sql.NullInt64)
@@ -488,6 +490,12 @@ func (_m *Account) assignValues(columns []string, values []any) error {
 				_m.SoldAt = new(time.Time)
 				*_m.SoldAt = value.Time
 			}
+		case account.FieldSoldPrice:
+			if value, ok := values[i].(*sql.NullFloat64); !ok {
+				return fmt.Errorf("unexpected type %T for field sold_price", values[i])
+			} else if value.Valid {
+				_m.SoldPrice = value.Float64
+			}
 		case account.FieldSaleDescription:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field sale_description", values[i])
@@ -749,6 +757,9 @@ func (_m *Account) String() string {
 		builder.WriteString("sold_at=")
 		builder.WriteString(v.Format(time.ANSIC))
 	}
+	builder.WriteString(", ")
+	builder.WriteString("sold_price=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SoldPrice))
 	builder.WriteString(", ")
 	builder.WriteString("sale_description=")
 	builder.WriteString(_m.SaleDescription)

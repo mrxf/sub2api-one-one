@@ -297,7 +297,7 @@ func (s *PaymentService) doDedicatedAccount(ctx context.Context, o *dbent.Paymen
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if _, _, err := s.dedicatedAccountSvc.FulfillDedicatedOrderInTx(ctx, tx, *o.DedicatedAccountID, o.UserID, o.ID); err != nil {
+	if _, _, err := s.dedicatedAccountSvc.FulfillDedicatedOrderInTx(ctx, tx, *o.DedicatedAccountID, o.UserID, o.ID, o.Amount); err != nil {
 		return fmt.Errorf("fulfill dedicated account: %w", err)
 	}
 	if err := tx.Commit(); err != nil {

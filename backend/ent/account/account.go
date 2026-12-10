@@ -94,6 +94,8 @@ const (
 	FieldListedAt = "listed_at"
 	// FieldSoldAt holds the string denoting the sold_at field in the database.
 	FieldSoldAt = "sold_at"
+	// FieldSoldPrice holds the string denoting the sold_price field in the database.
+	FieldSoldPrice = "sold_price"
 	// FieldSaleDescription holds the string denoting the sale_description field in the database.
 	FieldSaleDescription = "sale_description"
 	// FieldLockedByOrderID holds the string denoting the locked_by_order_id field in the database.
@@ -198,6 +200,7 @@ var Columns = []string{
 	FieldMinSalePrice,
 	FieldListedAt,
 	FieldSoldAt,
+	FieldSoldPrice,
 	FieldSaleDescription,
 	FieldLockedByOrderID,
 	FieldLockedUntil,
@@ -276,6 +279,8 @@ var (
 	DefaultDailyPriceDecay float64
 	// DefaultMinSalePrice holds the default value on creation for the "min_sale_price" field.
 	DefaultMinSalePrice float64
+	// DefaultSoldPrice holds the default value on creation for the "sold_price" field.
+	DefaultSoldPrice float64
 	// DefaultSaleDescription holds the default value on creation for the "sale_description" field.
 	DefaultSaleDescription string
 	// DefaultBuyoutPrice holds the default value on creation for the "buyout_price" field.
@@ -501,6 +506,11 @@ func ByListedAt(opts ...sql.OrderTermOption) OrderOption {
 // BySoldAt orders the results by the sold_at field.
 func BySoldAt(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSoldAt, opts...).ToFunc()
+}
+
+// BySoldPrice orders the results by the sold_price field.
+func BySoldPrice(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSoldPrice, opts...).ToFunc()
 }
 
 // BySaleDescription orders the results by the sale_description field.

@@ -235,6 +235,10 @@ func (Account) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			SchemaType(map[string]string{dialect.Postgres: "timestamptz"}),
+		field.Float("sold_price").
+			SchemaType(map[string]string{dialect.Postgres: "decimal(20,2)"}).
+			Default(0).
+			Comment("Actual CNY price paid when exclusive access was purchased."),
 		field.String("sale_description").
 			Default("").
 			SchemaType(map[string]string{dialect.Postgres: "text"}),

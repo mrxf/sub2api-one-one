@@ -87,6 +87,31 @@ func ValidateAccountBuyoutConfig(buyoutPrice float64, buyoutInfo *string) error 
 	return nil
 }
 
+// ValidateAccountBuyoutPricing 在基础买断校验之上，确保买断总价高于独享价 / 已付独享金额：
+// - 上架（listed/locked）时：buyout_price 必须严格高于 sale_price，避免直接买断比开通独享还便宜的低价漏洞；
+// - 已售（sold）且记录了实付独享金额（sold_price > 0）时：buyout_price 必须严格高于 sold_price。
+func ValidateAccountBuyoutPricing(saleStatus string, salePrice, soldPrice, buyoutPrice float64, buyoutInfo *string) error {
+	if err := ValidateAccountBuyoutConfig(buyoutPrice, buyoutInfo); err != nil {
+		return err
+	}
+	if buyoutPrice <= 0 {
+		return nil
+	}
+	norm := NormalizeAccountSaleStatus(saleStatus)
+	buyoutDec := decimal.NewFromFloat(buyoutPrice).Round(2)
+	switch norm {
+	case AccountSaleStatusListed, AccountSaleStatusLocked:
+		if salePrice > 0 && !buyoutDec.GreaterThan(decimal.NewFromFloat(salePrice).Round(2)) {
+			return fmt.Errorf("%w: 买断总价必须高于独享上架价格（已购独享用户升级买断时将自动抵扣已付独享金额）", ErrDedicatedSaleConfigInvalid)
+		}
+	case AccountSaleStatusSold:
+		if soldPrice > 0 && !buyoutDec.GreaterThan(decimal.NewFromFloat(soldPrice).Round(2)) {
+			return fmt.Errorf("%w: 买断总价必须高于客户已支付的独享金额（¥%.2f）", ErrDedicatedSaleConfigInvalid, soldPrice)
+		}
+	}
+	return nil
+}
+
 // IsOnSaleShelf 报告账号是否处于商城货架锁定/待售状态（任何网关流量均禁止调度）。
 func (a *Account) IsOnSaleShelf() bool {
 	if a == nil {
@@ -116,6 +141,39 @@ func (a *Account) IsBuyoutEnabled() bool {
 		return false
 	}
 	return strings.TrimSpace(*a.BuyoutInfo) != ""
+}
+
+// EffectiveBuyoutPrice 计算当前买家的实际应付买断价（CNY 元，保留 2 位小数）：
+// - 商城直接买断（未持有独享）：支付完整买断总价 buyout_price；
+// - 已持有独享再升级买断：自动抵扣已实付的独享金额 sold_price，仅补差价（保底 0.01 元）。
+func (a *Account) EffectiveBuyoutPrice(isOwnedByBuyer bool) float64 {
+	if !a.IsBuyoutEnabled() {
+		return 0
+	}
+	total := decimal.NewFromFloat(a.BuyoutPrice).Round(2)
+	if isOwnedByBuyer && a.SoldPrice > 0 {
+		diff := total.Sub(decimal.NewFromFloat(a.SoldPrice).Round(2)).Round(2)
+		minFee := decimal.NewFromFloat(0.01)
+		if diff.LessThan(minFee) {
+			diff = minFee
+		}
+		return diff.InexactFloat64()
+	}
+	return total.InexactFloat64()
+}
+
+// BuyoutCreditCNY 返回已持有独享用户在升级买断时被抵扣的独享金额（CNY 元）。
+func (a *Account) BuyoutCreditCNY(isOwnedByBuyer bool) float64 {
+	if !isOwnedByBuyer || !a.IsBuyoutEnabled() || a.SoldPrice <= 0 {
+		return 0
+	}
+	total := decimal.NewFromFloat(a.BuyoutPrice).Round(2)
+	effective := decimal.NewFromFloat(a.EffectiveBuyoutPrice(true)).Round(2)
+	credit := total.Sub(effective).Round(2)
+	if credit.LessThanOrEqual(decimal.Zero) {
+		return 0
+	}
+	return credit.InexactFloat64()
 }
 
 // PublicDisplayName 返回面向普通用户与商城的安全展示名称（隐藏管理员内部账号名，并强制拦截任何含邮箱/令牌/组织 ID 的别名）。

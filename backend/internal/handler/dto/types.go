@@ -340,6 +340,7 @@ type Account struct {
 	CurrentSalePrice float64    `json:"current_sale_price"`
 	ListedAt         *time.Time `json:"listed_at,omitempty"`
 	SoldAt           *time.Time `json:"sold_at,omitempty"`
+	SoldPrice        float64    `json:"sold_price"`
 	SaleDescription  *string    `json:"sale_description"`
 	LockedUntil      *time.Time `json:"locked_until,omitempty"`
 	BuyoutPrice      float64    `json:"buyout_price"`
@@ -459,6 +460,7 @@ type AccountListItem struct {
 	CurrentSalePrice float64    `json:"current_sale_price"`
 	ListedAt         *time.Time `json:"listed_at,omitempty"`
 	SoldAt           *time.Time `json:"sold_at,omitempty"`
+	SoldPrice        float64    `json:"sold_price"`
 	SaleDescription  *string    `json:"sale_description"`
 	LockedUntil      *time.Time `json:"locked_until,omitempty"`
 	BuyoutPrice      float64    `json:"buyout_price"`

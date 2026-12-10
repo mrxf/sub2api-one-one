@@ -2492,6 +2492,8 @@ type AccountMutation struct {
 	addmin_sale_price           *float64
 	listed_at                   *time.Time
 	sold_at                     *time.Time
+	sold_price                  *float64
+	addsold_price               *float64
 	sale_description            *string
 	locked_by_order_id          *int64
 	addlocked_by_order_id       *int64
@@ -4464,6 +4466,62 @@ func (m *AccountMutation) ResetSoldAt() {
 	delete(m.clearedFields, account.FieldSoldAt)
 }
 
+// SetSoldPrice sets the "sold_price" field.
+func (m *AccountMutation) SetSoldPrice(f float64) {
+	m.sold_price = &f
+	m.addsold_price = nil
+}
+
+// SoldPrice returns the value of the "sold_price" field in the mutation.
+func (m *AccountMutation) SoldPrice() (r float64, exists bool) {
+	v := m.sold_price
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSoldPrice returns the old "sold_price" field's value of the Account entity.
+// If the Account object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *AccountMutation) OldSoldPrice(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSoldPrice is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSoldPrice requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSoldPrice: %w", err)
+	}
+	return oldValue.SoldPrice, nil
+}
+
+// AddSoldPrice adds f to the "sold_price" field.
+func (m *AccountMutation) AddSoldPrice(f float64) {
+	if m.addsold_price != nil {
+		*m.addsold_price += f
+	} else {
+		m.addsold_price = &f
+	}
+}
+
+// AddedSoldPrice returns the value that was added to the "sold_price" field in this mutation.
+func (m *AccountMutation) AddedSoldPrice() (r float64, exists bool) {
+	v := m.addsold_price
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSoldPrice resets all changes to the "sold_price" field.
+func (m *AccountMutation) ResetSoldPrice() {
+	m.sold_price = nil
+	m.addsold_price = nil
+}
+
 // SetSaleDescription sets the "sale_description" field.
 func (m *AccountMutation) SetSaleDescription(s string) {
 	m.sale_description = &s
@@ -5023,7 +5081,7 @@ func (m *AccountMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *AccountMutation) Fields() []string {
-	fields := make([]string, 0, 45)
+	fields := make([]string, 0, 46)
 	if m.created_at != nil {
 		fields = append(fields, account.FieldCreatedAt)
 	}
@@ -5141,6 +5199,9 @@ func (m *AccountMutation) Fields() []string {
 	if m.sold_at != nil {
 		fields = append(fields, account.FieldSoldAt)
 	}
+	if m.sold_price != nil {
+		fields = append(fields, account.FieldSoldPrice)
+	}
 	if m.sale_description != nil {
 		fields = append(fields, account.FieldSaleDescription)
 	}
@@ -5245,6 +5306,8 @@ func (m *AccountMutation) Field(name string) (ent.Value, bool) {
 		return m.ListedAt()
 	case account.FieldSoldAt:
 		return m.SoldAt()
+	case account.FieldSoldPrice:
+		return m.SoldPrice()
 	case account.FieldSaleDescription:
 		return m.SaleDescription()
 	case account.FieldLockedByOrderID:
@@ -5344,6 +5407,8 @@ func (m *AccountMutation) OldField(ctx context.Context, name string) (ent.Value,
 		return m.OldListedAt(ctx)
 	case account.FieldSoldAt:
 		return m.OldSoldAt(ctx)
+	case account.FieldSoldPrice:
+		return m.OldSoldPrice(ctx)
 	case account.FieldSaleDescription:
 		return m.OldSaleDescription(ctx)
 	case account.FieldLockedByOrderID:
@@ -5638,6 +5703,13 @@ func (m *AccountMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetSoldAt(v)
 		return nil
+	case account.FieldSoldPrice:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSoldPrice(v)
+		return nil
 	case account.FieldSaleDescription:
 		v, ok := value.(string)
 		if !ok {
@@ -5715,6 +5787,9 @@ func (m *AccountMutation) AddedFields() []string {
 	if m.addmin_sale_price != nil {
 		fields = append(fields, account.FieldMinSalePrice)
 	}
+	if m.addsold_price != nil {
+		fields = append(fields, account.FieldSoldPrice)
+	}
 	if m.addlocked_by_order_id != nil {
 		fields = append(fields, account.FieldLockedByOrderID)
 	}
@@ -5747,6 +5822,8 @@ func (m *AccountMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedDailyPriceDecay()
 	case account.FieldMinSalePrice:
 		return m.AddedMinSalePrice()
+	case account.FieldSoldPrice:
+		return m.AddedSoldPrice()
 	case account.FieldLockedByOrderID:
 		return m.AddedLockedByOrderID()
 	case account.FieldBuyoutPrice:
@@ -5822,6 +5899,13 @@ func (m *AccountMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddMinSalePrice(v)
+		return nil
+	case account.FieldSoldPrice:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSoldPrice(v)
 		return nil
 	case account.FieldLockedByOrderID:
 		v, ok := value.(int64)
@@ -6121,6 +6205,9 @@ func (m *AccountMutation) ResetField(name string) error {
 		return nil
 	case account.FieldSoldAt:
 		m.ResetSoldAt()
+		return nil
+	case account.FieldSoldPrice:
+		m.ResetSoldPrice()
 		return nil
 	case account.FieldSaleDescription:
 		m.ResetSaleDescription()

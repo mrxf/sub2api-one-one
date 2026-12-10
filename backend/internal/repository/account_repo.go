@@ -172,6 +172,7 @@ func createAccountRecord(ctx context.Context, client *dbent.Client, account *ser
 		SetMinSalePrice(account.MinSalePrice).
 		SetNillableListedAt(account.ListedAt).
 		SetNillableSoldAt(account.SoldAt).
+		SetSoldPrice(account.SoldPrice).
 		SetNillableSaleDescription(account.SaleDescription).
 		SetNillableLockedByOrderID(account.LockedByOrderID).
 		SetNillableLockedUntil(account.LockedUntil).
@@ -646,6 +647,7 @@ func (r *accountRepository) updateLockedAccount(
 	} else {
 		builder.ClearSoldAt()
 	}
+	builder.SetSoldPrice(account.SoldPrice)
 	if account.SaleDescription != nil && strings.TrimSpace(*account.SaleDescription) != "" {
 		desc := strings.TrimSpace(*account.SaleDescription)
 		builder.SetSaleDescription(desc)
@@ -3370,9 +3372,9 @@ func (r *accountRepository) BulkUpdate(ctx context.Context, ids []int64, updates
 			args = append(args, norm)
 			idx++
 			if norm == service.AccountSaleStatusListed {
-				setClauses = append(setClauses, "listed_at = COALESCE(listed_at, NOW()), locked_by_order_id = NULL, locked_until = NULL")
+				setClauses = append(setClauses, "listed_at = COALESCE(listed_at, NOW()), locked_by_order_id = NULL, locked_until = NULL, sold_price = 0")
 			} else if norm == service.AccountSaleStatusNone {
-				setClauses = append(setClauses, "listed_at = NULL, locked_by_order_id = NULL, locked_until = NULL")
+				setClauses = append(setClauses, "listed_at = NULL, locked_by_order_id = NULL, locked_until = NULL, sold_price = 0")
 			}
 		}
 	}
@@ -4058,6 +4060,7 @@ func accountEntityToService(m *dbent.Account) *service.Account {
 		MinSalePrice:            m.MinSalePrice,
 		ListedAt:                m.ListedAt,
 		SoldAt:                  m.SoldAt,
+		SoldPrice:               m.SoldPrice,
 		SaleDescription:         nonEmptyStringPtr(m.SaleDescription),
 		LockedByOrderID:         m.LockedByOrderID,
 		LockedUntil:             m.LockedUntil,

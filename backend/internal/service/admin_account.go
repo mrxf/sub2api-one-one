@@ -556,7 +556,13 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 	); err != nil {
 		return nil, err
 	}
-	if err := ValidateAccountBuyoutConfig(account.BuyoutPrice, account.BuyoutInfo); err != nil {
+	if err := ValidateAccountBuyoutPricing(
+		account.SaleStatus,
+		account.SalePrice,
+		account.SoldPrice,
+		account.BuyoutPrice,
+		account.BuyoutInfo,
+	); err != nil {
 		return nil, err
 	}
 
@@ -1072,10 +1078,12 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 				account.LockedByOrderID = nil
 				account.LockedUntil = nil
 				account.BoughtOutAt = nil
+				account.SoldPrice = 0
 			} else if normStatus == AccountSaleStatusNone {
 				account.LockedByOrderID = nil
 				account.LockedUntil = nil
 				account.BoughtOutAt = nil
+				account.SoldPrice = 0
 			}
 		}
 		if err := ValidateAccountPublicText(account, input.DisplayAlias, input.SaleDescription); err != nil {
@@ -1090,7 +1098,13 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		); err != nil {
 			return nil, err
 		}
-		if err := ValidateAccountBuyoutConfig(account.BuyoutPrice, account.BuyoutInfo); err != nil {
+		if err := ValidateAccountBuyoutPricing(
+			account.SaleStatus,
+			account.SalePrice,
+			account.SoldPrice,
+			account.BuyoutPrice,
+			account.BuyoutInfo,
+		); err != nil {
 			return nil, err
 		}
 	}
@@ -1448,7 +1462,11 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUp
 					effBuyoutInfo = input.BuyoutInfo
 				}
 			}
-			if err := ValidateAccountBuyoutConfig(effBuyoutPrice, effBuyoutInfo); err != nil {
+			effSoldPrice := acc.SoldPrice
+			if effStatus == AccountSaleStatusListed || effStatus == AccountSaleStatusNone {
+				effSoldPrice = 0
+			}
+			if err := ValidateAccountBuyoutPricing(effStatus, effPrice, effSoldPrice, effBuyoutPrice, effBuyoutInfo); err != nil {
 				return nil, err
 			}
 		}

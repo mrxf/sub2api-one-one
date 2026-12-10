@@ -294,7 +294,15 @@
                 class="flex flex-col gap-2.5 rounded-xl border border-amber-200/80 bg-gradient-to-r from-amber-50/80 to-orange-50/50 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800/50 dark:from-amber-950/30 dark:to-dark-900/50"
               >
                 <p class="text-xs leading-relaxed text-amber-900/90 dark:text-amber-300/90">
-                  {{ t('dedicatedAccounts.my.buyoutUpgradeHint') }}
+                  {{
+                    (acc.buyout_credit_cny ?? 0) > 0
+                      ? t('dedicatedAccounts.my.buyoutUpgradeDiffHint', {
+                          total: Number(acc.buyout_total_price_cny ?? acc.buyout_price_cny ?? 0).toFixed(2),
+                          credit: Number(acc.buyout_credit_cny ?? 0).toFixed(2),
+                          price: Number(acc.buyout_price_cny ?? 0).toFixed(2)
+                        })
+                      : t('dedicatedAccounts.my.buyoutUpgradeHint')
+                  }}
                 </p>
                 <button
                   type="button"
@@ -305,9 +313,13 @@
                   <Icon name="key" size="xs" />
                   <span>
                     {{
-                      t('dedicatedAccounts.my.buyoutUpgradeBtn', {
-                        price: Number(acc.buyout_price_cny ?? 0).toFixed(2)
-                      })
+                      (acc.buyout_credit_cny ?? 0) > 0
+                        ? t('dedicatedAccounts.my.buyoutUpgradeDiffBtn', {
+                            price: Number(acc.buyout_price_cny ?? 0).toFixed(2)
+                          })
+                        : t('dedicatedAccounts.my.buyoutUpgradeBtn', {
+                            price: Number(acc.buyout_price_cny ?? 0).toFixed(2)
+                          })
                     }}
                   </span>
                 </button>
@@ -836,8 +848,28 @@
               {{ buyoutTarget.displayName }} ({{ buyoutTarget.platform }})
             </span>
           </div>
+          <template v-if="buyoutTarget.creditCny > 0">
+            <div class="flex justify-between">
+              <span class="text-gray-500 dark:text-gray-400">{{ t('dedicatedAccounts.buyout.totalPriceLabel') }}</span>
+              <span class="font-mono text-gray-700 dark:text-gray-300">
+                ¥{{ buyoutTarget.totalPriceCny.toFixed(2) }}
+              </span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-gray-500 dark:text-gray-400">{{ t('dedicatedAccounts.buyout.creditDeductionLabel') }}</span>
+              <span class="font-mono font-medium text-emerald-600 dark:text-emerald-400">
+                -¥{{ buyoutTarget.creditCny.toFixed(2) }}
+              </span>
+            </div>
+          </template>
           <div class="flex justify-between border-t border-gray-200 pt-2.5 dark:border-dark-700">
-            <span class="text-gray-500 dark:text-gray-400">{{ t('dedicatedAccounts.buyout.priceLabel') }}</span>
+            <span class="text-gray-500 dark:text-gray-400">
+              {{
+                buyoutTarget.creditCny > 0
+                  ? t('dedicatedAccounts.buyout.diffPriceLabel')
+                  : t('dedicatedAccounts.buyout.priceLabel')
+              }}
+            </span>
             <span class="text-lg font-extrabold text-amber-600 dark:text-amber-400">
               ¥{{ buyoutTarget.priceCny.toFixed(2) }}
             </span>
@@ -1157,6 +1189,8 @@ interface BuyoutDialogState {
   accountId: number
   displayName: string
   platform: string
+  totalPriceCny: number
+  creditCny: number
   priceCny: number
   priceBalance: number
   source: 'owned' | 'shelf'
@@ -1389,6 +1423,8 @@ async function confirmBalanceBuyout() {
 function openOwnedBuyoutDialog(acc: UserDedicatedAccountView) {
   const priceCny = Number(acc.buyout_price_cny ?? 0)
   if (!acc.buyout_available || priceCny <= 0) return
+  const totalPriceCny = Number(acc.buyout_total_price_cny ?? priceCny)
+  const creditCny = Number(acc.buyout_credit_cny ?? 0)
   const priceBalance =
     typeof acc.buyout_price_balance === 'number' && acc.buyout_price_balance > 0
       ? acc.buyout_price_balance
@@ -1398,6 +1434,8 @@ function openOwnedBuyoutDialog(acc: UserDedicatedAccountView) {
     accountId: acc.id,
     displayName: acc.display_name,
     platform: String(acc.platform),
+    totalPriceCny: totalPriceCny > 0 ? totalPriceCny : priceCny,
+    creditCny: creditCny > 0 ? creditCny : 0,
     priceCny,
     priceBalance,
     source: 'owned'
@@ -1417,6 +1455,8 @@ function openMarketBuyoutDialog(item: DedicatedMarketItem) {
     accountId: item.id,
     displayName: item.display_name,
     platform: String(item.platform),
+    totalPriceCny: priceCny,
+    creditCny: 0,
     priceCny,
     priceBalance,
     source: 'shelf'

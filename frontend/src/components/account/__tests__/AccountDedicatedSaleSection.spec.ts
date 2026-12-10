@@ -56,6 +56,16 @@ describe('AccountDedicatedSaleSection with real vue-i18n compiler', () => {
       expect(wrapper.find('[data-testid="buyout-price-input"]').exists()).toBe(true)
       expect(wrapper.find('[data-testid="buyout-info-textarea"]').exists()).toBe(true)
 
+      // Verify live buyout difference preview in listed mode
+      wrapper.vm.state.sale_status = 'listed'
+      wrapper.vm.state.sale_price = 250
+      wrapper.vm.state.buyout_price = 251
+      await wrapper.vm.$nextTick()
+      const diffPreview = wrapper.find('[data-testid="buyout-diff-preview"]')
+      expect(diffPreview.exists()).toBe(true)
+      expect(diffPreview.text()).toContain('251.00')
+      expect(diffPreview.text()).toContain('1.00')
+
       // Click option 3: Assigned to Dedicated User (1:1 / N:1)
       await wrapper.get('[data-testid="dedicated-mode-sold"]').trigger('click')
       expect(wrapper.vm.state.sale_status).toBe('sold')
@@ -75,3 +85,4 @@ describe('AccountDedicatedSaleSection with real vue-i18n compiler', () => {
     }
   })
 })
+

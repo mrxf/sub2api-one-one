@@ -301,6 +301,7 @@ func AccountFromServiceShallow(a *service.Account) *Account {
 		CurrentSalePrice:        a.CurrentSalePrice(time.Now()),
 		ListedAt:                a.ListedAt,
 		SoldAt:                  a.SoldAt,
+		SoldPrice:               a.SoldPrice,
 		SaleDescription:         a.SaleDescription,
 		LockedUntil:             a.LockedUntil,
 		BuyoutPrice:             a.BuyoutPrice,
@@ -523,7 +524,7 @@ func AccountListItemFromAccount(a *Account) *AccountListItem {
 		OwnerUserID: a.OwnerUserID, OwnerUserEmail: a.OwnerUserEmail, DisplayAlias: a.DisplayAlias,
 		SaleStatus: a.SaleStatus, SalePrice: a.SalePrice, DailyPriceDecay: a.DailyPriceDecay,
 		MinSalePrice: a.MinSalePrice, CurrentSalePrice: a.CurrentSalePrice,
-		ListedAt: a.ListedAt, SoldAt: a.SoldAt, SaleDescription: a.SaleDescription, LockedUntil: a.LockedUntil,
+		ListedAt: a.ListedAt, SoldAt: a.SoldAt, SoldPrice: a.SoldPrice, SaleDescription: a.SaleDescription, LockedUntil: a.LockedUntil,
 		BuyoutPrice: a.BuyoutPrice, BoughtOutAt: a.BoughtOutAt,
 		Proxy: a.Proxy, GroupIDs: a.GroupIDs,
 	}
