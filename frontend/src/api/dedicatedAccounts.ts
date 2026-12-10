@@ -79,14 +79,14 @@ export const dedicatedAccountsAPI = {
     accountIds: number[],
     force: boolean = false
   ): Promise<Record<string, DedicatedQuotaSnapshot>> {
-    const { data } = await apiClient.post<{ usage: Record<string, DedicatedQuotaSnapshot> }>(
-      '/dedicated-accounts/usage',
-      {
-        account_ids: accountIds,
-        force
-      }
-    )
-    return data?.usage ?? {}
+    const { data } = await apiClient.post<{
+      quotas?: Record<string, DedicatedQuotaSnapshot>
+      usage?: Record<string, DedicatedQuotaSnapshot>
+    }>('/dedicated-accounts/usage', {
+      account_ids: accountIds,
+      force_refresh: force
+    })
+    return data?.quotas ?? data?.usage ?? {}
   },
 
   /** Query official reset credit availability for an owned dedicated account */

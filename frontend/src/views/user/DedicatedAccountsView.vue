@@ -162,112 +162,444 @@
             v-for="acc in myAccounts"
             :key="acc.id"
             :data-testid="`my-dedicated-card-${acc.id}`"
-            class="flex flex-col justify-between rounded-2xl border border-gray-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md dark:border-dark-700 dark:bg-dark-800"
+            :class="[
+              'flex flex-col justify-between rounded-2xl border p-6 transition-all duration-200',
+              isClaudePlatform(acc.platform)
+                ? 'border-[#E6E2D8] bg-[#FAF9F5] text-[#141413] shadow-[0_1px_2px_rgba(20,20,19,0.04)] hover:border-[#D8D3C6] dark:border-[#36342F] dark:bg-[#22211E] dark:text-[#F4F1EA] dark:hover:border-[#47443E]'
+                : 'border-gray-200 bg-white text-gray-900 shadow-sm hover:shadow-md dark:border-dark-700 dark:bg-dark-800 dark:text-white'
+            ]"
           >
             <div class="space-y-5">
-              <!-- Card Header: Platform + Alias + Health Status -->
+              <!-- Card Header: Native Subscription Identity + Quiet Status -->
               <div class="flex items-start justify-between gap-3">
-                <div class="flex items-center gap-3 min-w-0">
+                <div class="flex items-center gap-3.5 min-w-0">
                   <div
-                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gray-100 text-gray-700 dark:bg-dark-700 dark:text-gray-200"
+                    :class="[
+                      'flex h-11 w-11 shrink-0 items-center justify-center rounded-xl',
+                      isClaudePlatform(acc.platform)
+                        ? 'bg-[#D97757]/12 text-[#D97757] ring-1 ring-[#D97757]/20 dark:bg-[#D97757]/15 dark:text-[#E88A6B] dark:ring-[#D97757]/25'
+                        : 'bg-gray-100 text-gray-700 dark:bg-dark-700 dark:text-gray-200'
+                    ]"
                   >
                     <PlatformIcon :platform="acc.platform" size="lg" />
                   </div>
                   <div class="min-w-0">
                     <div class="flex flex-wrap items-center gap-2">
-                      <h3 class="truncate text-base font-bold text-gray-900 dark:text-white">
+                      <h3
+                        :class="[
+                          'truncate text-[17px] font-semibold tracking-tight',
+                          isClaudePlatform(acc.platform)
+                            ? 'text-[#141413] dark:text-[#F5F2EB]'
+                            : 'text-gray-900 dark:text-white'
+                        ]"
+                      >
                         {{ acc.display_name }}
                       </h3>
                       <span
-                        class="rounded-md bg-gray-100 px-2 py-0.5 font-mono text-xs text-gray-500 dark:bg-dark-700 dark:text-gray-400"
-                      >
-                        {{ t('dedicatedAccounts.my.accountId', { id: acc.id }) }}
-                      </span>
-                      <span
                         v-if="acc.bought_out"
                         :data-testid="`bought-out-badge-${acc.id}`"
-                        class="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-semibold text-rose-700 dark:bg-rose-900/40 dark:text-rose-300"
+                        class="inline-flex items-center gap-1 rounded-full bg-rose-500/12 px-2.5 py-0.5 text-[11px] font-medium text-rose-700 dark:bg-rose-500/15 dark:text-rose-300"
                       >
                         <Icon name="shield" size="xs" />
                         {{ t('dedicatedAccounts.my.boughtOutBadge') }}
                       </span>
                     </div>
-                    <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                      <span class="font-medium uppercase tracking-wide">{{ acc.platform }}</span>
-                      <span>·</span>
+                    <!-- Clean Subscription Meta Line (Understated) -->
+                    <div
+                      :class="[
+                        'mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs',
+                        isClaudePlatform(acc.platform)
+                          ? 'text-[#736E64] dark:text-[#9D988E]'
+                          : 'text-gray-500 dark:text-gray-400'
+                      ]"
+                    >
+                      <span v-if="acc.expires_at" class="tabular-nums">
+                        {{ formatShortDate(acc.expires_at) }}
+                        <span
+                          :class="
+                            remainingDays(acc.expires_at) <= 3
+                              ? 'ml-1 font-medium text-rose-600 dark:text-rose-400'
+                              : isClaudePlatform(acc.platform)
+                                ? 'ml-1 text-[#5E5A51] dark:text-[#C5BFB3]'
+                                : 'ml-1 text-emerald-600 dark:text-emerald-400'
+                          "
+                        >
+                          ({{
+                            remainingDays(acc.expires_at) >= 0
+                              ? t('dedicatedAccounts.my.remainingDays', { days: remainingDays(acc.expires_at) })
+                              : t('dedicatedAccounts.my.expiredDays')
+                          }})
+                        </span>
+                      </span>
+                      <span v-else>{{ t('dedicatedAccounts.my.neverExpires') }}</span>
+                      <span class="opacity-40">·</span>
                       <span>{{ t('dedicatedAccounts.my.concurrencyUnit', { count: acc.concurrency }) }}</span>
-                      <template v-if="acc.group_name">
-                        <span>·</span>
-                        <span class="text-primary-600 dark:text-primary-400">{{ acc.group_name }}</span>
+                      <template v-if="acc.last_used_at">
+                        <span class="opacity-40">·</span>
+                        <span>{{ formatRelativeOrTime(acc.last_used_at) }}</span>
                       </template>
                     </div>
                   </div>
                 </div>
 
-                <!-- Health Pill -->
-                <span :class="['shrink-0 rounded-full px-3 py-1 text-xs font-semibold', healthBadgeClass(acc)]">
-                  {{ healthBadgeLabel(acc) }}
-                </span>
+                <!-- Quiet Native Status Indicator -->
+                <div
+                  :class="[
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
+                    healthBadgeClass(acc)
+                  ]"
+                >
+                  <span
+                    :class="[
+                      'h-1.5 w-1.5 rounded-full',
+                      healthDotClass(acc)
+                    ]"
+                  />
+                  <span>{{ healthBadgeLabel(acc) }}</span>
+                </div>
               </div>
 
               <!-- Cooldown Notice (if rate-limited / overloaded) -->
               <div
                 v-if="cooldownTargetTime(acc)"
-                class="flex items-center gap-2 rounded-xl bg-amber-50 px-3.5 py-2 text-xs text-amber-800 dark:bg-amber-900/25 dark:text-amber-300"
+                class="flex items-center gap-2 rounded-xl border border-[#D97757]/25 bg-[#D97757]/10 px-3.5 py-2.5 text-xs text-[#9A4A2E] dark:border-[#D97757]/30 dark:bg-[#D97757]/12 dark:text-[#F0A58B]"
               >
-                <Icon name="clock" size="sm" class="shrink-0 text-amber-500" />
+                <Icon name="clock" size="sm" class="shrink-0 text-[#D97757]" />
                 <span>{{ t('dedicatedAccounts.my.cooldownUntil', { time: formatDateTime(cooldownTargetTime(acc)!) }) }}</span>
               </div>
 
-              <!-- Key Metadata Strip -->
-              <div class="grid grid-cols-3 gap-3 rounded-xl bg-gray-50 p-3 text-xs dark:bg-dark-900/60">
-                <div>
-                  <div class="text-gray-400 dark:text-gray-500">{{ t('dedicatedAccounts.my.expiresAt') }}</div>
-                  <div class="mt-1 font-semibold text-gray-900 dark:text-white">
-                    {{ acc.expires_at ? formatShortDate(acc.expires_at) : t('dedicatedAccounts.my.neverExpires') }}
+              <!-- Authentic Official "Plan usage limits" Panel -->
+              <div
+                :class="[
+                  'rounded-xl border p-5',
+                  isClaudePlatform(acc.platform)
+                    ? 'border-[#E8E4DA] bg-white/80 dark:border-[#34322D] dark:bg-[#1B1A18]/80'
+                    : 'border-gray-100 bg-gray-50/70 dark:border-dark-700 dark:bg-dark-900/40'
+                ]"
+              >
+                <!-- Usage Header -->
+                <div class="mb-4 flex items-center justify-between gap-2">
+                  <div>
+                    <h4
+                      :class="[
+                        'text-sm font-semibold tracking-tight',
+                        isClaudePlatform(acc.platform)
+                          ? 'text-[#141413] dark:text-[#F4F1EA]'
+                          : 'text-gray-900 dark:text-white'
+                      ]"
+                    >
+                      {{ t('dedicatedAccounts.my.quota.title') }}
+                    </h4>
                   </div>
+                  <div class="flex items-center gap-2">
+                    <span
+                      v-if="hasUsableResetCredit(acc)"
+                      class="inline-flex items-center gap-1 rounded-full bg-[#D97757]/12 px-2.5 py-0.5 text-[11px] font-medium text-[#B85738] dark:bg-[#D97757]/18 dark:text-[#EE9B7F]"
+                    >
+                      <Icon name="sparkles" size="xs" />
+                      {{ t('dedicatedAccounts.my.resetCredit.availableBadge', { count: acc.reset_credits?.available_count }) }}
+                    </span>
+                    <button
+                      type="button"
+                      :title="t('dedicatedAccounts.my.quota.refreshUsage')"
+                      :disabled="refreshingAccountId === acc.id || refreshingUsage"
+                      @click="refreshSingleAccountUsage(acc.id)"
+                      :class="[
+                        'inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors disabled:opacity-50',
+                        isClaudePlatform(acc.platform)
+                          ? 'text-[#7A756B] hover:bg-[#EFECE4] hover:text-[#141413] dark:text-[#9D988E] dark:hover:bg-[#2F2D29] dark:hover:text-[#F4F1EA]'
+                          : 'text-gray-400 hover:bg-gray-200/70 hover:text-gray-700 dark:hover:bg-dark-700 dark:hover:text-gray-200'
+                      ]"
+                    >
+                      <Icon
+                        name="refresh"
+                        size="xs"
+                        :class="{ 'animate-spin': refreshingAccountId === acc.id || refreshingUsage }"
+                      />
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Usage Limit Rows (Claude Official Style: Current Session + Weekly Limits, % used) -->
+                <div
+                  v-if="acc.quota?.five_hour || acc.quota?.seven_day || acc.quota?.seven_day_sonnet"
+                  class="space-y-4"
+                >
+                  <!-- 1. Current session (5H Window) -->
+                  <div v-if="acc.quota?.five_hour" class="space-y-2">
+                    <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                      <div class="min-w-0 sm:w-44 sm:shrink-0">
+                        <div
+                          :class="[
+                            'text-[13px] font-medium',
+                            isClaudePlatform(acc.platform)
+                              ? 'text-[#1E1D1B] dark:text-[#EDEAE2]'
+                              : 'text-gray-800 dark:text-gray-100'
+                          ]"
+                        >
+                          {{ t('dedicatedAccounts.my.quota.currentSession') }}
+                        </div>
+                        <div
+                          :class="[
+                            'mt-0.5 text-[11px] tabular-nums',
+                            isClaudePlatform(acc.platform)
+                              ? 'text-[#847E73] dark:text-[#8E897F]'
+                              : 'text-gray-400 dark:text-gray-500'
+                          ]"
+                        >
+                          {{
+                            acc.quota.five_hour.resets_at
+                              ? formatResetCountdown(acc.quota.five_hour.resets_at)
+                              : t('dedicatedAccounts.my.quota.currentSessionIdle')
+                          }}
+                        </div>
+                      </div>
+
+                      <div class="flex flex-1 items-center gap-3">
+                        <div
+                          :class="[
+                            'h-2.5 flex-1 overflow-hidden rounded-full',
+                            isClaudePlatform(acc.platform)
+                              ? 'bg-[#E9E5DB] dark:bg-[#33312C]'
+                              : 'bg-gray-200 dark:bg-dark-700'
+                          ]"
+                        >
+                          <div
+                            :class="[
+                              'h-full rounded-full transition-all duration-500',
+                              usageBarFillClass(usageUsedPercent(acc.quota.five_hour))
+                            ]"
+                            :style="{ width: usageUsedPercent(acc.quota.five_hour) + '%' }"
+                          />
+                        </div>
+                        <span
+                          :class="[
+                            'w-16 shrink-0 text-right text-xs font-medium tabular-nums',
+                            usagePercentTextClass(usageUsedPercent(acc.quota.five_hour), isClaudePlatform(acc.platform))
+                          ]"
+                        >
+                          {{
+                            t('dedicatedAccounts.my.quota.usedPercent', {
+                              percent: formatPercent(usageUsedPercent(acc.quota.five_hour))
+                            })
+                          }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 2. Weekly limits section divider -->
                   <div
-                    v-if="acc.expires_at"
                     :class="[
-                      'mt-0.5 text-[11px]',
-                      remainingDays(acc.expires_at) <= 3
-                        ? 'text-red-500 font-medium'
-                        : 'text-emerald-600 dark:text-emerald-400'
+                      'border-t pt-4',
+                      isClaudePlatform(acc.platform)
+                        ? 'border-[#ECE8DE] dark:border-[#2E2C28]'
+                        : 'border-gray-200/80 dark:border-dark-700'
                     ]"
                   >
-                    {{
-                      remainingDays(acc.expires_at) >= 0
-                        ? t('dedicatedAccounts.my.remainingDays', { days: remainingDays(acc.expires_at) })
-                        : t('dedicatedAccounts.my.expiredDays')
-                    }}
+                    <div class="mb-3">
+                      <div
+                        :class="[
+                          'text-[13px] font-semibold',
+                          isClaudePlatform(acc.platform)
+                            ? 'text-[#1E1D1B] dark:text-[#EDEAE2]'
+                            : 'text-gray-800 dark:text-gray-100'
+                        ]"
+                      >
+                        {{ t('dedicatedAccounts.my.quota.weeklyLimits') }}
+                      </div>
+                    </div>
+
+                    <div class="space-y-3.5">
+                      <!-- All models (7D Window — always rendered in weekly section for authentic layout) -->
+                      <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                        <div class="min-w-0 sm:w-44 sm:shrink-0">
+                          <div
+                            :class="[
+                              'text-[13px] font-medium',
+                              isClaudePlatform(acc.platform)
+                                ? 'text-[#1E1D1B] dark:text-[#EDEAE2]'
+                                : 'text-gray-800 dark:text-gray-100'
+                            ]"
+                          >
+                            {{ t('dedicatedAccounts.my.quota.allModels') }}
+                          </div>
+                          <div
+                            :class="[
+                              'mt-0.5 text-[11px] tabular-nums',
+                              isClaudePlatform(acc.platform)
+                                ? 'text-[#847E73] dark:text-[#8E897F]'
+                                : 'text-gray-400 dark:text-gray-500'
+                            ]"
+                          >
+                            {{
+                              acc.quota?.seven_day?.resets_at
+                                ? formatWeeklyResetLabel(acc.quota.seven_day.resets_at)
+                                : t('dedicatedAccounts.my.quota.allModelsIdle')
+                            }}
+                          </div>
+                        </div>
+
+                        <div class="flex flex-1 items-center gap-3">
+                          <div
+                            :class="[
+                              'h-2.5 flex-1 overflow-hidden rounded-full',
+                              isClaudePlatform(acc.platform)
+                                ? 'bg-[#E9E5DB] dark:bg-[#33312C]'
+                                : 'bg-gray-200 dark:bg-dark-700'
+                            ]"
+                          >
+                            <div
+                              :class="[
+                                'h-full rounded-full transition-all duration-500',
+                                usageBarFillClass(acc.quota?.seven_day ? usageUsedPercent(acc.quota.seven_day) : 0)
+                              ]"
+                              :style="{ width: (acc.quota?.seven_day ? usageUsedPercent(acc.quota.seven_day) : 0) + '%' }"
+                            />
+                          </div>
+                          <span
+                            :class="[
+                              'w-16 shrink-0 text-right text-xs font-medium tabular-nums',
+                              usagePercentTextClass(
+                                acc.quota?.seven_day ? usageUsedPercent(acc.quota.seven_day) : 0,
+                                isClaudePlatform(acc.platform)
+                              )
+                            ]"
+                          >
+                            {{
+                              t('dedicatedAccounts.my.quota.usedPercent', {
+                                percent: formatPercent(acc.quota?.seven_day ? usageUsedPercent(acc.quota.seven_day) : 0)
+                              })
+                            }}
+                          </span>
+                        </div>
+                      </div>
+
+                      <!-- Sonnet only (7D Sonnet Window, shown when present) -->
+                      <div
+                        v-if="acc.quota?.seven_day_sonnet"
+                        class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4"
+                      >
+                        <div class="min-w-0 sm:w-44 sm:shrink-0">
+                          <div
+                            :class="[
+                              'text-[13px] font-medium',
+                              isClaudePlatform(acc.platform)
+                                ? 'text-[#1E1D1B] dark:text-[#EDEAE2]'
+                                : 'text-gray-800 dark:text-gray-100'
+                            ]"
+                          >
+                            {{ t('dedicatedAccounts.my.quota.sonnetOnly') }}
+                          </div>
+                          <div
+                            v-if="acc.quota.seven_day_sonnet.resets_at"
+                            :class="[
+                              'mt-0.5 text-[11px] tabular-nums',
+                              isClaudePlatform(acc.platform)
+                                ? 'text-[#847E73] dark:text-[#8E897F]'
+                                : 'text-gray-400 dark:text-gray-500'
+                            ]"
+                          >
+                            {{ formatWeeklyResetLabel(acc.quota.seven_day_sonnet.resets_at) }}
+                          </div>
+                        </div>
+
+                        <div class="flex flex-1 items-center gap-3">
+                          <div
+                            :class="[
+                              'h-2.5 flex-1 overflow-hidden rounded-full',
+                              isClaudePlatform(acc.platform)
+                                ? 'bg-[#E9E5DB] dark:bg-[#33312C]'
+                                : 'bg-gray-200 dark:bg-dark-700'
+                            ]"
+                          >
+                            <div
+                              :class="[
+                                'h-full rounded-full transition-all duration-500',
+                                usageBarFillClass(usageUsedPercent(acc.quota.seven_day_sonnet))
+                              ]"
+                              :style="{ width: usageUsedPercent(acc.quota.seven_day_sonnet) + '%' }"
+                            />
+                          </div>
+                          <span
+                            :class="[
+                              'w-16 shrink-0 text-right text-xs font-medium tabular-nums',
+                              usagePercentTextClass(
+                                usageUsedPercent(acc.quota.seven_day_sonnet),
+                                isClaudePlatform(acc.platform)
+                              )
+                            ]"
+                          >
+                            {{
+                              t('dedicatedAccounts.my.quota.usedPercent', {
+                                percent: formatPercent(usageUsedPercent(acc.quota.seven_day_sonnet))
+                              })
+                            }}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Last Updated Footer inside Usage Panel -->
+                  <div
+                    :class="[
+                      'flex items-center justify-between pt-1 text-[11px]',
+                      isClaudePlatform(acc.platform)
+                        ? 'text-[#8A8479] dark:text-[#7E7970]'
+                        : 'text-gray-400 dark:text-gray-500'
+                    ]"
+                  >
+                    <span>{{ formatQuotaUpdatedAt(acc.quota?.updated_at) }}</span>
+                    <span v-if="acc.quota?.status_message">{{ acc.quota.status_message }}</span>
                   </div>
                 </div>
-                <div>
-                  <div class="text-gray-400 dark:text-gray-500">
-                    {{ acc.bought_out ? t('dedicatedAccounts.my.boughtOutAtLabel') : t('dedicatedAccounts.my.soldAt') }}
-                  </div>
-                  <div class="mt-1 font-semibold text-gray-900 dark:text-white">
-                    {{
-                      acc.bought_out && acc.bought_out_at
-                        ? formatShortDate(acc.bought_out_at)
-                        : acc.sold_at
-                          ? formatShortDate(acc.sold_at)
-                          : '-'
-                    }}
-                  </div>
-                </div>
-                <div>
-                  <div class="text-gray-400 dark:text-gray-500">{{ t('dedicatedAccounts.my.lastUsedAt') }}</div>
-                  <div class="mt-1 font-semibold text-gray-900 dark:text-white">
-                    {{ acc.last_used_at ? formatRelativeOrTime(acc.last_used_at) : t('dedicatedAccounts.my.neverUsed') }}
-                  </div>
+
+                <p
+                  v-else
+                  :class="[
+                    'text-xs',
+                    isClaudePlatform(acc.platform)
+                      ? 'text-[#847E73] dark:text-[#8E897F]'
+                      : 'text-gray-500 dark:text-gray-400'
+                  ]"
+                >
+                  {{ t('dedicatedAccounts.my.quota.notApplicable') }}
+                </p>
+
+                <!-- Official Reset Credit Action (Hidden When 0 Credits) -->
+                <div
+                  v-if="hasUsableResetCredit(acc)"
+                  :class="[
+                    'mt-4 border-t pt-3.5',
+                    isClaudePlatform(acc.platform)
+                      ? 'border-[#ECE8DE] dark:border-[#2E2C28]'
+                      : 'border-gray-200/70 dark:border-dark-700'
+                  ]"
+                >
+                  <button
+                    type="button"
+                    :data-testid="`redeem-reset-credit-${acc.id}`"
+                    :disabled="redeemingId === acc.id"
+                    @click="openResetCreditConfirm(acc)"
+                    class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#D97757] px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#C96747] disabled:opacity-60"
+                  >
+                    <Icon name="refresh" size="sm" :class="{ 'animate-spin': redeemingId === acc.id }" />
+                    <span>
+                      {{
+                        redeemingId === acc.id
+                          ? t('dedicatedAccounts.my.resetCredit.redeeming')
+                          : t('dedicatedAccounts.my.resetCredit.button', { count: acc.reset_credits?.available_count })
+                      }}
+                    </span>
+                  </button>
                 </div>
               </div>
 
               <!-- Buyout Action Strip: View Bought-Out Info OR Upgrade Buyout -->
               <div
                 v-if="acc.bought_out"
-                class="flex flex-col gap-2 rounded-xl border border-rose-200/80 bg-rose-50/60 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-rose-800/50 dark:bg-rose-950/25"
+                class="flex flex-col gap-2 rounded-xl border border-rose-200/80 bg-rose-50/60 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-rose-800/40 dark:bg-rose-950/20"
               >
                 <p class="text-xs leading-relaxed text-rose-800 dark:text-rose-300">
                   {{ t('dedicatedAccounts.buyout.noWarrantyFooter') }}
@@ -291,9 +623,21 @@
               </div>
               <div
                 v-else-if="acc.buyout_available && (acc.buyout_price_cny ?? 0) > 0"
-                class="flex flex-col gap-2.5 rounded-xl border border-amber-200/80 bg-gradient-to-r from-amber-50/80 to-orange-50/50 p-3.5 sm:flex-row sm:items-center sm:justify-between dark:border-amber-800/50 dark:from-amber-950/30 dark:to-dark-900/50"
+                :class="[
+                  'flex flex-col gap-2.5 rounded-xl border p-3.5 sm:flex-row sm:items-center sm:justify-between',
+                  isClaudePlatform(acc.platform)
+                    ? 'border-[#D97757]/25 bg-[#D97757]/[0.06] dark:border-[#D97757]/30 dark:bg-[#D97757]/[0.09]'
+                    : 'border-amber-200/80 bg-gradient-to-r from-amber-50/80 to-orange-50/50 dark:border-amber-800/50 dark:from-amber-950/30 dark:to-dark-900/50'
+                ]"
               >
-                <p class="text-xs leading-relaxed text-amber-900/90 dark:text-amber-300/90">
+                <p
+                  :class="[
+                    'text-xs leading-relaxed',
+                    isClaudePlatform(acc.platform)
+                      ? 'text-[#6E4738] dark:text-[#E5B8A5]'
+                      : 'text-amber-900/90 dark:text-amber-300/90'
+                  ]"
+                >
                   {{
                     (acc.buyout_credit_cny ?? 0) > 0
                       ? t('dedicatedAccounts.my.buyoutUpgradeDiffHint', {
@@ -308,7 +652,12 @@
                   type="button"
                   :data-testid="`owned-buyout-btn-${acc.id}`"
                   @click="openOwnedBuyoutDialog(acc)"
-                  class="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:from-amber-600 hover:to-orange-700"
+                  :class="[
+                    'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-sm transition-colors',
+                    isClaudePlatform(acc.platform)
+                      ? 'bg-[#D97757] hover:bg-[#C66546]'
+                      : 'bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700'
+                  ]"
                 >
                   <Icon name="key" size="xs" />
                   <span>
@@ -324,177 +673,61 @@
                   </span>
                 </button>
               </div>
-
-              <!-- 5H / 7D Remaining Quota Bars (Read-Only) -->
-              <div class="rounded-xl border border-gray-100 bg-gray-50/70 p-4 dark:border-dark-700 dark:bg-dark-900/40">
-                <div class="mb-3 flex items-center justify-between">
-                  <span class="text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-300">
-                    {{ t('dedicatedAccounts.my.quota.title') }}
-                  </span>
-                  <!-- Conditional Reset Credit Badge -->
-                  <span
-                    v-if="hasUsableResetCredit(acc)"
-                    class="inline-flex items-center gap-1 rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-900/40 dark:text-violet-300"
-                  >
-                    <Icon name="sparkles" size="xs" />
-                    {{ t('dedicatedAccounts.my.resetCredit.availableBadge', { count: acc.reset_credits?.available_count }) }}
-                  </span>
-                </div>
-
-                <div
-                  v-if="acc.quota?.five_hour || acc.quota?.seven_day"
-                  class="space-y-3.5"
-                >
-                  <!-- 5H Window -->
-                  <div v-if="acc.quota?.five_hour" class="space-y-1.5">
-                    <div class="flex items-center justify-between text-xs">
-                      <span class="font-medium text-gray-700 dark:text-gray-300">
-                        {{ t('dedicatedAccounts.my.quota.fiveHour') }}
-                      </span>
-                      <div class="flex items-center gap-2 tabular-nums">
-                        <span
-                          v-if="acc.quota.five_hour.resets_at"
-                          class="text-gray-400 dark:text-gray-500"
-                        >
-                          {{ formatResetCountdown(acc.quota.five_hour.resets_at) }}
-                        </span>
-                        <span :class="['font-bold', quotaTextColor(acc.quota.five_hour.remaining_percent)]">
-                          {{ t('dedicatedAccounts.my.quota.remainingPercent', { percent: formatPercent(acc.quota.five_hour.remaining_percent) }) }}
-                        </span>
-                      </div>
-                    </div>
-                    <div class="h-2.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
-                      <div
-                        :class="['h-full rounded-full transition-all duration-500', quotaBarColor(acc.quota.five_hour.remaining_percent)]"
-                        :style="{ width: clampPercent(acc.quota.five_hour.remaining_percent) + '%' }"
-                      />
-                    </div>
-                  </div>
-
-                  <!-- 7D Window -->
-                  <div v-if="acc.quota?.seven_day" class="space-y-1.5">
-                    <div class="flex items-center justify-between text-xs">
-                      <span class="font-medium text-gray-700 dark:text-gray-300">
-                        {{ t('dedicatedAccounts.my.quota.sevenDay') }}
-                      </span>
-                      <div class="flex items-center gap-2 tabular-nums">
-                        <span
-                          v-if="acc.quota.seven_day.resets_at"
-                          class="text-gray-400 dark:text-gray-500"
-                        >
-                          {{ formatResetCountdown(acc.quota.seven_day.resets_at) }}
-                        </span>
-                        <span :class="['font-bold', quotaTextColor(acc.quota.seven_day.remaining_percent)]">
-                          {{ t('dedicatedAccounts.my.quota.remainingPercent', { percent: formatPercent(acc.quota.seven_day.remaining_percent) }) }}
-                        </span>
-                      </div>
-                    </div>
-                    <div class="h-2.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
-                      <div
-                        :class="['h-full rounded-full transition-all duration-500', quotaBarColor(acc.quota.seven_day.remaining_percent)]"
-                        :style="{ width: clampPercent(acc.quota.seven_day.remaining_percent) + '%' }"
-                      />
-                    </div>
-                  </div>
-
-                  <!-- 7D Sonnet Window (if present) -->
-                  <div v-if="acc.quota?.seven_day_sonnet" class="space-y-1.5">
-                    <div class="flex items-center justify-between text-xs">
-                      <span class="font-medium text-gray-700 dark:text-gray-300">
-                        {{ t('dedicatedAccounts.my.quota.sevenDaySonnet') }}
-                      </span>
-                      <span :class="['font-bold tabular-nums', quotaTextColor(acc.quota.seven_day_sonnet.remaining_percent)]">
-                        {{ t('dedicatedAccounts.my.quota.remainingPercent', { percent: formatPercent(acc.quota.seven_day_sonnet.remaining_percent) }) }}
-                      </span>
-                    </div>
-                    <div class="h-2 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
-                      <div
-                        :class="['h-full rounded-full transition-all duration-500', quotaBarColor(acc.quota.seven_day_sonnet.remaining_percent)]"
-                        :style="{ width: clampPercent(acc.quota.seven_day_sonnet.remaining_percent) + '%' }"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <p v-else class="text-xs text-gray-500 dark:text-gray-400">
-                  {{ t('dedicatedAccounts.my.quota.notApplicable') }}
-                </p>
-
-                <!-- ONLY Permitted Mutation Action: Redeem Official Reset Credit (Hidden When 0 Credits) -->
-                <div v-if="hasUsableResetCredit(acc)" class="mt-4 border-t border-gray-200/70 pt-3 dark:border-dark-700">
-                  <button
-                    type="button"
-                    :data-testid="`redeem-reset-credit-${acc.id}`"
-                    :disabled="redeemingId === acc.id"
-                    @click="openResetCreditConfirm(acc)"
-                    class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:from-violet-700 hover:to-indigo-700 disabled:opacity-60"
-                  >
-                    <Icon name="refresh" size="sm" :class="{ 'animate-spin': redeemingId === acc.id }" />
-                    <span>
-                      {{
-                        redeemingId === acc.id
-                          ? t('dedicatedAccounts.my.resetCredit.redeeming')
-                          : t('dedicatedAccounts.my.resetCredit.button', { count: acc.reset_credits?.available_count })
-                      }}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Bound Dedicated API Keys Summary -->
-              <div class="space-y-2">
-                <div class="flex items-center justify-between text-xs">
-                  <span class="font-semibold text-gray-700 dark:text-gray-300">
-                    {{ t('dedicatedAccounts.my.boundKeys.title') }}
-                  </span>
-                  <button
-                    type="button"
-                    @click="router.push('/keys')"
-                    class="font-medium text-primary-600 hover:text-primary-700 dark:text-primary-400"
-                  >
-                    {{ t('dedicatedAccounts.my.boundKeys.manageKeys') }} →
-                  </button>
-                </div>
-
-                <div v-if="acc.bound_api_keys && acc.bound_api_keys.length > 0" class="space-y-1.5">
-                  <div
-                    v-for="bk in acc.bound_api_keys"
-                    :key="bk.id"
-                    class="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50/80 px-3 py-2 text-xs dark:border-dark-700 dark:bg-dark-900/50"
-                  >
-                    <div class="flex items-center gap-2 min-w-0">
-                      <Icon name="key" size="xs" class="shrink-0 text-primary-500" />
-                      <span class="truncate font-medium text-gray-800 dark:text-gray-200">{{ bk.name }}</span>
-                      <code class="shrink-0 rounded bg-gray-200/70 px-1.5 py-0.5 font-mono text-[11px] text-gray-600 dark:bg-dark-700 dark:text-gray-300">
-                        {{ maskKeyPreview(bk.key) }}
-                      </code>
-                    </div>
-                    <span
-                      :class="[
-                        'shrink-0 rounded px-2 py-0.5 text-[11px] font-medium',
-                        bk.dedicated_pool_mode
-                          ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300'
-                          : 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
-                      ]"
-                    >
-                      {{
-                        bk.dedicated_pool_mode
-                          ? t('dedicatedAccounts.my.boundKeys.poolBadge')
-                          : t('dedicatedAccounts.my.boundKeys.pinnedBadge')
-                      }}
-                    </span>
-                  </div>
-                </div>
-                <p v-else class="text-xs text-gray-400 dark:text-gray-500">
-                  {{ t('dedicatedAccounts.my.boundKeys.noBoundKey') }}
-                </p>
-              </div>
             </div>
 
-            <!-- Read-Only Protection Notice Footer -->
-            <div class="mt-5 flex items-center gap-2 border-t border-gray-100 pt-3 text-[11px] text-gray-400 dark:border-dark-700 dark:text-gray-500">
-              <Icon name="lock" size="xs" class="shrink-0" />
-              <span>{{ t('dedicatedAccounts.my.quota.readOnlyNotice') }}</span>
+            <!-- Compact API Access Key Strip + Subtle Native Footer -->
+            <div
+              :class="[
+                'mt-5 space-y-2.5 border-t pt-4',
+                isClaudePlatform(acc.platform)
+                  ? 'border-[#ECE8DE] dark:border-[#32302B]'
+                  : 'border-gray-100 dark:border-dark-700'
+              ]"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div class="flex flex-wrap items-center gap-2 min-w-0">
+                  <span
+                    :class="[
+                      'font-medium',
+                      isClaudePlatform(acc.platform)
+                        ? 'text-[#736E64] dark:text-[#9D988E]'
+                        : 'text-gray-500 dark:text-gray-400'
+                    ]"
+                  >
+                    {{ t('dedicatedAccounts.my.boundKeys.title') }}
+                  </span>
+                  <template v-if="acc.bound_api_keys && acc.bound_api_keys.length > 0">
+                    <code
+                      v-for="bk in acc.bound_api_keys"
+                      :key="bk.id"
+                      :title="bk.name"
+                      :class="[
+                        'rounded-md px-2 py-0.5 font-mono text-[11px]',
+                        isClaudePlatform(acc.platform)
+                          ? 'bg-[#EFECE3] text-[#45423B] dark:bg-[#2F2D29] dark:text-[#D5CFC2]'
+                          : 'bg-gray-100 text-gray-700 dark:bg-dark-700 dark:text-gray-300'
+                      ]"
+                    >
+                      {{ maskKeyPreview(bk.key) }}
+                    </code>
+                  </template>
+                  <span v-else class="text-gray-400 dark:text-gray-500">
+                    {{ t('dedicatedAccounts.my.boundKeys.noBoundKey') }}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  @click="router.push('/keys')"
+                  :class="[
+                    'shrink-0 font-medium transition-colors',
+                    isClaudePlatform(acc.platform)
+                      ? 'text-[#B85C3C] hover:text-[#9C4A2E] dark:text-[#E59073] dark:hover:text-[#F0AA91]'
+                      : 'text-primary-600 hover:text-primary-700 dark:text-primary-400'
+                  ]"
+                >
+                  {{ t('dedicatedAccounts.my.boundKeys.manageKeys') }} →
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -1330,6 +1563,27 @@ async function loadMyAccounts() {
   }
 }
 
+const refreshingAccountId = ref<number | null>(null)
+
+async function refreshSingleAccountUsage(accountId: number) {
+  if (refreshingAccountId.value === accountId || refreshingUsage.value) return
+  refreshingAccountId.value = accountId
+  try {
+    const usageMap = await dedicatedAccountsAPI.getMyAccountsUsage([accountId], true)
+    const freshQuota = usageMap[String(accountId)]
+    if (freshQuota) {
+      myAccounts.value = myAccounts.value.map((acc) =>
+        acc.id === accountId ? { ...acc, quota: freshQuota } : acc
+      )
+    }
+    appStore.showSuccess(t('dedicatedAccounts.my.quotaRefreshed'))
+  } catch (err) {
+    appStore.showError(extractApiErrorMessage(err, t('common.error')))
+  } finally {
+    refreshingAccountId.value = null
+  }
+}
+
 async function handleRefreshMyUsage() {
   refreshingUsage.value = true
   try {
@@ -1691,9 +1945,13 @@ function healthBadgeLabel(acc: UserDedicatedAccountView): string {
   return t('dedicatedAccounts.my.health.active')
 }
 
+function isClaudePlatform(platform?: string | null): boolean {
+  return String(platform ?? '').trim().toLowerCase() === 'anthropic'
+}
+
 function healthBadgeClass(acc: UserDedicatedAccountView): string {
   if (isExpired(acc.expires_at) || acc.health_status === 'expired') {
-    return 'bg-red-100 text-red-700 dark:bg-red-900/35 dark:text-red-300'
+    return 'bg-red-500/10 text-red-700 dark:bg-red-500/15 dark:text-red-300'
   }
   if (acc.health_status === 'error' || acc.health_status === 'paused' || acc.health_status === 'unknown') {
     return 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-300'
@@ -1704,9 +1962,30 @@ function healthBadgeClass(acc: UserDedicatedAccountView): string {
     acc.health_status === 'cooldown' ||
     cooldownTargetTime(acc)
   ) {
-    return 'bg-amber-100 text-amber-800 dark:bg-amber-900/35 dark:text-amber-300'
+    return 'bg-[#D97757]/12 text-[#B35435] dark:bg-[#D97757]/18 dark:text-[#F0A58B]'
   }
-  return 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/35 dark:text-emerald-300'
+  if (isClaudePlatform(acc.platform)) {
+    return 'bg-[#EFECE3] text-[#4C483F] dark:bg-[#2F2D28] dark:text-[#CFC9BC]'
+  }
+  return 'bg-emerald-500/10 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+}
+
+function healthDotClass(acc: UserDedicatedAccountView): string {
+  if (isExpired(acc.expires_at) || acc.health_status === 'expired') {
+    return 'bg-red-500'
+  }
+  if (acc.health_status === 'error' || acc.health_status === 'paused' || acc.health_status === 'unknown') {
+    return 'bg-gray-400'
+  }
+  if (
+    acc.health_status === 'rate_limited' ||
+    acc.health_status === 'overloaded' ||
+    acc.health_status === 'cooldown' ||
+    cooldownTargetTime(acc)
+  ) {
+    return 'bg-[#D97757]'
+  }
+  return 'bg-emerald-500'
 }
 
 function clampPercent(val?: number): number {
@@ -1720,18 +1999,37 @@ function formatPercent(val?: number): string {
   return Number.isInteger(c) ? String(c) : c.toFixed(1)
 }
 
+function usageUsedPercent(window?: { used_percent?: number; remaining_percent?: number } | null): number {
+  if (!window) return 0
+  if (typeof window.used_percent === 'number' && Number.isFinite(window.used_percent)) {
+    return clampPercent(window.used_percent)
+  }
+  if (typeof window.remaining_percent === 'number' && Number.isFinite(window.remaining_percent)) {
+    return clampPercent(100 - window.remaining_percent)
+  }
+  return 0
+}
+
+function usageBarFillClass(usedPercent?: number): string {
+  const used = clampPercent(usedPercent)
+  if (used >= 90) return 'bg-[#C84B31] dark:bg-[#E05A47]'
+  if (used >= 75) return 'bg-[#D97757] dark:bg-[#E08263]'
+  return 'bg-[#2C6BED] dark:bg-[#4B85F5]'
+}
+
+function usagePercentTextClass(usedPercent?: number, isClaude = false): string {
+  const used = clampPercent(usedPercent)
+  if (used >= 90) return 'text-[#C84B31] dark:text-[#F07867]'
+  if (used >= 75) return 'text-[#B85738] dark:text-[#EE9B7F]'
+  if (isClaude) return 'text-[#5E5A51] dark:text-[#B6B0A4]'
+  return 'text-gray-600 dark:text-gray-300'
+}
+
 function quotaBarColor(remainingPercent?: number): string {
   const p = clampPercent(remainingPercent)
   if (p <= 15) return 'bg-rose-500'
   if (p <= 40) return 'bg-amber-500'
   return 'bg-emerald-500'
-}
-
-function quotaTextColor(remainingPercent?: number): string {
-  const p = clampPercent(remainingPercent)
-  if (p <= 15) return 'text-rose-600 dark:text-rose-400'
-  if (p <= 40) return 'text-amber-600 dark:text-amber-400'
-  return 'text-emerald-600 dark:text-emerald-400'
 }
 
 function formatCountdownOnly(isoDate: string): string {
@@ -1750,6 +2048,28 @@ function formatResetCountdown(isoDate: string): string {
   const diffMs = new Date(isoDate).getTime() - nowTick.value
   if (diffMs <= 0) return t('dedicatedAccounts.my.quota.resetSoon')
   return t('dedicatedAccounts.my.quota.resetCountdown', { time: formatCountdownOnly(isoDate) })
+}
+
+function formatWeeklyResetLabel(isoDate: string): string {
+  const target = new Date(isoDate)
+  const diffMs = target.getTime() - nowTick.value
+  if (diffMs <= 0) return t('dedicatedAccounts.my.quota.resetSoon')
+  if (diffMs < 24 * 3600 * 1000) {
+    return t('dedicatedAccounts.my.quota.resetCountdown', { time: formatCountdownOnly(isoDate) })
+  }
+  const formatted = target.toLocaleString(undefined, {
+    weekday: 'short',
+    hour: 'numeric',
+    minute: '2-digit'
+  })
+  return t('dedicatedAccounts.my.quota.resetAtTime', { time: formatted })
+}
+
+function formatQuotaUpdatedAt(isoDate?: string | null): string {
+  if (!isoDate) return t('dedicatedAccounts.my.quota.lastUpdatedJustNow')
+  const diffMs = nowTick.value - new Date(isoDate).getTime()
+  if (diffMs < 60000) return t('dedicatedAccounts.my.quota.lastUpdatedJustNow')
+  return t('dedicatedAccounts.my.quota.lastUpdated', { time: formatRelativeOrTime(isoDate) })
 }
 
 function remainingDays(isoDate: string): number {
