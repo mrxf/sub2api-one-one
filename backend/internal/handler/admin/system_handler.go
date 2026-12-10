@@ -3,11 +3,13 @@ package admin
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/sysutil"
 	middleware2 "github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -116,6 +118,11 @@ func (h *SystemHandler) PerformUpdate(c *gin.Context) {
 				}, nil
 			}
 			releaseReason = "SYSTEM_UPDATE_FAILED"
+			slog.Error("system update failed", "operation_id", operationID, "error", err)
+			var appErr *infraerrors.ApplicationError
+			if !errors.As(err, &appErr) {
+				return nil, infraerrors.InternalServer("SYSTEM_UPDATE_FAILED", err.Error())
+			}
 			return nil, err
 		}
 		succeeded = true
@@ -185,6 +192,11 @@ func (h *SystemHandler) Rollback(c *gin.Context) {
 		}
 		if err != nil {
 			releaseReason = "SYSTEM_ROLLBACK_FAILED"
+			slog.Error("system rollback failed", "operation_id", operationID, "version", targetVersion, "error", err)
+			var appErr *infraerrors.ApplicationError
+			if !errors.As(err, &appErr) {
+				return nil, infraerrors.InternalServer("SYSTEM_ROLLBACK_FAILED", err.Error())
+			}
 			return nil, err
 		}
 		succeeded = true
