@@ -582,10 +582,11 @@ html:not([data-skin='default']) .stat-card {
   gap: 0.75rem;
 }
 
-/* Tactile Ceramic Icon Tiles — unified across Dashboard, Usage, Quick Actions & Stat Cards */
+/* Tactile Ceramic Icon Tiles — strictly scoped to standalone stat/metric icon divs (never buttons, badges, or table controls) */
 html:not([data-skin='default']) .claude-icon-tile,
 html:not([data-skin='default']) .stat-icon,
-html:not([data-skin='default']) .card .flex > [class*='bg-'][class*='rounded-']:has(> svg) {
+html:not([data-skin='default']) .card.flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child),
+html:not([data-skin='default']) .card > .flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child) {
   background: linear-gradient(180deg, #ffffff 0%, #f3efe6 100%) !important;
   border: 1px solid #dfd9cd !important;
   border-radius: var(--radius-control) !important;
@@ -599,18 +600,23 @@ html:not([data-skin='default']) .card .flex > [class*='bg-'][class*='rounded-']:
 
 html:not([data-skin='default']) .claude-icon-tile > svg,
 html:not([data-skin='default']) .stat-icon > svg,
-html:not([data-skin='default']) .card .flex > [class*='bg-'][class*='rounded-']:has(> svg) > svg {
+html:not([data-skin='default']) .card.flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child) > svg,
+html:not([data-skin='default']) .card > .flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child) > svg {
   color: rgb(var(--color-gray-700)) !important;
   stroke-width: 1.75;
   transition: color 0.15s ease;
 }
 
-html:not([data-skin='default']) .card:hover .flex > [class*='bg-'][class*='rounded-']:has(> svg),
+html:not([data-skin='default']) .card.flex:hover > div[class*='-100'][class*='rounded-']:has(> svg:only-child),
+html:not([data-skin='default']) .card:hover > .flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child),
+html:not([data-skin='default']) .stat-card:hover > .stat-icon,
 html:not([data-skin='default']) button:hover > .claude-icon-tile {
   border-color: rgb(var(--color-primary-300)) !important;
 }
 
-html:not([data-skin='default']) .card:hover .flex > [class*='bg-'][class*='rounded-']:has(> svg) > svg,
+html:not([data-skin='default']) .card.flex:hover > div[class*='-100'][class*='rounded-']:has(> svg:only-child) > svg,
+html:not([data-skin='default']) .card:hover > .flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child) > svg,
+html:not([data-skin='default']) .stat-card:hover > .stat-icon > svg,
 html:not([data-skin='default']) button:hover > .claude-icon-tile > svg {
   color: rgb(var(--color-primary-600)) !important;
 }
@@ -622,7 +628,8 @@ html:not([data-skin='default']) .stat-icon {
 
 html:not([data-skin='default']).dark .claude-icon-tile,
 html:not([data-skin='default']).dark .stat-icon,
-html:not([data-skin='default']).dark .card .flex > [class*='bg-'][class*='rounded-']:has(> svg) {
+html:not([data-skin='default']).dark .card.flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child),
+html:not([data-skin='default']).dark .card > .flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child) {
   background: linear-gradient(180deg, #32302b 0%, #262420 100%) !important;
   border: 1px solid #444039 !important;
   box-shadow: var(--shadow-icon-tile);
@@ -631,16 +638,21 @@ html:not([data-skin='default']).dark .card .flex > [class*='bg-'][class*='rounde
 
 html:not([data-skin='default']).dark .claude-icon-tile > svg,
 html:not([data-skin='default']).dark .stat-icon > svg,
-html:not([data-skin='default']).dark .card .flex > [class*='bg-'][class*='rounded-']:has(> svg) > svg {
+html:not([data-skin='default']).dark .card.flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child) > svg,
+html:not([data-skin='default']).dark .card > .flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child) > svg {
   color: rgb(var(--color-dark-200)) !important;
 }
 
-html:not([data-skin='default']).dark .card:hover .flex > [class*='bg-'][class*='rounded-']:has(> svg),
+html:not([data-skin='default']).dark .card.flex:hover > div[class*='-100'][class*='rounded-']:has(> svg:only-child),
+html:not([data-skin='default']).dark .card:hover > .flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child),
+html:not([data-skin='default']).dark .stat-card:hover > .stat-icon,
 html:not([data-skin='default']).dark button:hover > .claude-icon-tile {
   border-color: rgb(var(--color-primary-400) / 0.45) !important;
 }
 
-html:not([data-skin='default']).dark .card:hover .flex > [class*='bg-'][class*='rounded-']:has(> svg) > svg,
+html:not([data-skin='default']).dark .card.flex:hover > div[class*='-100'][class*='rounded-']:has(> svg:only-child) > svg,
+html:not([data-skin='default']).dark .card:hover > .flex > div[class*='-100'][class*='rounded-']:has(> svg:only-child) > svg,
+html:not([data-skin='default']).dark .stat-card:hover > .stat-icon > svg,
 html:not([data-skin='default']).dark button:hover > .claude-icon-tile > svg {
   color: rgb(var(--color-primary-400)) !important;
 }
