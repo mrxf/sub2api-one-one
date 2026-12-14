@@ -589,9 +589,11 @@ export interface Group {
   is_exclusive: boolean
   status: 'active' | 'inactive'
   subscription_type: SubscriptionType
+  five_hour_limit_usd?: number | null
   daily_limit_usd: number | null
   weekly_limit_usd: number | null
   monthly_limit_usd: number | null
+  hide_usd_quota?: boolean
   long_context_pricing_enabled: boolean
   // 图片生成计费配置
   allow_image_generation: boolean
@@ -825,9 +827,11 @@ export interface CreateGroupRequest {
   rate_multiplier?: number
   is_exclusive?: boolean
   subscription_type?: SubscriptionType
+  five_hour_limit_usd?: number | null
   daily_limit_usd?: number | null
   weekly_limit_usd?: number | null
   monthly_limit_usd?: number | null
+  hide_usd_quota?: boolean
   long_context_pricing_enabled?: boolean
   force_openai_fast?: boolean
   force_openai_ultrafast?: boolean
@@ -894,9 +898,11 @@ export interface UpdateGroupRequest {
   is_exclusive?: boolean
   status?: 'active' | 'inactive'
   subscription_type?: SubscriptionType
+  five_hour_limit_usd?: number | null
   daily_limit_usd?: number | null
   weekly_limit_usd?: number | null
   monthly_limit_usd?: number | null
+  hide_usd_quota?: boolean
   long_context_pricing_enabled?: boolean
   force_openai_fast?: boolean
   force_openai_ultrafast?: boolean
@@ -2384,12 +2390,22 @@ export interface UserSubscription {
   group_id: number
   status: 'active' | 'expired' | 'revoked' | 'suspended'
   starts_at: string
+  five_hour_usage_usd?: number
   daily_usage_usd: number
   weekly_usage_usd: number
   monthly_usage_usd: number
+  five_hour_window_start?: string | null
   daily_window_start: string | null
   weekly_window_start: string | null
   monthly_window_start: string | null
+  five_hour_usage_percent?: number | null
+  daily_usage_percent?: number | null
+  weekly_usage_percent?: number | null
+  monthly_usage_percent?: number | null
+  has_five_hour_limit?: boolean
+  has_daily_limit?: boolean
+  has_weekly_limit?: boolean
+  has_monthly_limit?: boolean
   created_at: string
   updated_at: string
   revoked_at?: string | null
@@ -2400,6 +2416,13 @@ export interface UserSubscription {
 
 export interface SubscriptionProgress {
   subscription_id: number
+  hide_usd_quota?: boolean
+  five_hour?: {
+    used: number
+    limit: number | null
+    percentage: number
+    reset_in_seconds: number | null
+  } | null
   daily: {
     used: number
     limit: number | null

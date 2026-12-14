@@ -203,12 +203,12 @@ func APIKeyAuthWithSubscriptionGoogle(apiKeyService *service.APIKeyService, subs
 				}
 				if err != nil {
 					status := 403
-					if errors.Is(err, service.ErrDailyLimitExceeded) ||
-						errors.Is(err, service.ErrWeeklyLimitExceeded) ||
-						errors.Is(err, service.ErrMonthlyLimitExceeded) {
+					msg := err.Error()
+					if isSubscriptionUsageLimitError(err) {
 						status = 429
+						msg = applySubscriptionLimitHeadersAndMessageNow(c, subscription, err)
 					}
-					abortWithGoogleError(c, status, err.Error())
+					abortWithGoogleError(c, status, msg)
 					return
 				}
 

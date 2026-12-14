@@ -72,90 +72,67 @@
 
               <!-- Progress bars for limited subscriptions -->
               <template v-else>
-                <div v-if="subscription.group?.daily_limit_usd" class="flex items-center gap-2">
+                <div v-if="hasWindowLimit(subscription, 'five_hour')" class="flex items-center gap-2">
+                  <span class="w-8 flex-shrink-0 text-[10px] text-gray-500">{{
+                    t('subscriptionProgress.fiveHour')
+                  }}</span>
+                  <div class="h-1.5 min-w-0 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
+                    <div
+                      class="h-1.5 rounded-full transition-all"
+                      :class="getWindowBarClass(subscription, 'five_hour')"
+                      :style="{ width: getWindowWidth(subscription, 'five_hour') }"
+                    ></div>
+                  </div>
+                  <span class="w-24 flex-shrink-0 text-right text-[10px] text-gray-500">
+                    {{ formatWindowUsage(subscription, 'five_hour') }}
+                  </span>
+                </div>
+
+                <div v-if="hasWindowLimit(subscription, 'daily')" class="flex items-center gap-2">
                   <span class="w-8 flex-shrink-0 text-[10px] text-gray-500">{{
                     t('subscriptionProgress.daily')
                   }}</span>
                   <div class="h-1.5 min-w-0 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
                     <div
                       class="h-1.5 rounded-full transition-all"
-                      :class="
-                        getProgressBarClass(
-                          subscription.daily_usage_usd,
-                          subscription.group?.daily_limit_usd
-                        )
-                      "
-                      :style="{
-                        width: getProgressWidth(
-                          subscription.daily_usage_usd,
-                          subscription.group?.daily_limit_usd
-                        )
-                      }"
+                      :class="getWindowBarClass(subscription, 'daily')"
+                      :style="{ width: getWindowWidth(subscription, 'daily') }"
                     ></div>
                   </div>
                   <span class="w-24 flex-shrink-0 text-right text-[10px] text-gray-500">
-                    {{
-                      formatUsage(subscription.daily_usage_usd, subscription.group?.daily_limit_usd)
-                    }}
+                    {{ formatWindowUsage(subscription, 'daily') }}
                   </span>
                 </div>
 
-                <div v-if="subscription.group?.weekly_limit_usd" class="flex items-center gap-2">
+                <div v-if="hasWindowLimit(subscription, 'weekly')" class="flex items-center gap-2">
                   <span class="w-8 flex-shrink-0 text-[10px] text-gray-500">{{
                     t('subscriptionProgress.weekly')
                   }}</span>
                   <div class="h-1.5 min-w-0 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
                     <div
                       class="h-1.5 rounded-full transition-all"
-                      :class="
-                        getProgressBarClass(
-                          subscription.weekly_usage_usd,
-                          subscription.group?.weekly_limit_usd
-                        )
-                      "
-                      :style="{
-                        width: getProgressWidth(
-                          subscription.weekly_usage_usd,
-                          subscription.group?.weekly_limit_usd
-                        )
-                      }"
+                      :class="getWindowBarClass(subscription, 'weekly')"
+                      :style="{ width: getWindowWidth(subscription, 'weekly') }"
                     ></div>
                   </div>
                   <span class="w-24 flex-shrink-0 text-right text-[10px] text-gray-500">
-                    {{
-                      formatUsage(subscription.weekly_usage_usd, subscription.group?.weekly_limit_usd)
-                    }}
+                    {{ formatWindowUsage(subscription, 'weekly') }}
                   </span>
                 </div>
 
-                <div v-if="subscription.group?.monthly_limit_usd" class="flex items-center gap-2">
+                <div v-if="hasWindowLimit(subscription, 'monthly')" class="flex items-center gap-2">
                   <span class="w-8 flex-shrink-0 text-[10px] text-gray-500">{{
                     t('subscriptionProgress.monthly')
                   }}</span>
                   <div class="h-1.5 min-w-0 flex-1 rounded-full bg-gray-200 dark:bg-dark-600">
                     <div
                       class="h-1.5 rounded-full transition-all"
-                      :class="
-                        getProgressBarClass(
-                          subscription.monthly_usage_usd,
-                          subscription.group?.monthly_limit_usd
-                        )
-                      "
-                      :style="{
-                        width: getProgressWidth(
-                          subscription.monthly_usage_usd,
-                          subscription.group?.monthly_limit_usd
-                        )
-                      }"
+                      :class="getWindowBarClass(subscription, 'monthly')"
+                      :style="{ width: getWindowWidth(subscription, 'monthly') }"
                     ></div>
                   </div>
                   <span class="w-24 flex-shrink-0 text-right text-[10px] text-gray-500">
-                    {{
-                      formatUsage(
-                        subscription.monthly_usage_usd,
-                        subscription.group?.monthly_limit_usd
-                      )
-                    }}
+                    {{ formatWindowUsage(subscription, 'monthly') }}
                   </span>
                 </div>
               </template>
@@ -186,6 +163,8 @@ import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import type { UserSubscription } from '@/types'
 import { getExpirationDateRelation } from '@/utils/subscriptionQuota'
 
+type QuotaWindowKey = 'five_hour' | 'daily' | 'weekly' | 'monthly'
+
 const { t } = useI18n()
 
 const subscriptionStore = useSubscriptionStore()
@@ -208,25 +187,69 @@ const displaySubscriptions = computed(() => {
   })
 })
 
+function hasWindowLimit(sub: UserSubscription, win: QuotaWindowKey): boolean {
+  switch (win) {
+    case 'five_hour':
+      return Boolean(sub.has_five_hour_limit || (sub.group?.five_hour_limit_usd ?? 0) > 0)
+    case 'daily':
+      return Boolean(sub.has_daily_limit || (sub.group?.daily_limit_usd ?? 0) > 0)
+    case 'weekly':
+      return Boolean(sub.has_weekly_limit || (sub.group?.weekly_limit_usd ?? 0) > 0)
+    case 'monthly':
+      return Boolean(sub.has_monthly_limit || (sub.group?.monthly_limit_usd ?? 0) > 0)
+  }
+}
+
+function getWindowPercentage(sub: UserSubscription, win: QuotaWindowKey): number {
+  let pct: number | null | undefined
+  let used: number | undefined
+  let limit: number | null | undefined
+  switch (win) {
+    case 'five_hour':
+      pct = sub.five_hour_usage_percent
+      used = sub.five_hour_usage_usd
+      limit = sub.group?.five_hour_limit_usd
+      break
+    case 'daily':
+      pct = sub.daily_usage_percent
+      used = sub.daily_usage_usd
+      limit = sub.group?.daily_limit_usd
+      break
+    case 'weekly':
+      pct = sub.weekly_usage_percent
+      used = sub.weekly_usage_usd
+      limit = sub.group?.weekly_limit_usd
+      break
+    case 'monthly':
+      pct = sub.monthly_usage_percent
+      used = sub.monthly_usage_usd
+      limit = sub.group?.monthly_limit_usd
+      break
+  }
+  if (typeof pct === 'number' && Number.isFinite(pct)) {
+    return Math.min(Math.max(pct, 0), 100)
+  }
+  if (!limit || limit <= 0) return 0
+  return Math.min(Math.max(((used || 0) / limit) * 100, 0), 100)
+}
+
 function getMaxUsagePercentage(sub: UserSubscription): number {
+  const windows: QuotaWindowKey[] = ['five_hour', 'daily', 'weekly', 'monthly']
   const percentages: number[] = []
-  if (sub.group?.daily_limit_usd) {
-    percentages.push(((sub.daily_usage_usd || 0) / sub.group.daily_limit_usd) * 100)
-  }
-  if (sub.group?.weekly_limit_usd) {
-    percentages.push(((sub.weekly_usage_usd || 0) / sub.group.weekly_limit_usd) * 100)
-  }
-  if (sub.group?.monthly_limit_usd) {
-    percentages.push(((sub.monthly_usage_usd || 0) / sub.group.monthly_limit_usd) * 100)
+  for (const win of windows) {
+    if (hasWindowLimit(sub, win)) {
+      percentages.push(getWindowPercentage(sub, win))
+    }
   }
   return percentages.length > 0 ? Math.max(...percentages) : 0
 }
 
 function isUnlimited(sub: UserSubscription): boolean {
   return (
-    !sub.group?.daily_limit_usd &&
-    !sub.group?.weekly_limit_usd &&
-    !sub.group?.monthly_limit_usd
+    !hasWindowLimit(sub, 'five_hour') &&
+    !hasWindowLimit(sub, 'daily') &&
+    !hasWindowLimit(sub, 'weekly') &&
+    !hasWindowLimit(sub, 'monthly')
   )
 }
 
@@ -241,18 +264,31 @@ function getProgressDotClass(sub: UserSubscription): string {
   return 'bg-green-500'
 }
 
-function getProgressBarClass(used: number | undefined, limit: number | null | undefined): string {
-  if (!limit || limit === 0) return 'bg-gray-400'
-  const percentage = ((used || 0) / limit) * 100
+function getWindowBarClass(sub: UserSubscription, win: QuotaWindowKey): string {
+  const percentage = getWindowPercentage(sub, win)
   if (percentage >= 90) return 'bg-red-500'
   if (percentage >= 70) return 'bg-orange-500'
   return 'bg-green-500'
 }
 
-function getProgressWidth(used: number | undefined, limit: number | null | undefined): string {
-  if (!limit || limit === 0) return '0%'
-  const percentage = Math.min(((used || 0) / limit) * 100, 100)
-  return `${percentage}%`
+function getWindowWidth(sub: UserSubscription, win: QuotaWindowKey): string {
+  return `${getWindowPercentage(sub, win)}%`
+}
+
+function formatWindowUsage(sub: UserSubscription, win: QuotaWindowKey): string {
+  if (sub.group?.hide_usd_quota) {
+    return `${Math.round(getWindowPercentage(sub, win))}%`
+  }
+  switch (win) {
+    case 'five_hour':
+      return formatUsage(sub.five_hour_usage_usd, sub.group?.five_hour_limit_usd)
+    case 'daily':
+      return formatUsage(sub.daily_usage_usd, sub.group?.daily_limit_usd)
+    case 'weekly':
+      return formatUsage(sub.weekly_usage_usd, sub.group?.weekly_limit_usd)
+    case 'monthly':
+      return formatUsage(sub.monthly_usage_usd, sub.group?.monthly_limit_usd)
+  }
 }
 
 function formatUsage(used: number | undefined, limit: number | null | undefined): string {

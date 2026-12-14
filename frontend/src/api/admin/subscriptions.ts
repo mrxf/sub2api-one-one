@@ -19,6 +19,7 @@ export interface SubscriptionBulkActionRequest {
   subscription_ids: number[]
   action: SubscriptionBulkAction
   days?: number
+  five_hour?: boolean
   daily?: boolean
   weekly?: boolean
   monthly?: boolean
@@ -178,7 +179,7 @@ export async function restore(id: number): Promise<UserSubscription> {
  */
 export async function resetQuota(
   id: number,
-  options: { daily: boolean; weekly: boolean; monthly: boolean }
+  options: { five_hour?: boolean; daily: boolean; weekly: boolean; monthly: boolean }
 ): Promise<UserSubscription> {
   const { data } = await apiClient.post<UserSubscription>(
     `/admin/subscriptions/${id}/reset-quota`,
@@ -229,10 +230,60 @@ export async function listByUser(
   return data
 }
 
+export interface SubscriptionPoolHealthSummary {
+  total_groups: number
+  managed_groups: number
+  active_seats: number
+  heavy_seats: number
+  throttled_five_hour_seats: number
+  total_committed_weekly_usd: number
+  total_actual_weekly_used_usd: number
+  avg_weekly_utilization_pct: number
+  total_healthy_accounts: number
+  warning_groups: number
+  critical_groups: number
+}
+
+export interface SubscriptionPoolGroupHealth {
+  group_id: number
+  group_name: string
+  platform: string
+  hide_usd_quota: boolean
+  five_hour_limit_usd?: number | null
+  weekly_limit_usd?: number | null
+  active_seats: number
+  active_five_hour_seats: number
+  heavy_seats: number
+  throttled_five_hour_seats: number
+  committed_weekly_usd: number
+  actual_weekly_used_usd: number
+  avg_weekly_utilization_pct: number
+  actual_five_hour_used_usd: number
+  total_accounts: number
+  healthy_accounts: number
+  rate_limited_accounts: number
+  error_accounts: number
+  seats_per_healthy_account: number
+  health_level: 'healthy' | 'warning' | 'critical'
+  alert_reasons: string[]
+}
+
+export interface SubscriptionPoolHealthReport {
+  generated_at: string
+  summary: SubscriptionPoolHealthSummary
+  groups: SubscriptionPoolGroupHealth[]
+}
+
+export async function getPoolHealth(): Promise<SubscriptionPoolHealthReport> {
+  const { data } = await apiClient.get<SubscriptionPoolHealthReport>('/admin/subscriptions/pool-health')
+  return data
+}
+
 export const subscriptionsAPI = {
   list,
   getById,
   getProgress,
+  getPoolHealth,
   assign,
   bulkAssign,
   bulkAction,

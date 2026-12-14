@@ -36,9 +36,11 @@ type Group struct {
 	DuplicateOperationID string
 
 	SubscriptionType    string
+	FiveHourLimitUSD    *float64
 	DailyLimitUSD       *float64
 	WeeklyLimitUSD      *float64
 	MonthlyLimitUSD     *float64
+	HideUSDQuota        bool
 	DefaultValidityDays int
 
 	// 图片生成计费配置（antigravity 和 gemini 平台使用）
@@ -156,6 +158,10 @@ func (g *Group) IsActive() bool {
 
 func (g *Group) IsSubscriptionType() bool {
 	return g.SubscriptionType == SubscriptionTypeSubscription
+}
+
+func (g *Group) HasFiveHourLimit() bool {
+	return g.FiveHourLimitUSD != nil && *g.FiveHourLimitUSD > 0
 }
 
 func (g *Group) HasDailyLimit() bool {

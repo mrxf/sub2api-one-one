@@ -265,13 +265,13 @@ func apiKeyAuthWithSubscription(apiKeyService *service.APIKeyService, subscripti
 					if validateErr != nil {
 						code := "SUBSCRIPTION_INVALID"
 						status := 403
-						if errors.Is(validateErr, service.ErrDailyLimitExceeded) ||
-							errors.Is(validateErr, service.ErrWeeklyLimitExceeded) ||
-							errors.Is(validateErr, service.ErrMonthlyLimitExceeded) {
+						msg := validateErr.Error()
+						if isSubscriptionUsageLimitError(validateErr) {
 							code = "USAGE_LIMIT_EXCEEDED"
 							status = 429
+							msg = applySubscriptionLimitHeadersAndMessageNow(c, subscription, validateErr)
 						}
-						AbortWithError(c, status, code, validateErr.Error())
+						AbortWithError(c, status, code, msg)
 						return
 					}
 				} else {

@@ -142,26 +142,31 @@ func (h *SubscriptionHandler) GetSummary(c *gin.Context) {
 	items := make([]SubscriptionSummaryItem, 0, len(subscriptions))
 
 	for _, sub := range subscriptions {
+		hideUSD := sub.Group != nil && sub.Group.HideUSDQuota
 		item := SubscriptionSummaryItem{
-			ID:             sub.ID,
-			GroupID:        sub.GroupID,
-			Status:         sub.Status,
-			DailyUsedUSD:   sub.DailyUsageUSD,
-			WeeklyUsedUSD:  sub.WeeklyUsageUSD,
-			MonthlyUsedUSD: sub.MonthlyUsageUSD,
+			ID:      sub.ID,
+			GroupID: sub.GroupID,
+			Status:  sub.Status,
+		}
+		if !hideUSD {
+			item.DailyUsedUSD = sub.DailyUsageUSD
+			item.WeeklyUsedUSD = sub.WeeklyUsageUSD
+			item.MonthlyUsedUSD = sub.MonthlyUsageUSD
 		}
 
 		// Add group info if preloaded
 		if sub.Group != nil {
 			item.GroupName = sub.Group.I18n.LocalizeName(c.GetHeader("Accept-Language"), sub.Group.Name)
-			if sub.Group.DailyLimitUSD != nil {
-				item.DailyLimitUSD = *sub.Group.DailyLimitUSD
-			}
-			if sub.Group.WeeklyLimitUSD != nil {
-				item.WeeklyLimitUSD = *sub.Group.WeeklyLimitUSD
-			}
-			if sub.Group.MonthlyLimitUSD != nil {
-				item.MonthlyLimitUSD = *sub.Group.MonthlyLimitUSD
+			if !hideUSD {
+				if sub.Group.DailyLimitUSD != nil {
+					item.DailyLimitUSD = *sub.Group.DailyLimitUSD
+				}
+				if sub.Group.WeeklyLimitUSD != nil {
+					item.WeeklyLimitUSD = *sub.Group.WeeklyLimitUSD
+				}
+				if sub.Group.MonthlyLimitUSD != nil {
+					item.MonthlyLimitUSD = *sub.Group.MonthlyLimitUSD
+				}
 			}
 		}
 
@@ -172,7 +177,9 @@ func (h *SubscriptionHandler) GetSummary(c *gin.Context) {
 		}
 
 		// Track total usage (use monthly as the most comprehensive)
-		totalUsed += sub.MonthlyUsageUSD
+		if !hideUSD {
+			totalUsed += sub.MonthlyUsageUSD
+		}
 
 		items = append(items, item)
 	}

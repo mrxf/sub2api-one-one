@@ -238,6 +238,20 @@ func (_c *GroupCreate) SetNillableSubscriptionType(v *string) *GroupCreate {
 	return _c
 }
 
+// SetFiveHourLimitUsd sets the "five_hour_limit_usd" field.
+func (_c *GroupCreate) SetFiveHourLimitUsd(v float64) *GroupCreate {
+	_c.mutation.SetFiveHourLimitUsd(v)
+	return _c
+}
+
+// SetNillableFiveHourLimitUsd sets the "five_hour_limit_usd" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableFiveHourLimitUsd(v *float64) *GroupCreate {
+	if v != nil {
+		_c.SetFiveHourLimitUsd(*v)
+	}
+	return _c
+}
+
 // SetDailyLimitUsd sets the "daily_limit_usd" field.
 func (_c *GroupCreate) SetDailyLimitUsd(v float64) *GroupCreate {
 	_c.mutation.SetDailyLimitUsd(v)
@@ -276,6 +290,20 @@ func (_c *GroupCreate) SetMonthlyLimitUsd(v float64) *GroupCreate {
 func (_c *GroupCreate) SetNillableMonthlyLimitUsd(v *float64) *GroupCreate {
 	if v != nil {
 		_c.SetMonthlyLimitUsd(*v)
+	}
+	return _c
+}
+
+// SetHideUsdQuota sets the "hide_usd_quota" field.
+func (_c *GroupCreate) SetHideUsdQuota(v bool) *GroupCreate {
+	_c.mutation.SetHideUsdQuota(v)
+	return _c
+}
+
+// SetNillableHideUsdQuota sets the "hide_usd_quota" field if the given value is not nil.
+func (_c *GroupCreate) SetNillableHideUsdQuota(v *bool) *GroupCreate {
+	if v != nil {
+		_c.SetHideUsdQuota(*v)
 	}
 	return _c
 }
@@ -1121,6 +1149,10 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultSubscriptionType
 		_c.mutation.SetSubscriptionType(v)
 	}
+	if _, ok := _c.mutation.HideUsdQuota(); !ok {
+		v := group.DefaultHideUsdQuota
+		_c.mutation.SetHideUsdQuota(v)
+	}
 	if _, ok := _c.mutation.DefaultValidityDays(); !ok {
 		v := group.DefaultDefaultValidityDays
 		_c.mutation.SetDefaultValidityDays(v)
@@ -1335,6 +1367,9 @@ func (_c *GroupCreate) check() error {
 		if err := group.SubscriptionTypeValidator(v); err != nil {
 			return &ValidationError{Name: "subscription_type", err: fmt.Errorf(`ent: validator failed for field "Group.subscription_type": %w`, err)}
 		}
+	}
+	if _, ok := _c.mutation.HideUsdQuota(); !ok {
+		return &ValidationError{Name: "hide_usd_quota", err: errors.New(`ent: missing required field "Group.hide_usd_quota"`)}
 	}
 	if _, ok := _c.mutation.DefaultValidityDays(); !ok {
 		return &ValidationError{Name: "default_validity_days", err: errors.New(`ent: missing required field "Group.default_validity_days"`)}
@@ -1564,6 +1599,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 		_spec.SetField(group.FieldSubscriptionType, field.TypeString, value)
 		_node.SubscriptionType = value
 	}
+	if value, ok := _c.mutation.FiveHourLimitUsd(); ok {
+		_spec.SetField(group.FieldFiveHourLimitUsd, field.TypeFloat64, value)
+		_node.FiveHourLimitUsd = &value
+	}
 	if value, ok := _c.mutation.DailyLimitUsd(); ok {
 		_spec.SetField(group.FieldDailyLimitUsd, field.TypeFloat64, value)
 		_node.DailyLimitUsd = &value
@@ -1575,6 +1614,10 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.MonthlyLimitUsd(); ok {
 		_spec.SetField(group.FieldMonthlyLimitUsd, field.TypeFloat64, value)
 		_node.MonthlyLimitUsd = &value
+	}
+	if value, ok := _c.mutation.HideUsdQuota(); ok {
+		_spec.SetField(group.FieldHideUsdQuota, field.TypeBool, value)
+		_node.HideUsdQuota = value
 	}
 	if value, ok := _c.mutation.DefaultValidityDays(); ok {
 		_spec.SetField(group.FieldDefaultValidityDays, field.TypeInt, value)
@@ -2124,6 +2167,30 @@ func (u *GroupUpsert) UpdateSubscriptionType() *GroupUpsert {
 	return u
 }
 
+// SetFiveHourLimitUsd sets the "five_hour_limit_usd" field.
+func (u *GroupUpsert) SetFiveHourLimitUsd(v float64) *GroupUpsert {
+	u.Set(group.FieldFiveHourLimitUsd, v)
+	return u
+}
+
+// UpdateFiveHourLimitUsd sets the "five_hour_limit_usd" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateFiveHourLimitUsd() *GroupUpsert {
+	u.SetExcluded(group.FieldFiveHourLimitUsd)
+	return u
+}
+
+// AddFiveHourLimitUsd adds v to the "five_hour_limit_usd" field.
+func (u *GroupUpsert) AddFiveHourLimitUsd(v float64) *GroupUpsert {
+	u.Add(group.FieldFiveHourLimitUsd, v)
+	return u
+}
+
+// ClearFiveHourLimitUsd clears the value of the "five_hour_limit_usd" field.
+func (u *GroupUpsert) ClearFiveHourLimitUsd() *GroupUpsert {
+	u.SetNull(group.FieldFiveHourLimitUsd)
+	return u
+}
+
 // SetDailyLimitUsd sets the "daily_limit_usd" field.
 func (u *GroupUpsert) SetDailyLimitUsd(v float64) *GroupUpsert {
 	u.Set(group.FieldDailyLimitUsd, v)
@@ -2193,6 +2260,18 @@ func (u *GroupUpsert) AddMonthlyLimitUsd(v float64) *GroupUpsert {
 // ClearMonthlyLimitUsd clears the value of the "monthly_limit_usd" field.
 func (u *GroupUpsert) ClearMonthlyLimitUsd() *GroupUpsert {
 	u.SetNull(group.FieldMonthlyLimitUsd)
+	return u
+}
+
+// SetHideUsdQuota sets the "hide_usd_quota" field.
+func (u *GroupUpsert) SetHideUsdQuota(v bool) *GroupUpsert {
+	u.Set(group.FieldHideUsdQuota, v)
+	return u
+}
+
+// UpdateHideUsdQuota sets the "hide_usd_quota" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateHideUsdQuota() *GroupUpsert {
+	u.SetExcluded(group.FieldHideUsdQuota)
 	return u
 }
 
@@ -3296,6 +3375,34 @@ func (u *GroupUpsertOne) UpdateSubscriptionType() *GroupUpsertOne {
 	})
 }
 
+// SetFiveHourLimitUsd sets the "five_hour_limit_usd" field.
+func (u *GroupUpsertOne) SetFiveHourLimitUsd(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetFiveHourLimitUsd(v)
+	})
+}
+
+// AddFiveHourLimitUsd adds v to the "five_hour_limit_usd" field.
+func (u *GroupUpsertOne) AddFiveHourLimitUsd(v float64) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddFiveHourLimitUsd(v)
+	})
+}
+
+// UpdateFiveHourLimitUsd sets the "five_hour_limit_usd" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateFiveHourLimitUsd() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateFiveHourLimitUsd()
+	})
+}
+
+// ClearFiveHourLimitUsd clears the value of the "five_hour_limit_usd" field.
+func (u *GroupUpsertOne) ClearFiveHourLimitUsd() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearFiveHourLimitUsd()
+	})
+}
+
 // SetDailyLimitUsd sets the "daily_limit_usd" field.
 func (u *GroupUpsertOne) SetDailyLimitUsd(v float64) *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
@@ -3377,6 +3484,20 @@ func (u *GroupUpsertOne) UpdateMonthlyLimitUsd() *GroupUpsertOne {
 func (u *GroupUpsertOne) ClearMonthlyLimitUsd() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.ClearMonthlyLimitUsd()
+	})
+}
+
+// SetHideUsdQuota sets the "hide_usd_quota" field.
+func (u *GroupUpsertOne) SetHideUsdQuota(v bool) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetHideUsdQuota(v)
+	})
+}
+
+// UpdateHideUsdQuota sets the "hide_usd_quota" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateHideUsdQuota() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateHideUsdQuota()
 	})
 }
 
@@ -4784,6 +4905,34 @@ func (u *GroupUpsertBulk) UpdateSubscriptionType() *GroupUpsertBulk {
 	})
 }
 
+// SetFiveHourLimitUsd sets the "five_hour_limit_usd" field.
+func (u *GroupUpsertBulk) SetFiveHourLimitUsd(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetFiveHourLimitUsd(v)
+	})
+}
+
+// AddFiveHourLimitUsd adds v to the "five_hour_limit_usd" field.
+func (u *GroupUpsertBulk) AddFiveHourLimitUsd(v float64) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.AddFiveHourLimitUsd(v)
+	})
+}
+
+// UpdateFiveHourLimitUsd sets the "five_hour_limit_usd" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateFiveHourLimitUsd() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateFiveHourLimitUsd()
+	})
+}
+
+// ClearFiveHourLimitUsd clears the value of the "five_hour_limit_usd" field.
+func (u *GroupUpsertBulk) ClearFiveHourLimitUsd() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearFiveHourLimitUsd()
+	})
+}
+
 // SetDailyLimitUsd sets the "daily_limit_usd" field.
 func (u *GroupUpsertBulk) SetDailyLimitUsd(v float64) *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
@@ -4865,6 +5014,20 @@ func (u *GroupUpsertBulk) UpdateMonthlyLimitUsd() *GroupUpsertBulk {
 func (u *GroupUpsertBulk) ClearMonthlyLimitUsd() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.ClearMonthlyLimitUsd()
+	})
+}
+
+// SetHideUsdQuota sets the "hide_usd_quota" field.
+func (u *GroupUpsertBulk) SetHideUsdQuota(v bool) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetHideUsdQuota(v)
+	})
+}
+
+// UpdateHideUsdQuota sets the "hide_usd_quota" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateHideUsdQuota() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateHideUsdQuota()
 	})
 }
 

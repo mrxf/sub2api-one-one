@@ -744,6 +744,7 @@ export default {
       allStatus: 'All Status',
       allGroups: 'All Groups',
       allPlatforms: 'All Platforms',
+      five_hour: '5-Hour',
       daily: 'Daily',
       weekly: 'Weekly',
       monthly: 'Monthly',
@@ -813,6 +814,45 @@ export default {
       failedToRevoke: 'Failed to revoke subscription',
       failedToRestore: 'Failed to restore subscription',
       adjustWouldExpire: 'Remaining days after adjustment must be greater than 0',
+      poolHealth: {
+        title: 'Pool Capacity & Seat Utilization',
+        subtitle: 'Monitor active seats, weekly quota utilization, 5-hour load, and healthy account supply across subscription groups',
+        expand: 'Expand',
+        collapse: 'Collapse',
+        refresh: 'Refresh',
+        empty: 'No active subscription group data',
+        managedTag: 'Managed',
+        activeSeats: 'Active Seats',
+        heavySeats: 'Heavy Seats',
+        weeklyUtilization: 'Avg Weekly Utilization',
+        weeklyUsedVsCommitted: 'Weekly Used / Committed',
+        fiveHourLoad: '5-Hour Load',
+        throttledSeats: 'Throttled',
+        healthyAccounts: 'Healthy Pool Accounts',
+        seatRatio: 'Seats / Healthy Acct',
+        healthStatus: 'Health Status',
+        filterGroup: 'Filter group',
+        level: {
+          healthy: 'Healthy',
+          warning: 'Warning',
+          critical: 'Critical'
+        },
+        alerts: {
+          no_healthy_accounts: 'No healthy accounts',
+          high_seat_ratio: 'High seats-per-account ratio',
+          high_weekly_utilization: 'High weekly utilization',
+          high_five_hour_throttle: 'High 5-hour throttle rate',
+          high_heavy_seat_share: 'High heavy seat share'
+        },
+        columns: {
+          group: 'Group',
+          seats: 'Seats',
+          weekly: 'Weekly Utilization',
+          fiveHour: '5-Hour Load',
+          accounts: 'Pool Accounts',
+          status: 'Status & Alerts'
+        }
+      },
       adjustOutOfRange: 'Adjustment days must be between -36500 and 36500',
       pleaseSelectUser: 'Please select a user',
       pleaseSelectGroup: 'Please select a group',

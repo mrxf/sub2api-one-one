@@ -109,9 +109,11 @@ type Group struct {
 	I18n domain.GroupI18n `json:"i18n,omitempty"`
 
 	SubscriptionType          string   `json:"subscription_type"`
+	FiveHourLimitUSD          *float64 `json:"five_hour_limit_usd"`
 	DailyLimitUSD             *float64 `json:"daily_limit_usd"`
 	WeeklyLimitUSD            *float64 `json:"weekly_limit_usd"`
 	MonthlyLimitUSD           *float64 `json:"monthly_limit_usd"`
+	HideUSDQuota              bool     `json:"hide_usd_quota"`
 	LongContextPricingEnabled bool     `json:"long_context_pricing_enabled"`
 
 	// 图片生成计费配置（仅 antigravity 平台使用）
@@ -813,13 +815,25 @@ type UserSubscription struct {
 	ExpiresAt time.Time `json:"expires_at"`
 	Status    string    `json:"status"`
 
-	DailyWindowStart   *time.Time `json:"daily_window_start"`
-	WeeklyWindowStart  *time.Time `json:"weekly_window_start"`
-	MonthlyWindowStart *time.Time `json:"monthly_window_start"`
+	FiveHourWindowStart *time.Time `json:"five_hour_window_start"`
+	DailyWindowStart    *time.Time `json:"daily_window_start"`
+	WeeklyWindowStart   *time.Time `json:"weekly_window_start"`
+	MonthlyWindowStart  *time.Time `json:"monthly_window_start"`
 
-	DailyUsageUSD   float64 `json:"daily_usage_usd"`
-	WeeklyUsageUSD  float64 `json:"weekly_usage_usd"`
-	MonthlyUsageUSD float64 `json:"monthly_usage_usd"`
+	FiveHourUsageUSD float64 `json:"five_hour_usage_usd"`
+	DailyUsageUSD    float64 `json:"daily_usage_usd"`
+	WeeklyUsageUSD   float64 `json:"weekly_usage_usd"`
+	MonthlyUsageUSD  float64 `json:"monthly_usage_usd"`
+
+	FiveHourUsagePercent *float64 `json:"five_hour_usage_percent,omitempty"`
+	DailyUsagePercent    *float64 `json:"daily_usage_percent,omitempty"`
+	WeeklyUsagePercent   *float64 `json:"weekly_usage_percent,omitempty"`
+	MonthlyUsagePercent  *float64 `json:"monthly_usage_percent,omitempty"`
+
+	HasFiveHourLimit bool `json:"has_five_hour_limit,omitempty"`
+	HasDailyLimit    bool `json:"has_daily_limit,omitempty"`
+	HasWeeklyLimit   bool `json:"has_weekly_limit,omitempty"`
+	HasMonthlyLimit  bool `json:"has_monthly_limit,omitempty"`
 
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`

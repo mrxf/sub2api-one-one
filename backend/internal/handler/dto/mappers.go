@@ -192,9 +192,11 @@ func groupFromServiceBase(g *service.Group) Group {
 		IsExclusive:                     g.IsExclusive,
 		Status:                          g.Status,
 		SubscriptionType:                g.SubscriptionType,
+		FiveHourLimitUSD:                g.FiveHourLimitUSD,
 		DailyLimitUSD:                   g.DailyLimitUSD,
 		WeeklyLimitUSD:                  g.WeeklyLimitUSD,
 		MonthlyLimitUSD:                 g.MonthlyLimitUSD,
+		HideUSDQuota:                    g.HideUSDQuota,
 		LongContextPricingEnabled:       g.LongContextPricingEnabled,
 		AllowImageGeneration:            g.AllowImageGeneration,
 		AllowBatchImageGeneration:       g.AllowBatchImageGeneration,
@@ -924,11 +926,37 @@ func SettingFromService(s *service.Setting) *Setting {
 	}
 }
 
+func calcUsagePercentPtr(usage float64, limit *float64) *float64 {
+	if limit == nil || *limit <= 0 {
+		return nil
+	}
+	pct := (usage / *limit) * 100
+	if pct < 0 {
+		pct = 0
+	}
+	if pct > 100 {
+		pct = 100
+	}
+	return &pct
+}
+
 func UserSubscriptionFromService(sub *service.UserSubscription) *UserSubscription {
 	if sub == nil {
 		return nil
 	}
 	out := userSubscriptionFromServiceBase(sub)
+	if sub.Group != nil && sub.Group.HideUSDQuota {
+		out.FiveHourUsageUSD = 0
+		out.DailyUsageUSD = 0
+		out.WeeklyUsageUSD = 0
+		out.MonthlyUsageUSD = 0
+		if out.Group != nil {
+			out.Group.FiveHourLimitUSD = nil
+			out.Group.DailyLimitUSD = nil
+			out.Group.WeeklyLimitUSD = nil
+			out.Group.MonthlyLimitUSD = nil
+		}
+	}
 	return &out
 }
 
@@ -948,25 +976,38 @@ func UserSubscriptionFromServiceAdmin(sub *service.UserSubscription) *AdminUserS
 }
 
 func userSubscriptionFromServiceBase(sub *service.UserSubscription) UserSubscription {
-	return UserSubscription{
-		ID:                 sub.ID,
-		UserID:             sub.UserID,
-		GroupID:            sub.GroupID,
-		StartsAt:           sub.StartsAt,
-		ExpiresAt:          sub.ExpiresAt,
-		Status:             sub.Status,
-		DailyWindowStart:   sub.DailyWindowStart,
-		WeeklyWindowStart:  sub.WeeklyWindowStart,
-		MonthlyWindowStart: sub.MonthlyWindowStart,
-		DailyUsageUSD:      sub.DailyUsageUSD,
-		WeeklyUsageUSD:     sub.WeeklyUsageUSD,
-		MonthlyUsageUSD:    sub.MonthlyUsageUSD,
-		CreatedAt:          sub.CreatedAt,
-		UpdatedAt:          sub.UpdatedAt,
-		RevokedAt:          sub.DeletedAt,
-		User:               UserFromServiceShallow(sub.User),
-		Group:              GroupFromServiceShallow(sub.Group),
+	out := UserSubscription{
+		ID:                  sub.ID,
+		UserID:              sub.UserID,
+		GroupID:             sub.GroupID,
+		StartsAt:            sub.StartsAt,
+		ExpiresAt:           sub.ExpiresAt,
+		Status:              sub.Status,
+		FiveHourWindowStart: sub.FiveHourWindowStart,
+		DailyWindowStart:    sub.DailyWindowStart,
+		WeeklyWindowStart:   sub.WeeklyWindowStart,
+		MonthlyWindowStart:  sub.MonthlyWindowStart,
+		FiveHourUsageUSD:    sub.FiveHourUsageUSD,
+		DailyUsageUSD:       sub.DailyUsageUSD,
+		WeeklyUsageUSD:      sub.WeeklyUsageUSD,
+		MonthlyUsageUSD:     sub.MonthlyUsageUSD,
+		CreatedAt:           sub.CreatedAt,
+		UpdatedAt:           sub.UpdatedAt,
+		RevokedAt:           sub.DeletedAt,
+		User:                UserFromServiceShallow(sub.User),
+		Group:               GroupFromServiceShallow(sub.Group),
 	}
+	if sub.Group != nil {
+		out.HasFiveHourLimit = sub.Group.HasFiveHourLimit()
+		out.HasDailyLimit = sub.Group.HasDailyLimit()
+		out.HasWeeklyLimit = sub.Group.HasWeeklyLimit()
+		out.HasMonthlyLimit = sub.Group.HasMonthlyLimit()
+		out.FiveHourUsagePercent = calcUsagePercentPtr(sub.FiveHourUsageUSD, sub.Group.FiveHourLimitUSD)
+		out.DailyUsagePercent = calcUsagePercentPtr(sub.DailyUsageUSD, sub.Group.DailyLimitUSD)
+		out.WeeklyUsagePercent = calcUsagePercentPtr(sub.WeeklyUsageUSD, sub.Group.WeeklyLimitUSD)
+		out.MonthlyUsagePercent = calcUsagePercentPtr(sub.MonthlyUsageUSD, sub.Group.MonthlyLimitUSD)
+	}
+	return out
 }
 
 func BulkAssignResultFromService(r *service.BulkAssignResult) *BulkAssignResult {

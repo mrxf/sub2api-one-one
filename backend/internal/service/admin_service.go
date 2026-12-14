@@ -244,9 +244,11 @@ type CreateGroupInput struct {
 	RateMultiplier            float64
 	IsExclusive               bool
 	SubscriptionType          string   // standard/subscription
+	FiveHourLimitUSD          *float64 // 5小时限额 (USD)
 	DailyLimitUSD             *float64 // 日限额 (USD)
 	WeeklyLimitUSD            *float64 // 周限额 (USD)
 	MonthlyLimitUSD           *float64 // 月限额 (USD)
+	HideUSDQuota              bool     // 托管席位模式：对用户侧隐藏底层 USD 额度，仅展示百分比与重置倒计时
 	LongContextPricingEnabled bool
 	ModelPricing              []ChannelModelPricing
 	// 图片生成计费配置（仅 antigravity 平台使用）
@@ -328,9 +330,11 @@ type UpdateGroupInput struct {
 	IsExclusive               *bool
 	Status                    string
 	SubscriptionType          string   // standard/subscription
+	FiveHourLimitUSD          *float64 // 5小时限额 (USD)
 	DailyLimitUSD             *float64 // 日限额 (USD)
 	WeeklyLimitUSD            *float64 // 周限额 (USD)
 	MonthlyLimitUSD           *float64 // 月限额 (USD)
+	HideUSDQuota              *bool    // 托管席位模式：对用户侧隐藏底层 USD 额度，仅展示百分比与重置倒计时
 	LongContextPricingEnabled *bool
 	ModelPricing              *[]ChannelModelPricing
 	// 图片生成计费配置（仅 antigravity 平台使用）

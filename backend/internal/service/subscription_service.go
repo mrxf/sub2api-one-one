@@ -35,6 +35,7 @@ var (
 	ErrSubscriptionRestoreConflict = infraerrors.Conflict("SUBSCRIPTION_RESTORE_CONFLICT", "subscription already exists for this user and group")
 	ErrGroupNotSubscriptionType    = infraerrors.BadRequest("GROUP_NOT_SUBSCRIPTION_TYPE", "group is not a subscription type")
 	ErrInvalidInput                = infraerrors.BadRequest("INVALID_INPUT", "at least one of resetDaily, resetWeekly, or resetMonthly must be true")
+	ErrFiveHourLimitExceeded       = infraerrors.TooManyRequests("FIVE_HOUR_LIMIT_EXCEEDED", "5-hour usage limit exceeded")
 	ErrDailyLimitExceeded          = infraerrors.TooManyRequests("DAILY_LIMIT_EXCEEDED", "daily usage limit exceeded")
 	ErrWeeklyLimitExceeded         = infraerrors.TooManyRequests("WEEKLY_LIMIT_EXCEEDED", "weekly usage limit exceeded")
 	ErrMonthlyLimitExceeded        = infraerrors.TooManyRequests("MONTHLY_LIMIT_EXCEEDED", "monthly usage limit exceeded")
@@ -387,9 +388,11 @@ func renewedSubscriptionTerm(existingSub *UserSubscription, notes string, starts
 	renewed.StartsAt = startsAt
 	renewed.ExpiresAt = expiresAt
 	renewed.Status = SubscriptionStatusActive
+	renewed.FiveHourWindowStart = nil
 	renewed.DailyWindowStart = &dailyWindowStart
 	renewed.WeeklyWindowStart = &periodicWindowStart
 	renewed.MonthlyWindowStart = &periodicWindowStart
+	renewed.FiveHourUsageUSD = 0
 	renewed.DailyUsageUSD = 0
 	renewed.WeeklyUsageUSD = 0
 	renewed.MonthlyUsageUSD = 0
@@ -830,9 +833,18 @@ func normalizeExpiredWindows(subs []UserSubscription) {
 	normalizeExpiredWindowsAt(subs, time.Now())
 }
 
+type fiveHourUsageResetter interface {
+	ResetFiveHourUsage(ctx context.Context, id int64, expectedWindowStart *time.Time, newWindowStart time.Time) error
+}
+
 func normalizeExpiredWindowsAt(subs []UserSubscription, now time.Time) {
 	for i := range subs {
 		sub := &subs[i]
+		// 5 小时窗口过期：清零展示数据，等待下次有效请求重新精确计时
+		if sub.canAutomaticallyResetFiveHourAt(now) {
+			sub.FiveHourWindowStart = nil
+			sub.FiveHourUsageUSD = 0
+		}
 		// 日窗口过期：清零展示数据
 		if sub.canAutomaticallyResetDailyAt(now) {
 			sub.DailyWindowStart = nil
@@ -878,14 +890,23 @@ func (s *SubscriptionService) checkAndActivateWindowAt(ctx context.Context, sub 
 		return nil
 	}
 
-	// 日窗口锚定当天 0 点（日历日语义）；周/月窗口锚定首次使用时刻（期限对齐语义，
+	// 日窗口锚定当天 0 点（日历日语义）；5小时/周/月窗口锚定首次使用时刻（精确 +5h / 期限对齐语义，
 	// 锚点不得早于 StartsAt，否则最后一个不完整周期会重复发放额度，见 issue #5051）。
 	return s.userSubRepo.ActivateWindows(ctx, sub.ID, timezone.StartOfDay(now), now)
 }
 
+type fiveHourWindowClearer interface {
+	ClearFiveHourWindow(ctx context.Context, id int64) error
+}
+
 // AdminResetQuota manually resets the daily, weekly, and/or monthly usage windows.
 func (s *SubscriptionService) AdminResetQuota(ctx context.Context, subscriptionID int64, resetDaily, resetWeekly, resetMonthly bool) (*UserSubscription, error) {
-	if !resetDaily && !resetWeekly && !resetMonthly {
+	return s.AdminResetQuotaWindows(ctx, subscriptionID, false, resetDaily, resetWeekly, resetMonthly)
+}
+
+// AdminResetQuotaWindows manually resets the 5-hour, daily, weekly, and/or monthly usage windows.
+func (s *SubscriptionService) AdminResetQuotaWindows(ctx context.Context, subscriptionID int64, resetFiveHour, resetDaily, resetWeekly, resetMonthly bool) (*UserSubscription, error) {
+	if !resetFiveHour && !resetDaily && !resetWeekly && !resetMonthly {
 		return nil, ErrInvalidInput
 	}
 	sub, err := s.userSubRepo.GetByID(ctx, subscriptionID)
@@ -893,10 +914,19 @@ func (s *SubscriptionService) AdminResetQuota(ctx context.Context, subscriptionI
 		return nil, err
 	}
 	now := s.now()
-	// 日窗口锚点取当天 0 点：手动重置只清空用量，不改变“每天 0 点刷新”的节奏。
-	// 周/月窗口保持锚定重置时刻（期限对齐滚动窗口语义）。
-	if err := s.userSubRepo.ResetUsageWindows(ctx, sub.ID, resetDaily, resetWeekly, resetMonthly, timezone.StartOfDay(now), now); err != nil {
-		return nil, err
+	if resetDaily || resetWeekly || resetMonthly {
+		// 日窗口锚点取当天 0 点：手动重置只清空用量，不改变“每天 0 点刷新”的节奏。
+		// 周/月窗口保持锚定重置时刻（期限对齐滚动窗口语义）。
+		if err := s.userSubRepo.ResetUsageWindows(ctx, sub.ID, resetDaily, resetWeekly, resetMonthly, timezone.StartOfDay(now), now); err != nil {
+			return nil, err
+		}
+	}
+	if resetFiveHour {
+		if clearer, ok := s.userSubRepo.(fiveHourWindowClearer); ok {
+			if err := clearer.ClearFiveHourWindow(ctx, sub.ID); err != nil {
+				return nil, err
+			}
+		}
 	}
 	// Invalidate L1 ristretto cache. Ristretto's Del() is asynchronous by design,
 	// so call Wait() immediately after to flush pending operations and guarantee
@@ -913,6 +943,21 @@ func (s *SubscriptionService) AdminResetQuota(ctx context.Context, subscriptionI
 func (s *SubscriptionService) CheckAndResetWindows(ctx context.Context, sub *UserSubscription) error {
 	now := s.now()
 	needsInvalidateCache := false
+
+	// 5 小时窗口重置/懒激活：首次有效请求精确从 now 开始计时 +5h；
+	// 5 小时到期后，下一次有效请求触发重置，从新的 now 重新精确 +5h。
+	if sub.FiveHourWindowStart == nil || sub.canAutomaticallyResetFiveHourAt(now) {
+		if resetter, ok := s.userSubRepo.(fiveHourUsageResetter); ok {
+			expectedWindowStart := sub.FiveHourWindowStart
+			if err := resetter.ResetFiveHourUsage(ctx, sub.ID, expectedWindowStart, now); err != nil {
+				return err
+			}
+			windowStart := now
+			sub.FiveHourWindowStart = &windowStart
+			sub.FiveHourUsageUSD = 0
+			needsInvalidateCache = true
+		}
+	}
 
 	// 日窗口重置（每天 0 点刷新，按日历日对齐）
 	if windowStart, ok := sub.automaticDailyWindowStartAt(now); ok {
@@ -987,6 +1032,9 @@ func (s *SubscriptionService) EnsureWindowMaintenance(ctx context.Context, sub *
 // CheckUsageLimits 检查使用限额（返回错误如果超限）
 // 用于中间件的快速预检查，additionalCost 通常为 0
 func (s *SubscriptionService) CheckUsageLimits(ctx context.Context, sub *UserSubscription, group *Group, additionalCost float64) error {
+	if !sub.CheckFiveHourLimit(group, additionalCost) {
+		return ErrFiveHourLimitExceeded
+	}
 	if !sub.CheckDailyLimit(group, additionalCost) {
 		return ErrDailyLimitExceeded
 	}
@@ -1017,6 +1065,12 @@ func (s *SubscriptionService) ValidateAndCheckLimits(sub *UserSubscription, grou
 
 	// 2. 内存中修正过期窗口的用量，确保预检查不会误拒绝用户。
 	//    调用方随后同步推进 DB 窗口，并用回读快照重新校验。
+	if sub.canAutomaticallyResetFiveHourAt(now) {
+		sub.FiveHourUsageUSD = 0
+		needsMaintenance = true
+	} else if group != nil && group.HasFiveHourLimit() && sub.FiveHourWindowStart == nil {
+		needsMaintenance = true
+	}
 	if sub.canAutomaticallyResetDailyAt(now) {
 		sub.DailyUsageUSD = 0
 		needsMaintenance = true
@@ -1034,6 +1088,9 @@ func (s *SubscriptionService) ValidateAndCheckLimits(sub *UserSubscription, grou
 	}
 
 	// 3. 检查用量限额
+	if !sub.CheckFiveHourLimit(group, 0) {
+		return needsMaintenance, ErrFiveHourLimitExceeded
+	}
 	if !sub.CheckDailyLimit(group, 0) {
 		return needsMaintenance, ErrDailyLimitExceeded
 	}
@@ -1098,8 +1155,10 @@ func (s *SubscriptionService) RecordUsage(ctx context.Context, subscriptionID in
 type SubscriptionProgress struct {
 	ID            int64                `json:"id"`
 	GroupName     string               `json:"group_name"`
+	HideUSDQuota  bool                 `json:"hide_usd_quota,omitempty"`
 	ExpiresAt     time.Time            `json:"expires_at"`
 	ExpiresInDays int                  `json:"expires_in_days"`
+	FiveHour      *UsageWindowProgress `json:"five_hour,omitempty"`
 	Daily         *UsageWindowProgress `json:"daily,omitempty"`
 	Weekly        *UsageWindowProgress `json:"weekly,omitempty"`
 	Monthly       *UsageWindowProgress `json:"monthly,omitempty"`
@@ -1139,8 +1198,41 @@ func (s *SubscriptionService) calculateProgress(sub *UserSubscription, group *Gr
 	progress := &SubscriptionProgress{
 		ID:            sub.ID,
 		GroupName:     group.Name,
+		HideUSDQuota:  group.HideUSDQuota,
 		ExpiresAt:     sub.ExpiresAt,
 		ExpiresInDays: sub.DaysRemaining(),
+	}
+
+	// 5 小时进度
+	if group.HasFiveHourLimit() && sub.FiveHourWindowStart != nil {
+		limit := *group.FiveHourLimitUSD
+		resetsAt := sub.FiveHourWindowStart.Add(subscriptionFiveHourDuration)
+		if fiveHourResetTime := sub.FiveHourResetTime(); fiveHourResetTime != nil {
+			resetsAt = *fiveHourResetTime
+		}
+		progress.FiveHour = &UsageWindowProgress{
+			LimitUSD:        limit,
+			UsedUSD:         sub.FiveHourUsageUSD,
+			RemainingUSD:    limit - sub.FiveHourUsageUSD,
+			Percentage:      (sub.FiveHourUsageUSD / limit) * 100,
+			WindowStart:     *sub.FiveHourWindowStart,
+			ResetsAt:        resetsAt,
+			ResetsInSeconds: int64(time.Until(resetsAt).Seconds()),
+		}
+		if progress.FiveHour.RemainingUSD < 0 {
+			progress.FiveHour.RemainingUSD = 0
+		}
+		if progress.FiveHour.Percentage > 100 {
+			progress.FiveHour.Percentage = 100
+		}
+		if progress.FiveHour.ResetsInSeconds < 0 {
+			progress.FiveHour.ResetsInSeconds = 0
+		}
+		if group.HideUSDQuota {
+			progress.FiveHour.LimitUSD = 0
+			progress.FiveHour.UsedUSD = 0
+			progress.FiveHour.RemainingUSD = 0
+		}
 	}
 
 	// 日进度
@@ -1167,6 +1259,11 @@ func (s *SubscriptionService) calculateProgress(sub *UserSubscription, group *Gr
 		}
 		if progress.Daily.ResetsInSeconds < 0 {
 			progress.Daily.ResetsInSeconds = 0
+		}
+		if group.HideUSDQuota {
+			progress.Daily.LimitUSD = 0
+			progress.Daily.UsedUSD = 0
+			progress.Daily.RemainingUSD = 0
 		}
 	}
 
@@ -1195,6 +1292,11 @@ func (s *SubscriptionService) calculateProgress(sub *UserSubscription, group *Gr
 		if progress.Weekly.ResetsInSeconds < 0 {
 			progress.Weekly.ResetsInSeconds = 0
 		}
+		if group.HideUSDQuota {
+			progress.Weekly.LimitUSD = 0
+			progress.Weekly.UsedUSD = 0
+			progress.Weekly.RemainingUSD = 0
+		}
 	}
 
 	// 月进度
@@ -1221,6 +1323,11 @@ func (s *SubscriptionService) calculateProgress(sub *UserSubscription, group *Gr
 		}
 		if progress.Monthly.ResetsInSeconds < 0 {
 			progress.Monthly.ResetsInSeconds = 0
+		}
+		if group.HideUSDQuota {
+			progress.Monthly.LimitUSD = 0
+			progress.Monthly.UsedUSD = 0
+			progress.Monthly.RemainingUSD = 0
 		}
 	}
 

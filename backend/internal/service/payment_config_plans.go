@@ -82,9 +82,11 @@ type PlanGroupInfo struct {
 	PeakStart          string   `json:"peak_start"`
 	PeakEnd            string   `json:"peak_end"`
 	PeakRateMultiplier float64  `json:"peak_rate_multiplier"`
+	FiveHourLimitUSD   *float64 `json:"five_hour_limit_usd"`
 	DailyLimitUSD      *float64 `json:"daily_limit_usd"`
 	WeeklyLimitUSD     *float64 `json:"weekly_limit_usd"`
 	MonthlyLimitUSD    *float64 `json:"monthly_limit_usd"`
+	HideUSDQuota       bool     `json:"hide_usd_quota"`
 	ModelScopes        []string `json:"supported_model_scopes"`
 
 	// 不对外输出；handler 按请求语言用它换出 Name 的译文。
@@ -118,9 +120,11 @@ func (s *PaymentConfigService) GetGroupInfoMap(ctx context.Context, plans []*dbe
 			PeakStart:          g.PeakStart,
 			PeakEnd:            g.PeakEnd,
 			PeakRateMultiplier: g.PeakRateMultiplier,
+			FiveHourLimitUSD:   g.FiveHourLimitUsd,
 			DailyLimitUSD:      g.DailyLimitUsd,
 			WeeklyLimitUSD:     g.WeeklyLimitUsd,
 			MonthlyLimitUSD:    g.MonthlyLimitUsd,
+			HideUSDQuota:       g.HideUsdQuota,
 			ModelScopes:        g.SupportedModelScopes,
 			I18n:               g.I18n,
 		}

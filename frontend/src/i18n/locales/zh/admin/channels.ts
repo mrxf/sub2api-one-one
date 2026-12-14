@@ -744,6 +744,7 @@ export default {
       allStatus: '全部状态',
       allGroups: '全部分组',
       allPlatforms: '全部平台',
+      five_hour: '5小时',
       daily: '每日',
       weekly: '每周',
       monthly: '每月',
@@ -813,6 +814,45 @@ export default {
       failedToRevoke: '撤销订阅失败',
       failedToRestore: '恢复订阅失败',
       adjustWouldExpire: '调整后剩余天数必须大于0',
+      poolHealth: {
+        title: '号池水位与席位利用率看板',
+        subtitle: '监控订阅分组的活跃席位、周额度消化率、5 小时负载与健康账号供给',
+        expand: '展开详情',
+        collapse: '收起',
+        refresh: '刷新水位',
+        empty: '暂无活跃的订阅分组数据',
+        managedTag: '托管模式',
+        activeSeats: '活跃席位',
+        heavySeats: '重度席位',
+        weeklyUtilization: '平均周利用率',
+        weeklyUsedVsCommitted: '本周实耗 / 承诺',
+        fiveHourLoad: '5 小时瞬时负载',
+        throttledSeats: '满载席位',
+        healthyAccounts: '健康号池账号',
+        seatRatio: '席位 / 健康号',
+        healthStatus: '水位状态',
+        filterGroup: '筛选此分组',
+        level: {
+          healthy: '健康',
+          warning: '预警',
+          critical: '告急'
+        },
+        alerts: {
+          no_healthy_accounts: '无健康可调度账号',
+          high_seat_ratio: '单号承载席位偏高',
+          high_weekly_utilization: '周额度利用率偏高',
+          high_five_hour_throttle: '5 小时满载席位偏多',
+          high_heavy_seat_share: '重度席位占比偏高'
+        },
+        columns: {
+          group: '分组',
+          seats: '席位概况',
+          weekly: '周额度利用率',
+          fiveHour: '5 小时负载',
+          accounts: '号池健康度',
+          status: '水位与预警'
+        }
+      },
       adjustOutOfRange: '调整天数必须在 -36500 到 36500 之间',
       pleaseSelectUser: '请选择用户',
       pleaseSelectGroup: '请选择分组',

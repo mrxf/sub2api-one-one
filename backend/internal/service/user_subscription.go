@@ -6,7 +6,10 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 )
 
-const subscriptionDayDuration = 24 * time.Hour
+const (
+	subscriptionFiveHourDuration = 5 * time.Hour
+	subscriptionDayDuration      = 24 * time.Hour
+)
 
 type UserSubscription struct {
 	ID      int64
@@ -17,13 +20,15 @@ type UserSubscription struct {
 	ExpiresAt time.Time
 	Status    string
 
-	DailyWindowStart   *time.Time
-	WeeklyWindowStart  *time.Time
-	MonthlyWindowStart *time.Time
+	FiveHourWindowStart *time.Time
+	DailyWindowStart    *time.Time
+	WeeklyWindowStart   *time.Time
+	MonthlyWindowStart  *time.Time
 
-	DailyUsageUSD   float64
-	WeeklyUsageUSD  float64
-	MonthlyUsageUSD float64
+	FiveHourUsageUSD float64
+	DailyUsageUSD    float64
+	WeeklyUsageUSD   float64
+	MonthlyUsageUSD  float64
 
 	AssignedBy *int64
 	AssignedAt time.Time
@@ -64,7 +69,7 @@ func (s *UserSubscription) daysRemainingAt(now time.Time) int {
 }
 
 func (s *UserSubscription) IsWindowActivated() bool {
-	return s.DailyWindowStart != nil || s.WeeklyWindowStart != nil || s.MonthlyWindowStart != nil
+	return s.FiveHourWindowStart != nil || s.DailyWindowStart != nil || s.WeeklyWindowStart != nil || s.MonthlyWindowStart != nil
 }
 
 func (s *UserSubscription) HasOneTimeDailyQuota() bool {
@@ -72,6 +77,21 @@ func (s *UserSubscription) HasOneTimeDailyQuota() bool {
 		return false
 	}
 	return !s.ExpiresAt.After(s.StartsAt.AddDate(0, 0, 1))
+}
+
+func (s *UserSubscription) NeedsFiveHourReset() bool {
+	return s.NeedsFiveHourResetAt(time.Now())
+}
+
+func (s *UserSubscription) NeedsFiveHourResetAt(now time.Time) bool {
+	if s.FiveHourWindowStart == nil {
+		return false
+	}
+	return !now.Before(s.FiveHourWindowStart.Add(subscriptionFiveHourDuration))
+}
+
+func (s *UserSubscription) canAutomaticallyResetFiveHourAt(now time.Time) bool {
+	return s.NeedsFiveHourResetAt(now)
 }
 
 func (s *UserSubscription) NeedsDailyReset() bool {
@@ -175,6 +195,15 @@ func (s *UserSubscription) automaticWindowStartAt(previous *time.Time, period ti
 	return anchor.Add(periods * period), true
 }
 
+// FiveHourResetTime 返回 5 小时滚动窗口的重置时间（首次有效请求精确 +5h）。
+func (s *UserSubscription) FiveHourResetTime() *time.Time {
+	if s.FiveHourWindowStart == nil {
+		return nil
+	}
+	t := s.FiveHourWindowStart.Add(subscriptionFiveHourDuration)
+	return &t
+}
+
 func (s *UserSubscription) DailyResetTime() *time.Time {
 	if s.DailyWindowStart == nil {
 		return nil
@@ -202,6 +231,13 @@ func (s *UserSubscription) MonthlyResetTime() *time.Time {
 	}
 	t := s.windowResetAnchor(*s.MonthlyWindowStart).Add(30 * 24 * time.Hour)
 	return &t
+}
+
+func (s *UserSubscription) CheckFiveHourLimit(group *Group, additionalCost float64) bool {
+	if !group.HasFiveHourLimit() {
+		return true
+	}
+	return s.FiveHourUsageUSD+additionalCost <= *group.FiveHourLimitUSD
 }
 
 func (s *UserSubscription) CheckDailyLimit(group *Group, additionalCost float64) bool {

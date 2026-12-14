@@ -124,16 +124,30 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 	planList := make([]checkoutPlan, 0, len(plans))
 	for _, p := range plans {
 		gi := groupInfo[p.GroupID]
+		fiveHourLimit := gi.FiveHourLimitUSD
+		dailyLimit := gi.DailyLimitUSD
+		weeklyLimit := gi.WeeklyLimitUSD
+		monthlyLimit := gi.MonthlyLimitUSD
+		if gi.HideUSDQuota {
+			fiveHourLimit = nil
+			dailyLimit = nil
+			weeklyLimit = nil
+			monthlyLimit = nil
+		}
 		planList = append(planList, checkoutPlan{
 			ID: int64(p.ID), GroupID: p.GroupID,
 			GroupPlatform: gi.Platform, GroupName: gi.I18n.LocalizeName(c.GetHeader("Accept-Language"), gi.Name),
 			RateMultiplier:  gi.RateMultiplier,
 			PeakRateEnabled: gi.PeakRateEnabled, PeakStart: gi.PeakStart,
 			PeakEnd: gi.PeakEnd, PeakRateMultiplier: gi.PeakRateMultiplier,
-			DailyLimitUSD:  gi.DailyLimitUSD,
-			WeeklyLimitUSD: gi.WeeklyLimitUSD, MonthlyLimitUSD: gi.MonthlyLimitUSD,
-			ModelScopes: gi.ModelScopes,
-			Name:        p.Name, Description: p.Description, Price: p.Price, OriginalPrice: p.OriginalPrice,
+			FiveHourLimitUSD: fiveHourLimit,
+			DailyLimitUSD:    dailyLimit,
+			WeeklyLimitUSD:   weeklyLimit, MonthlyLimitUSD: monthlyLimit,
+			HideUSDQuota:     gi.HideUSDQuota,
+			HasFiveHourLimit: gi.FiveHourLimitUSD != nil && *gi.FiveHourLimitUSD > 0,
+			HasWeeklyLimit:   gi.WeeklyLimitUSD != nil && *gi.WeeklyLimitUSD > 0,
+			ModelScopes:      gi.ModelScopes,
+			Name:             p.Name, Description: p.Description, Price: p.Price, OriginalPrice: p.OriginalPrice,
 			Currency:     p.Currency,
 			ValidityDays: p.ValidityDays, ValidityUnit: p.ValidityUnit, Features: parseFeatures(p.Features),
 			ProductName: p.ProductName,
@@ -189,9 +203,13 @@ type checkoutPlan struct {
 	PeakStart          string   `json:"peak_start"`
 	PeakEnd            string   `json:"peak_end"`
 	PeakRateMultiplier float64  `json:"peak_rate_multiplier"`
+	FiveHourLimitUSD   *float64 `json:"five_hour_limit_usd"`
 	DailyLimitUSD      *float64 `json:"daily_limit_usd"`
 	WeeklyLimitUSD     *float64 `json:"weekly_limit_usd"`
 	MonthlyLimitUSD    *float64 `json:"monthly_limit_usd"`
+	HideUSDQuota       bool     `json:"hide_usd_quota"`
+	HasFiveHourLimit   bool     `json:"has_five_hour_limit"`
+	HasWeeklyLimit     bool     `json:"has_weekly_limit"`
 	ModelScopes        []string `json:"supported_model_scopes"`
 	Name               string   `json:"name"`
 	Description        string   `json:"description"`

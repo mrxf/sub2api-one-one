@@ -87,6 +87,10 @@ func (Group) Fields() []ent.Field {
 		field.String("subscription_type").
 			MaxLen(20).
 			Default(domain.SubscriptionTypeStandard),
+		field.Float("five_hour_limit_usd").
+			Optional().
+			Nillable().
+			SchemaType(map[string]string{dialect.Postgres: "decimal(20,8)"}),
 		field.Float("daily_limit_usd").
 			Optional().
 			Nillable().
@@ -99,6 +103,9 @@ func (Group) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			SchemaType(map[string]string{dialect.Postgres: "decimal(20,8)"}),
+		field.Bool("hide_usd_quota").
+			Default(false).
+			Comment("托管席位模式：对用户端隐藏底层 USD 额度，仅展示百分比进度与倒计时"),
 		field.Int("default_validity_days").
 			Default(30),
 

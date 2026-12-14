@@ -133,9 +133,13 @@ export interface SubscriptionPlan {
   peak_start?: string
   peak_end?: string
   peak_rate_multiplier?: number
+  five_hour_limit_usd?: number | null
   daily_limit_usd?: number | null
   weekly_limit_usd?: number | null
   monthly_limit_usd?: number | null
+  hide_usd_quota?: boolean
+  has_five_hour_limit?: boolean
+  has_weekly_limit?: boolean
   supported_model_scopes?: string[]
   name: string
   description: string

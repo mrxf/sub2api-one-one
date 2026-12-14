@@ -142,34 +142,59 @@
                 </p>
                 <!-- Rate + Limits grid -->
                 <div class="mt-3 grid grid-cols-2 gap-3">
-                  <div>
-                    <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.rate') }}</span>
-                    <div class="flex items-baseline">
-                      <span :class="['text-lg font-bold', planTextClass]">×{{ selectedPlan.rate_multiplier ?? 1 }}</span>
+                  <template v-if="selectedPlan.hide_usd_quota">
+                    <div>
+                      <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.quota') }}</span>
+                      <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">{{ t('payment.planCard.managedMode') }}</div>
                     </div>
-                  </div>
-                  <div v-if="planHasPeakRate(selectedPlan)">
-                    <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.peakRate') }}</span>
-                    <div class="text-sm font-semibold text-amber-700 dark:text-amber-300">
-                      {{ planPeakRateLabel(selectedPlan) }}
+                    <div v-if="selectedPlan.has_five_hour_limit || selectedPlan.has_weekly_limit">
+                      <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.quotaCycle') }}</span>
+                      <div class="text-sm font-semibold text-gray-800 dark:text-gray-200">
+                        {{
+                          [
+                            selectedPlan.has_five_hour_limit ? t('payment.planCard.fiveHourCycle') : '',
+                            selectedPlan.has_weekly_limit ? t('payment.planCard.weeklyCycle') : ''
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')
+                        }}
+                      </div>
                     </div>
-                  </div>
-                  <div v-if="selectedPlan.daily_limit_usd != null">
-                    <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.dailyLimit') }}</span>
-                    <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">${{ selectedPlan.daily_limit_usd }}</div>
-                  </div>
-                  <div v-if="selectedPlan.weekly_limit_usd != null">
-                    <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.weeklyLimit') }}</span>
-                    <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">${{ selectedPlan.weekly_limit_usd }}</div>
-                  </div>
-                  <div v-if="selectedPlan.monthly_limit_usd != null">
-                    <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.monthlyLimit') }}</span>
-                    <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">${{ selectedPlan.monthly_limit_usd }}</div>
-                  </div>
-                  <div v-if="selectedPlan.daily_limit_usd == null && selectedPlan.weekly_limit_usd == null && selectedPlan.monthly_limit_usd == null">
-                    <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.quota') }}</span>
-                    <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">{{ t('payment.planCard.unlimited') }}</div>
-                  </div>
+                  </template>
+                  <template v-else>
+                    <div>
+                      <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.rate') }}</span>
+                      <div class="flex items-baseline">
+                        <span :class="['text-lg font-bold', planTextClass]">×{{ selectedPlan.rate_multiplier ?? 1 }}</span>
+                      </div>
+                    </div>
+                    <div v-if="planHasPeakRate(selectedPlan)">
+                      <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.peakRate') }}</span>
+                      <div class="text-sm font-semibold text-amber-700 dark:text-amber-300">
+                        {{ planPeakRateLabel(selectedPlan) }}
+                      </div>
+                    </div>
+                    <div v-if="selectedPlan.five_hour_limit_usd != null">
+                      <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.fiveHourLimit') }}</span>
+                      <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">${{ selectedPlan.five_hour_limit_usd }}</div>
+                    </div>
+                    <div v-if="selectedPlan.daily_limit_usd != null">
+                      <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.dailyLimit') }}</span>
+                      <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">${{ selectedPlan.daily_limit_usd }}</div>
+                    </div>
+                    <div v-if="selectedPlan.weekly_limit_usd != null">
+                      <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.weeklyLimit') }}</span>
+                      <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">${{ selectedPlan.weekly_limit_usd }}</div>
+                    </div>
+                    <div v-if="selectedPlan.monthly_limit_usd != null">
+                      <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.monthlyLimit') }}</span>
+                      <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">${{ selectedPlan.monthly_limit_usd }}</div>
+                    </div>
+                    <div v-if="selectedPlan.five_hour_limit_usd == null && selectedPlan.daily_limit_usd == null && selectedPlan.weekly_limit_usd == null && selectedPlan.monthly_limit_usd == null">
+                      <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.quota') }}</span>
+                      <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">{{ t('payment.planCard.unlimited') }}</div>
+                    </div>
+                  </template>
                 </div>
               </div>
               <div v-if="enabledMethods.length >= 1" class="card p-6">
