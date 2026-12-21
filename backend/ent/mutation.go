@@ -23426,6 +23426,9 @@ type GroupMutation struct {
 	monthly_limit_usd                       *float64
 	addmonthly_limit_usd                    *float64
 	hide_usd_quota                          *bool
+	quota_weights                           *[]domain.GroupQuotaWeight
+	appendquota_weights                     []domain.GroupQuotaWeight
+	platform_sub_limits                     *domain.GroupPlatformSubLimits
 	default_validity_days                   *int
 	adddefault_validity_days                *int
 	allow_image_generation                  *bool
@@ -24592,6 +24595,120 @@ func (m *GroupMutation) OldHideUsdQuota(ctx context.Context) (v bool, err error)
 // ResetHideUsdQuota resets all changes to the "hide_usd_quota" field.
 func (m *GroupMutation) ResetHideUsdQuota() {
 	m.hide_usd_quota = nil
+}
+
+// SetQuotaWeights sets the "quota_weights" field.
+func (m *GroupMutation) SetQuotaWeights(dqw []domain.GroupQuotaWeight) {
+	m.quota_weights = &dqw
+	m.appendquota_weights = nil
+}
+
+// QuotaWeights returns the value of the "quota_weights" field in the mutation.
+func (m *GroupMutation) QuotaWeights() (r []domain.GroupQuotaWeight, exists bool) {
+	v := m.quota_weights
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldQuotaWeights returns the old "quota_weights" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldQuotaWeights(ctx context.Context) (v []domain.GroupQuotaWeight, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldQuotaWeights is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldQuotaWeights requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldQuotaWeights: %w", err)
+	}
+	return oldValue.QuotaWeights, nil
+}
+
+// AppendQuotaWeights adds dqw to the "quota_weights" field.
+func (m *GroupMutation) AppendQuotaWeights(dqw []domain.GroupQuotaWeight) {
+	m.appendquota_weights = append(m.appendquota_weights, dqw...)
+}
+
+// AppendedQuotaWeights returns the list of values that were appended to the "quota_weights" field in this mutation.
+func (m *GroupMutation) AppendedQuotaWeights() ([]domain.GroupQuotaWeight, bool) {
+	if len(m.appendquota_weights) == 0 {
+		return nil, false
+	}
+	return m.appendquota_weights, true
+}
+
+// ClearQuotaWeights clears the value of the "quota_weights" field.
+func (m *GroupMutation) ClearQuotaWeights() {
+	m.quota_weights = nil
+	m.appendquota_weights = nil
+	m.clearedFields[group.FieldQuotaWeights] = struct{}{}
+}
+
+// QuotaWeightsCleared returns if the "quota_weights" field was cleared in this mutation.
+func (m *GroupMutation) QuotaWeightsCleared() bool {
+	_, ok := m.clearedFields[group.FieldQuotaWeights]
+	return ok
+}
+
+// ResetQuotaWeights resets all changes to the "quota_weights" field.
+func (m *GroupMutation) ResetQuotaWeights() {
+	m.quota_weights = nil
+	m.appendquota_weights = nil
+	delete(m.clearedFields, group.FieldQuotaWeights)
+}
+
+// SetPlatformSubLimits sets the "platform_sub_limits" field.
+func (m *GroupMutation) SetPlatformSubLimits(dpsl domain.GroupPlatformSubLimits) {
+	m.platform_sub_limits = &dpsl
+}
+
+// PlatformSubLimits returns the value of the "platform_sub_limits" field in the mutation.
+func (m *GroupMutation) PlatformSubLimits() (r domain.GroupPlatformSubLimits, exists bool) {
+	v := m.platform_sub_limits
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPlatformSubLimits returns the old "platform_sub_limits" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldPlatformSubLimits(ctx context.Context) (v domain.GroupPlatformSubLimits, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPlatformSubLimits is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPlatformSubLimits requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPlatformSubLimits: %w", err)
+	}
+	return oldValue.PlatformSubLimits, nil
+}
+
+// ClearPlatformSubLimits clears the value of the "platform_sub_limits" field.
+func (m *GroupMutation) ClearPlatformSubLimits() {
+	m.platform_sub_limits = nil
+	m.clearedFields[group.FieldPlatformSubLimits] = struct{}{}
+}
+
+// PlatformSubLimitsCleared returns if the "platform_sub_limits" field was cleared in this mutation.
+func (m *GroupMutation) PlatformSubLimitsCleared() bool {
+	_, ok := m.clearedFields[group.FieldPlatformSubLimits]
+	return ok
+}
+
+// ResetPlatformSubLimits resets all changes to the "platform_sub_limits" field.
+func (m *GroupMutation) ResetPlatformSubLimits() {
+	m.platform_sub_limits = nil
+	delete(m.clearedFields, group.FieldPlatformSubLimits)
 }
 
 // SetDefaultValidityDays sets the "default_validity_days" field.
@@ -27459,7 +27576,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 71)
+	fields := make([]string, 0, 73)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -27522,6 +27639,12 @@ func (m *GroupMutation) Fields() []string {
 	}
 	if m.hide_usd_quota != nil {
 		fields = append(fields, group.FieldHideUsdQuota)
+	}
+	if m.quota_weights != nil {
+		fields = append(fields, group.FieldQuotaWeights)
+	}
+	if m.platform_sub_limits != nil {
+		fields = append(fields, group.FieldPlatformSubLimits)
 	}
 	if m.default_validity_days != nil {
 		fields = append(fields, group.FieldDefaultValidityDays)
@@ -27723,6 +27846,10 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.MonthlyLimitUsd()
 	case group.FieldHideUsdQuota:
 		return m.HideUsdQuota()
+	case group.FieldQuotaWeights:
+		return m.QuotaWeights()
+	case group.FieldPlatformSubLimits:
+		return m.PlatformSubLimits()
 	case group.FieldDefaultValidityDays:
 		return m.DefaultValidityDays()
 	case group.FieldAllowImageGeneration:
@@ -27874,6 +28001,10 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldMonthlyLimitUsd(ctx)
 	case group.FieldHideUsdQuota:
 		return m.OldHideUsdQuota(ctx)
+	case group.FieldQuotaWeights:
+		return m.OldQuotaWeights(ctx)
+	case group.FieldPlatformSubLimits:
+		return m.OldPlatformSubLimits(ctx)
 	case group.FieldDefaultValidityDays:
 		return m.OldDefaultValidityDays(ctx)
 	case group.FieldAllowImageGeneration:
@@ -28129,6 +28260,20 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetHideUsdQuota(v)
+		return nil
+	case group.FieldQuotaWeights:
+		v, ok := value.([]domain.GroupQuotaWeight)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetQuotaWeights(v)
+		return nil
+	case group.FieldPlatformSubLimits:
+		v, ok := value.(domain.GroupPlatformSubLimits)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPlatformSubLimits(v)
 		return nil
 	case group.FieldDefaultValidityDays:
 		v, ok := value.(int)
@@ -28870,6 +29015,12 @@ func (m *GroupMutation) ClearedFields() []string {
 	if m.FieldCleared(group.FieldMonthlyLimitUsd) {
 		fields = append(fields, group.FieldMonthlyLimitUsd)
 	}
+	if m.FieldCleared(group.FieldQuotaWeights) {
+		fields = append(fields, group.FieldQuotaWeights)
+	}
+	if m.FieldCleared(group.FieldPlatformSubLimits) {
+		fields = append(fields, group.FieldPlatformSubLimits)
+	}
 	if m.FieldCleared(group.FieldImagePrice1k) {
 		fields = append(fields, group.FieldImagePrice1k)
 	}
@@ -28952,6 +29103,12 @@ func (m *GroupMutation) ClearField(name string) error {
 		return nil
 	case group.FieldMonthlyLimitUsd:
 		m.ClearMonthlyLimitUsd()
+		return nil
+	case group.FieldQuotaWeights:
+		m.ClearQuotaWeights()
+		return nil
+	case group.FieldPlatformSubLimits:
+		m.ClearPlatformSubLimits()
 		return nil
 	case group.FieldImagePrice1k:
 		m.ClearImagePrice1k()
@@ -29071,6 +29228,12 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldHideUsdQuota:
 		m.ResetHideUsdQuota()
+		return nil
+	case group.FieldQuotaWeights:
+		m.ResetQuotaWeights()
+		return nil
+	case group.FieldPlatformSubLimits:
+		m.ResetPlatformSubLimits()
 		return nil
 	case group.FieldDefaultValidityDays:
 		m.ResetDefaultValidityDays()
@@ -57395,6 +57558,7 @@ type UserSubscriptionMutation struct {
 	addweekly_usage_usd     *float64
 	monthly_usage_usd       *float64
 	addmonthly_usage_usd    *float64
+	platform_usage          *domain.SubscriptionPlatformUsageMap
 	assigned_at             *time.Time
 	notes                   *string
 	clearedFields           map[string]struct{}
@@ -58231,6 +58395,55 @@ func (m *UserSubscriptionMutation) ResetMonthlyUsageUsd() {
 	m.addmonthly_usage_usd = nil
 }
 
+// SetPlatformUsage sets the "platform_usage" field.
+func (m *UserSubscriptionMutation) SetPlatformUsage(dpum domain.SubscriptionPlatformUsageMap) {
+	m.platform_usage = &dpum
+}
+
+// PlatformUsage returns the value of the "platform_usage" field in the mutation.
+func (m *UserSubscriptionMutation) PlatformUsage() (r domain.SubscriptionPlatformUsageMap, exists bool) {
+	v := m.platform_usage
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPlatformUsage returns the old "platform_usage" field's value of the UserSubscription entity.
+// If the UserSubscription object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UserSubscriptionMutation) OldPlatformUsage(ctx context.Context) (v domain.SubscriptionPlatformUsageMap, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPlatformUsage is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPlatformUsage requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPlatformUsage: %w", err)
+	}
+	return oldValue.PlatformUsage, nil
+}
+
+// ClearPlatformUsage clears the value of the "platform_usage" field.
+func (m *UserSubscriptionMutation) ClearPlatformUsage() {
+	m.platform_usage = nil
+	m.clearedFields[usersubscription.FieldPlatformUsage] = struct{}{}
+}
+
+// PlatformUsageCleared returns if the "platform_usage" field was cleared in this mutation.
+func (m *UserSubscriptionMutation) PlatformUsageCleared() bool {
+	_, ok := m.clearedFields[usersubscription.FieldPlatformUsage]
+	return ok
+}
+
+// ResetPlatformUsage resets all changes to the "platform_usage" field.
+func (m *UserSubscriptionMutation) ResetPlatformUsage() {
+	m.platform_usage = nil
+	delete(m.clearedFields, usersubscription.FieldPlatformUsage)
+}
+
 // SetAssignedBy sets the "assigned_by" field.
 func (m *UserSubscriptionMutation) SetAssignedBy(i int64) {
 	m.assigned_by_user = &i
@@ -58547,7 +58760,7 @@ func (m *UserSubscriptionMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UserSubscriptionMutation) Fields() []string {
-	fields := make([]string, 0, 19)
+	fields := make([]string, 0, 20)
 	if m.created_at != nil {
 		fields = append(fields, usersubscription.FieldCreatedAt)
 	}
@@ -58595,6 +58808,9 @@ func (m *UserSubscriptionMutation) Fields() []string {
 	}
 	if m.monthly_usage_usd != nil {
 		fields = append(fields, usersubscription.FieldMonthlyUsageUsd)
+	}
+	if m.platform_usage != nil {
+		fields = append(fields, usersubscription.FieldPlatformUsage)
 	}
 	if m.assigned_by_user != nil {
 		fields = append(fields, usersubscription.FieldAssignedBy)
@@ -58645,6 +58861,8 @@ func (m *UserSubscriptionMutation) Field(name string) (ent.Value, bool) {
 		return m.WeeklyUsageUsd()
 	case usersubscription.FieldMonthlyUsageUsd:
 		return m.MonthlyUsageUsd()
+	case usersubscription.FieldPlatformUsage:
+		return m.PlatformUsage()
 	case usersubscription.FieldAssignedBy:
 		return m.AssignedBy()
 	case usersubscription.FieldAssignedAt:
@@ -58692,6 +58910,8 @@ func (m *UserSubscriptionMutation) OldField(ctx context.Context, name string) (e
 		return m.OldWeeklyUsageUsd(ctx)
 	case usersubscription.FieldMonthlyUsageUsd:
 		return m.OldMonthlyUsageUsd(ctx)
+	case usersubscription.FieldPlatformUsage:
+		return m.OldPlatformUsage(ctx)
 	case usersubscription.FieldAssignedBy:
 		return m.OldAssignedBy(ctx)
 	case usersubscription.FieldAssignedAt:
@@ -58819,6 +59039,13 @@ func (m *UserSubscriptionMutation) SetField(name string, value ent.Value) error 
 		}
 		m.SetMonthlyUsageUsd(v)
 		return nil
+	case usersubscription.FieldPlatformUsage:
+		v, ok := value.(domain.SubscriptionPlatformUsageMap)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPlatformUsage(v)
+		return nil
 	case usersubscription.FieldAssignedBy:
 		v, ok := value.(int64)
 		if !ok {
@@ -58936,6 +59163,9 @@ func (m *UserSubscriptionMutation) ClearedFields() []string {
 	if m.FieldCleared(usersubscription.FieldMonthlyWindowStart) {
 		fields = append(fields, usersubscription.FieldMonthlyWindowStart)
 	}
+	if m.FieldCleared(usersubscription.FieldPlatformUsage) {
+		fields = append(fields, usersubscription.FieldPlatformUsage)
+	}
 	if m.FieldCleared(usersubscription.FieldAssignedBy) {
 		fields = append(fields, usersubscription.FieldAssignedBy)
 	}
@@ -58970,6 +59200,9 @@ func (m *UserSubscriptionMutation) ClearField(name string) error {
 		return nil
 	case usersubscription.FieldMonthlyWindowStart:
 		m.ClearMonthlyWindowStart()
+		return nil
+	case usersubscription.FieldPlatformUsage:
+		m.ClearPlatformUsage()
 		return nil
 	case usersubscription.FieldAssignedBy:
 		m.ClearAssignedBy()
@@ -59032,6 +59265,9 @@ func (m *UserSubscriptionMutation) ResetField(name string) error {
 		return nil
 	case usersubscription.FieldMonthlyUsageUsd:
 		m.ResetMonthlyUsageUsd()
+		return nil
+	case usersubscription.FieldPlatformUsage:
+		m.ResetPlatformUsage()
 		return nil
 	case usersubscription.FieldAssignedBy:
 		m.ResetAssignedBy()

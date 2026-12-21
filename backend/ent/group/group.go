@@ -58,6 +58,10 @@ const (
 	FieldMonthlyLimitUsd = "monthly_limit_usd"
 	// FieldHideUsdQuota holds the string denoting the hide_usd_quota field in the database.
 	FieldHideUsdQuota = "hide_usd_quota"
+	// FieldQuotaWeights holds the string denoting the quota_weights field in the database.
+	FieldQuotaWeights = "quota_weights"
+	// FieldPlatformSubLimits holds the string denoting the platform_sub_limits field in the database.
+	FieldPlatformSubLimits = "platform_sub_limits"
 	// FieldDefaultValidityDays holds the string denoting the default_validity_days field in the database.
 	FieldDefaultValidityDays = "default_validity_days"
 	// FieldAllowImageGeneration holds the string denoting the allow_image_generation field in the database.
@@ -254,6 +258,8 @@ var Columns = []string{
 	FieldWeeklyLimitUsd,
 	FieldMonthlyLimitUsd,
 	FieldHideUsdQuota,
+	FieldQuotaWeights,
+	FieldPlatformSubLimits,
 	FieldDefaultValidityDays,
 	FieldAllowImageGeneration,
 	FieldAllowBatchImageGeneration,
@@ -375,6 +381,10 @@ var (
 	SubscriptionTypeValidator func(string) error
 	// DefaultHideUsdQuota holds the default value on creation for the "hide_usd_quota" field.
 	DefaultHideUsdQuota bool
+	// DefaultQuotaWeights holds the default value on creation for the "quota_weights" field.
+	DefaultQuotaWeights []domain.GroupQuotaWeight
+	// DefaultPlatformSubLimits holds the default value on creation for the "platform_sub_limits" field.
+	DefaultPlatformSubLimits domain.GroupPlatformSubLimits
 	// DefaultDefaultValidityDays holds the default value on creation for the "default_validity_days" field.
 	DefaultDefaultValidityDays int
 	// DefaultAllowImageGeneration holds the default value on creation for the "allow_image_generation" field.

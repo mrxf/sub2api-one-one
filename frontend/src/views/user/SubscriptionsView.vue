@@ -38,18 +38,32 @@
             <div class="flex items-center gap-3">
               <div :class="['h-1.5 w-1.5 shrink-0 rounded-full', platformAccentDotClass(subscription.group?.platform || '')]" />
               <div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <h3 class="font-semibold text-gray-900 dark:text-white">
                     {{ subscription.group?.name || `Group #${subscription.group_id}` }}
                   </h3>
                   <span :class="['rounded-md border px-2 py-0.5 text-[11px] font-medium', platformBadgeClass(subscription.group?.platform || '')]">
-                    {{ platformLabel(subscription.group?.platform || '') }}
+                    {{ subscription.group?.platform === 'composite' ? t('payment.planCard.allInOnePass') : platformLabel(subscription.group?.platform || '') }}
                   </span>
                   <span
                     v-if="subscription.group?.hide_usd_quota"
                     class="rounded-md border border-primary-200 bg-primary-50 px-2 py-0.5 text-[11px] font-medium text-primary-700 dark:border-primary-800/60 dark:bg-primary-900/30 dark:text-primary-300"
                   >
                     {{ t('userSubscriptions.managedBadge') }}
+                  </span>
+                </div>
+                <div
+                  v-if="subscription.group?.platform === 'composite'"
+                  class="mt-1.5 flex flex-wrap items-center gap-1"
+                >
+                  <span
+                    v-for="fam in (subscription.included_platforms?.length ? subscription.included_platforms : ['anthropic', 'openai', 'gemini'])"
+                    :key="fam"
+                    class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
+                    :class="subPlatformPillClass(fam)"
+                  >
+                    <span class="h-1.5 w-1.5 rounded-full" :class="platformAccentDotClass(fam)"></span>
+                    {{ subPlatformDisplayLabel(fam) }}
                   </span>
                 </div>
                 <p v-if="subscription.group?.description" class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
@@ -223,6 +237,67 @@
               </p>
             </div>
 
+            <!-- Platform Sub-Quota Protection Progress (Percentage-Only) -->
+            <div
+              v-if="subscription.platform_sub_quotas && subscription.platform_sub_quotas.length > 0"
+              class="rounded-xl border border-gray-200/80 bg-gray-50/70 p-3 dark:border-dark-700 dark:bg-dark-900/40"
+            >
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-gray-700 dark:text-gray-200">
+                  {{ t('userSubscriptions.platformSubQuotaTitle') }}
+                </span>
+              </div>
+              <div class="space-y-2.5">
+                <div
+                  v-for="sq in subscription.platform_sub_quotas"
+                  :key="sq.platform"
+                  class="space-y-1.5"
+                >
+                  <div class="flex items-center justify-between text-xs">
+                    <span class="inline-flex items-center gap-1.5 font-medium text-gray-700 dark:text-gray-200">
+                      <span class="h-1.5 w-1.5 rounded-full" :class="platformAccentDotClass(sq.platform)"></span>
+                      {{ subPlatformDisplayLabel(sq.platform) }}
+                    </span>
+                    <div class="flex items-center gap-2 tabular-nums text-[11px] text-gray-500 dark:text-dark-400">
+                      <span v-if="sq.has_five_hour_limit">
+                        5h {{ Math.round(sq.five_hour_usage_percent ?? 0) }}%
+                      </span>
+                      <span v-if="sq.has_weekly_limit">
+                        7d {{ Math.round(sq.weekly_usage_percent ?? 0) }}%
+                      </span>
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <div v-if="sq.has_five_hour_limit" class="h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+                      <div
+                        class="h-full rounded-full transition-all duration-300"
+                        :class="percentBarClass(sq.five_hour_usage_percent ?? 0)"
+                        :style="{ width: `${Math.min(100, Math.max(0, sq.five_hour_usage_percent ?? 0))}%` }"
+                      ></div>
+                    </div>
+                    <div v-if="sq.has_weekly_limit" class="h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+                      <div
+                        class="h-full rounded-full transition-all duration-300"
+                        :class="percentBarClass(sq.weekly_usage_percent ?? 0)"
+                        :style="{ width: `${Math.min(100, Math.max(0, sq.weekly_usage_percent ?? 0))}%` }"
+                      ></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p class="mt-2 text-[11px] leading-relaxed text-gray-500 dark:text-dark-400">
+                {{ t('userSubscriptions.platformSubQuotaHint') }}
+              </p>
+            </div>
+
+            <!-- Multi-client seamless switching tip for All-in-One composite subscriptions -->
+            <div
+              v-if="subscription.group?.platform === 'composite'"
+              class="rounded-xl border border-cyan-200/70 bg-cyan-50/50 px-3 py-2 text-[11px] leading-relaxed text-cyan-900 dark:border-cyan-900/50 dark:bg-cyan-950/20 dark:text-cyan-200"
+            >
+              {{ t('userSubscriptions.allInOneClientTip') }}
+            </div>
+
             <!-- No limits configured - Unlimited badge -->
             <div
               v-if="isUnlimitedSubscription(subscription)"
@@ -274,8 +349,33 @@ function platformAccentDotClass(p: string): string {
     case 'openai': return 'bg-emerald-500'
     case 'antigravity': return 'bg-purple-500'
     case 'gemini': return 'bg-blue-500'
+    case 'composite': return 'bg-cyan-500'
     default: return 'bg-gray-400'
   }
+}
+
+function subPlatformDisplayLabel(p: string): string {
+  switch (p) {
+    case 'anthropic': return 'Claude'
+    case 'openai': return 'GPT'
+    case 'gemini': return 'Gemini'
+    default: return platformLabel(p)
+  }
+}
+
+function subPlatformPillClass(p: string): string {
+  switch (p) {
+    case 'anthropic': return 'bg-orange-50 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300'
+    case 'openai': return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
+    case 'gemini': return 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
+    default: return 'bg-gray-100 text-gray-700 dark:bg-dark-700 dark:text-gray-300'
+  }
+}
+
+function percentBarClass(pct: number): string {
+  if (pct >= 90) return 'bg-red-500'
+  if (pct >= 70) return 'bg-amber-500'
+  return 'bg-emerald-500'
 }
 
 const { t } = useI18n()

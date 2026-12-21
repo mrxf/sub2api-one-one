@@ -125,3 +125,68 @@ func TestBuildSubscriptionPoolHealthReport_MetricsAndAlerts(t *testing.T) {
 	require.Equal(t, PoolHealthLevelWarning, g1.HealthLevel) // 1/3 >= 30% 5h throttled
 	require.Contains(t, g1.AlertReasons, PoolAlertHighFiveHourThrottle)
 }
+
+func TestBuildSubscriptionPoolHealthReport_CompositePlatformDegradedAlert(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	activeWin := now.Add(-1 * time.Hour)
+	limit5h := 30.0
+	limit7d := 200.0
+
+	compositeGroup := &Group{
+		ID:               99,
+		Name:             "All-in-One Pass",
+		Platform:         PlatformComposite,
+		SubscriptionType: SubscriptionTypeSubscription,
+		FiveHourLimitUSD: &limit5h,
+		WeeklyLimitUSD:   &limit7d,
+		HideUSDQuota:     true,
+	}
+
+	report := buildSubscriptionPoolHealthReport([]poolGroupHealthInput{
+		{
+			Group: compositeGroup,
+			Subscriptions: []UserSubscription{
+				{
+					ID: 1, GroupID: 99, Status: SubscriptionStatusActive,
+					StartsAt: now.Add(-48 * time.Hour), ExpiresAt: now.Add(28 * 24 * time.Hour),
+					FiveHourWindowStart: &activeWin, WeeklyWindowStart: &activeWin,
+					FiveHourUsageUSD: 10.0, WeeklyUsageUSD: 60.0,
+					PlatformUsage: SubscriptionPlatformUsageMap{
+						PlatformAnthropic: {FiveHourUsageUSD: 4.0, WeeklyUsageUSD: 24.0},
+						PlatformOpenAI:    {FiveHourUsageUSD: 4.0, WeeklyUsageUSD: 24.0},
+						PlatformGemini:    {FiveHourUsageUSD: 2.0, WeeklyUsageUSD: 12.0},
+					},
+				},
+			},
+			Accounts: []poolAccountSnapshot{
+				// All Claude accounts dead/banned, while OpenAI and Gemini are healthy!
+				{Platform: PlatformAnthropic, Status: StatusError, Schedulable: false},
+				{Platform: PlatformAnthropic, Status: StatusError, Schedulable: false},
+				{Platform: PlatformOpenAI, Status: StatusActive, Schedulable: true},
+				{Platform: PlatformOpenAI, Status: StatusActive, Schedulable: true},
+				{Platform: PlatformGemini, Status: StatusActive, Schedulable: true},
+			},
+		},
+	}, now)
+
+	require.Len(t, report.Groups, 1)
+	g := report.Groups[0]
+	require.Equal(t, 3, g.HealthyAccounts)
+	require.Equal(t, PoolHealthLevelCritical, g.HealthLevel)
+	require.Contains(t, g.AlertReasons, PoolAlertPlatformDegraded)
+	require.Len(t, g.PlatformBreakdown, 3)
+
+	require.Equal(t, PlatformAnthropic, g.PlatformBreakdown[0].Platform)
+	require.Equal(t, 0, g.PlatformBreakdown[0].HealthyAccounts)
+	require.Equal(t, 2, g.PlatformBreakdown[0].ErrorAccounts)
+	require.InDelta(t, 40.0, g.PlatformBreakdown[0].WeeklySharePct, 0.1)
+
+	require.Equal(t, PlatformOpenAI, g.PlatformBreakdown[1].Platform)
+	require.Equal(t, 2, g.PlatformBreakdown[1].HealthyAccounts)
+	require.InDelta(t, 40.0, g.PlatformBreakdown[1].WeeklySharePct, 0.1)
+
+	require.Equal(t, PlatformGemini, g.PlatformBreakdown[2].Platform)
+	require.Equal(t, 1, g.PlatformBreakdown[2].HealthyAccounts)
+	require.InDelta(t, 20.0, g.PlatformBreakdown[2].WeeklySharePct, 0.1)
+}
+

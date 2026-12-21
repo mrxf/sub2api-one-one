@@ -62,6 +62,10 @@ type Group struct {
 	MonthlyLimitUsd *float64 `json:"monthly_limit_usd,omitempty"`
 	// 托管席位模式：对用户端隐藏底层 USD 额度，仅展示百分比进度与倒计时
 	HideUsdQuota bool `json:"hide_usd_quota,omitempty"`
+	// 按平台/模型模式叠加的配额消耗权重倍率列表
+	QuotaWeights []domain.GroupQuotaWeight `json:"quota_weights,omitempty"`
+	// 按平台家族设置的订阅窗口占比硬上限（比例 ∈ (0,1]）
+	PlatformSubLimits domain.GroupPlatformSubLimits `json:"platform_sub_limits,omitempty"`
 	// DefaultValidityDays holds the value of the "default_validity_days" field.
 	DefaultValidityDays int `json:"default_validity_days,omitempty"`
 	// 是否允许该分组使用图片生成能力
@@ -268,7 +272,7 @@ func (*Group) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case group.FieldI18n, group.FieldVideoModelPrices, group.FieldModelPricing, group.FieldModelRouting, group.FieldSupportedModelScopes, group.FieldMessagesDispatchModelConfig, group.FieldModelAllowlist, group.FieldCodexModelsManifestConfig, group.FieldReasoningEffortMappings:
+		case group.FieldI18n, group.FieldQuotaWeights, group.FieldPlatformSubLimits, group.FieldVideoModelPrices, group.FieldModelPricing, group.FieldModelRouting, group.FieldSupportedModelScopes, group.FieldMessagesDispatchModelConfig, group.FieldModelAllowlist, group.FieldCodexModelsManifestConfig, group.FieldReasoningEffortMappings:
 			values[i] = new([]byte)
 		case group.FieldPeakRateEnabled, group.FieldIsExclusive, group.FieldHideUsdQuota, group.FieldAllowImageGeneration, group.FieldAllowBatchImageGeneration, group.FieldImageCountBilling, group.FieldImageRateIndependent, group.FieldVideoRateIndependent, group.FieldLongContextPricingEnabled, group.FieldClaudeCodeOnly, group.FieldModelRoutingEnabled, group.FieldMcpXMLInject, group.FieldAllowMessagesDispatch, group.FieldAllowLive, group.FieldForceOpenaiFast, group.FieldForceOpenaiUltrafast, group.FieldFreeOpenaiFast, group.FieldRequireOauthOnly, group.FieldRequirePrivacySet, group.FieldProfitControlEnabled:
 			values[i] = new(sql.NullBool)
@@ -435,6 +439,22 @@ func (_m *Group) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field hide_usd_quota", values[i])
 			} else if value.Valid {
 				_m.HideUsdQuota = value.Bool
+			}
+		case group.FieldQuotaWeights:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field quota_weights", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.QuotaWeights); err != nil {
+					return fmt.Errorf("unmarshal field quota_weights: %w", err)
+				}
+			}
+		case group.FieldPlatformSubLimits:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field platform_sub_limits", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.PlatformSubLimits); err != nil {
+					return fmt.Errorf("unmarshal field platform_sub_limits: %w", err)
+				}
 			}
 		case group.FieldDefaultValidityDays:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -917,6 +937,12 @@ func (_m *Group) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("hide_usd_quota=")
 	builder.WriteString(fmt.Sprintf("%v", _m.HideUsdQuota))
+	builder.WriteString(", ")
+	builder.WriteString("quota_weights=")
+	builder.WriteString(fmt.Sprintf("%v", _m.QuotaWeights))
+	builder.WriteString(", ")
+	builder.WriteString("platform_sub_limits=")
+	builder.WriteString(fmt.Sprintf("%v", _m.PlatformSubLimits))
 	builder.WriteString(", ")
 	builder.WriteString("default_validity_days=")
 	builder.WriteString(fmt.Sprintf("%v", _m.DefaultValidityDays))

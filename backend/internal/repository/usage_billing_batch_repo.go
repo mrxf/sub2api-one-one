@@ -325,14 +325,36 @@ func groupUsageBillingAmounts(cmds []*service.UsageBillingCommand, applied []boo
 }
 
 func applyUsageBillingBatchSubscriptions(ctx context.Context, tx *sql.Tx, cmds []*service.UsageBillingCommand, applied []bool) error {
-	groups, ids := groupUsageBillingAmounts(cmds, applied, func(cmd *service.UsageBillingCommand) (int64, float64, bool) {
-		if cmd.SubscriptionID == nil {
-			return 0, 0, false
+	type subPlatformKey struct {
+		id       int64
+		platform string
+	}
+	totals := make(map[subPlatformKey]decimal.Decimal)
+	for i, cmd := range cmds {
+		if !applied[i] || cmd == nil || cmd.SubscriptionID == nil || cmd.SubscriptionCost <= 0 {
+			continue
 		}
-		return *cmd.SubscriptionID, cmd.SubscriptionCost, true
+		key := subPlatformKey{
+			id:       *cmd.SubscriptionID,
+			platform: strings.ToLower(strings.TrimSpace(cmd.SubscriptionPlatform)),
+		}
+		totals[key] = totals[key].Add(usageBillingAmount(cmd.SubscriptionCost))
+	}
+	if len(totals) == 0 {
+		return nil
+	}
+	keys := make([]subPlatformKey, 0, len(totals))
+	for k := range totals {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(a, b int) bool {
+		if keys[a].id != keys[b].id {
+			return keys[a].id < keys[b].id
+		}
+		return keys[a].platform < keys[b].platform
 	})
-	for _, id := range ids {
-		if err := incrementUsageBillingSubscription(ctx, tx, id, groups[id].sum.InexactFloat64()); err != nil {
+	for _, k := range keys {
+		if err := incrementUsageBillingSubscription(ctx, tx, k.id, totals[k].InexactFloat64(), k.platform); err != nil {
 			return err
 		}
 	}

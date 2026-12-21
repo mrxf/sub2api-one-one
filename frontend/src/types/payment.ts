@@ -140,6 +140,8 @@ export interface SubscriptionPlan {
   hide_usd_quota?: boolean
   has_five_hour_limit?: boolean
   has_weekly_limit?: boolean
+  has_platform_sub_limits?: boolean
+  included_platforms?: string[]
   supported_model_scopes?: string[]
   name: string
   description: string

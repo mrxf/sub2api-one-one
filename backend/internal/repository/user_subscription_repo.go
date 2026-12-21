@@ -2,6 +2,8 @@ package repository
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -13,6 +15,13 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
+
+func nonNilPlatformUsage(in service.SubscriptionPlatformUsageMap) service.SubscriptionPlatformUsageMap {
+	if in == nil {
+		return service.SubscriptionPlatformUsageMap{}
+	}
+	return in
+}
 
 type userSubscriptionRepository struct {
 	client *dbent.Client
@@ -40,6 +49,7 @@ func (r *userSubscriptionRepository) Create(ctx context.Context, sub *service.Us
 		SetDailyUsageUsd(sub.DailyUsageUSD).
 		SetWeeklyUsageUsd(sub.WeeklyUsageUSD).
 		SetMonthlyUsageUsd(sub.MonthlyUsageUSD).
+		SetPlatformUsage(nonNilPlatformUsage(sub.PlatformUsage)).
 		SetNillableAssignedBy(sub.AssignedBy)
 
 	if sub.StartsAt.IsZero() {
@@ -153,6 +163,7 @@ func (r *userSubscriptionRepository) Update(ctx context.Context, sub *service.Us
 		SetDailyUsageUsd(sub.DailyUsageUSD).
 		SetWeeklyUsageUsd(sub.WeeklyUsageUSD).
 		SetMonthlyUsageUsd(sub.MonthlyUsageUSD).
+		SetPlatformUsage(nonNilPlatformUsage(sub.PlatformUsage)).
 		SetNillableAssignedBy(sub.AssignedBy).
 		SetAssignedAt(sub.AssignedAt).
 		SetNotes(sub.Notes)
@@ -395,87 +406,129 @@ func (r *userSubscriptionRepository) ActivateWindows(ctx context.Context, id int
 
 func (r *userSubscriptionRepository) ResetUsageWindows(ctx context.Context, id int64, resetDaily, resetWeekly, resetMonthly bool, dailyStart, periodicStart time.Time) error {
 	client := clientFromContext(ctx, r.client)
-	update := client.UserSubscription.UpdateOneID(id)
+	setClauses := make([]string, 0, 8)
+	args := make([]any, 0, 5)
+	argPos := 1
+	platformExpr := "COALESCE(platform_usage, '{}'::jsonb)"
+
 	if resetDaily {
-		update.SetDailyUsageUsd(0).SetDailyWindowStart(dailyStart)
+		setClauses = append(setClauses, fmt.Sprintf("daily_usage_usd = 0, daily_window_start = $%d", argPos))
+		args = append(args, dailyStart)
+		argPos++
+		platformExpr = zeroPlatformUsageWindowSQL(platformExpr, "daily_usage_usd")
 	}
 	if resetWeekly {
-		update.SetWeeklyUsageUsd(0).SetWeeklyWindowStart(periodicStart)
+		setClauses = append(setClauses, fmt.Sprintf("weekly_usage_usd = 0, weekly_window_start = $%d", argPos))
+		args = append(args, periodicStart)
+		argPos++
+		platformExpr = zeroPlatformUsageWindowSQL(platformExpr, "weekly_usage_usd")
 	}
 	if resetMonthly {
-		update.SetMonthlyUsageUsd(0).SetMonthlyWindowStart(periodicStart)
+		setClauses = append(setClauses, fmt.Sprintf("monthly_usage_usd = 0, monthly_window_start = $%d", argPos))
+		args = append(args, periodicStart)
+		argPos++
+		platformExpr = zeroPlatformUsageWindowSQL(platformExpr, "monthly_usage_usd")
 	}
-	_, err := update.Save(ctx)
-	return translatePersistenceError(err, service.ErrSubscriptionNotFound, nil)
+	if len(setClauses) == 0 {
+		return nil
+	}
+	setClauses = append(setClauses, "platform_usage = "+platformExpr, "updated_at = NOW()")
+	args = append(args, id)
+
+	query := fmt.Sprintf("UPDATE user_subscriptions SET %s WHERE id = $%d AND deleted_at IS NULL", strings.Join(setClauses, ", "), argPos)
+	res, err := client.ExecContext(ctx, query, args...)
+	if err != nil {
+		return translatePersistenceError(err, service.ErrSubscriptionNotFound, nil)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return service.ErrSubscriptionNotFound
+	}
+	return nil
 }
 
 func (r *userSubscriptionRepository) ClearFiveHourWindow(ctx context.Context, id int64) error {
 	client := clientFromContext(ctx, r.client)
-	_, err := client.UserSubscription.UpdateOneID(id).
-		SetFiveHourUsageUsd(0).
-		ClearFiveHourWindowStart().
-		Save(ctx)
-	return translatePersistenceError(err, service.ErrSubscriptionNotFound, nil)
+	query := fmt.Sprintf(`
+		UPDATE user_subscriptions
+		SET five_hour_usage_usd = 0,
+		    five_hour_window_start = NULL,
+		    platform_usage = %s,
+		    updated_at = NOW()
+		WHERE id = $1 AND deleted_at IS NULL
+	`, zeroPlatformUsageWindowSQL("COALESCE(platform_usage, '{}'::jsonb)", "five_hour_usage_usd"))
+	res, err := client.ExecContext(ctx, query, id)
+	if err != nil {
+		return translatePersistenceError(err, service.ErrSubscriptionNotFound, nil)
+	}
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return service.ErrSubscriptionNotFound
+	}
+	return nil
+}
+
+func zeroPlatformUsageWindowSQL(sourceExpr, jsonField string) string {
+	return fmt.Sprintf(
+		`COALESCE((SELECT jsonb_object_agg(k, jsonb_set(v, '{%s}', '0'::jsonb, true)) FROM jsonb_each(%s) AS e(k, v)), '{}'::jsonb)`,
+		jsonField,
+		sourceExpr,
+	)
+}
+
+func (r *userSubscriptionRepository) resetSingleWindowUsage(ctx context.Context, id int64, usageCol, windowCol string, expectedWindowStart *time.Time, newWindowStart time.Time) error {
+	client := clientFromContext(ctx, r.client)
+	platformExpr := zeroPlatformUsageWindowSQL("COALESCE(platform_usage, '{}'::jsonb)", usageCol)
+
+	var (
+		res interface{ RowsAffected() (int64, error) }
+		err error
+	)
+	if expectedWindowStart == nil {
+		query := fmt.Sprintf(`
+			UPDATE user_subscriptions
+			SET %s = 0, %s = $1, platform_usage = %s, updated_at = NOW()
+			WHERE id = $2 AND deleted_at IS NULL AND %s IS NULL
+		`, usageCol, windowCol, platformExpr, windowCol)
+		res, err = client.ExecContext(ctx, query, newWindowStart, id)
+	} else {
+		query := fmt.Sprintf(`
+			UPDATE user_subscriptions
+			SET %s = 0, %s = $1, platform_usage = %s, updated_at = NOW()
+			WHERE id = $2 AND deleted_at IS NULL AND %s = $3
+		`, usageCol, windowCol, platformExpr, windowCol)
+		res, err = client.ExecContext(ctx, query, newWindowStart, id, *expectedWindowStart)
+	}
+	if err != nil {
+		return r.translateConditionalWindowReset(ctx, client, id, 0, err)
+	}
+	affected, rowsErr := res.RowsAffected()
+	if rowsErr != nil {
+		return rowsErr
+	}
+	return r.translateConditionalWindowReset(ctx, client, id, int(affected), nil)
 }
 
 func (r *userSubscriptionRepository) ResetFiveHourUsage(ctx context.Context, id int64, expectedWindowStart *time.Time, newWindowStart time.Time) error {
-	client := clientFromContext(ctx, r.client)
-	query := client.UserSubscription.Update().Where(usersubscription.IDEQ(id))
-	if expectedWindowStart == nil {
-		query = query.Where(usersubscription.FiveHourWindowStartIsNil())
-	} else {
-		query = query.Where(usersubscription.FiveHourWindowStartEQ(*expectedWindowStart))
-	}
-	n, err := query.
-		SetFiveHourUsageUsd(0).
-		SetFiveHourWindowStart(newWindowStart).
-		Save(ctx)
-	return r.translateConditionalWindowReset(ctx, client, id, n, err)
+	return r.resetSingleWindowUsage(ctx, id, "five_hour_usage_usd", "five_hour_window_start", expectedWindowStart, newWindowStart)
 }
 
 func (r *userSubscriptionRepository) ResetDailyUsage(ctx context.Context, id int64, expectedWindowStart *time.Time, newWindowStart time.Time) error {
-	client := clientFromContext(ctx, r.client)
-	query := client.UserSubscription.Update().Where(usersubscription.IDEQ(id))
-	if expectedWindowStart == nil {
-		query = query.Where(usersubscription.DailyWindowStartIsNil())
-	} else {
-		query = query.Where(usersubscription.DailyWindowStartEQ(*expectedWindowStart))
-	}
-	n, err := query.
-		SetDailyUsageUsd(0).
-		SetDailyWindowStart(newWindowStart).
-		Save(ctx)
-	return r.translateConditionalWindowReset(ctx, client, id, n, err)
+	return r.resetSingleWindowUsage(ctx, id, "daily_usage_usd", "daily_window_start", expectedWindowStart, newWindowStart)
 }
 
 func (r *userSubscriptionRepository) ResetWeeklyUsage(ctx context.Context, id int64, expectedWindowStart *time.Time, newWindowStart time.Time) error {
-	client := clientFromContext(ctx, r.client)
-	query := client.UserSubscription.Update().Where(usersubscription.IDEQ(id))
-	if expectedWindowStart == nil {
-		query = query.Where(usersubscription.WeeklyWindowStartIsNil())
-	} else {
-		query = query.Where(usersubscription.WeeklyWindowStartEQ(*expectedWindowStart))
-	}
-	n, err := query.
-		SetWeeklyUsageUsd(0).
-		SetWeeklyWindowStart(newWindowStart).
-		Save(ctx)
-	return r.translateConditionalWindowReset(ctx, client, id, n, err)
+	return r.resetSingleWindowUsage(ctx, id, "weekly_usage_usd", "weekly_window_start", expectedWindowStart, newWindowStart)
 }
 
 func (r *userSubscriptionRepository) ResetMonthlyUsage(ctx context.Context, id int64, expectedWindowStart *time.Time, newWindowStart time.Time) error {
-	client := clientFromContext(ctx, r.client)
-	query := client.UserSubscription.Update().Where(usersubscription.IDEQ(id))
-	if expectedWindowStart == nil {
-		query = query.Where(usersubscription.MonthlyWindowStartIsNil())
-	} else {
-		query = query.Where(usersubscription.MonthlyWindowStartEQ(*expectedWindowStart))
-	}
-	n, err := query.
-		SetMonthlyUsageUsd(0).
-		SetMonthlyWindowStart(newWindowStart).
-		Save(ctx)
-	return r.translateConditionalWindowReset(ctx, client, id, n, err)
+	return r.resetSingleWindowUsage(ctx, id, "monthly_usage_usd", "monthly_window_start", expectedWindowStart, newWindowStart)
 }
 
 func (r *userSubscriptionRepository) translateConditionalWindowReset(ctx context.Context, client *dbent.Client, id int64, affected int, err error) error {
@@ -502,6 +555,11 @@ func (r *userSubscriptionRepository) translateConditionalWindowReset(ctx context
 // 限额检查已在请求前由 BillingCacheService.CheckBillingEligibility 完成，
 // 此处仅负责记录实际消费，确保消费数据的完整性。
 func (r *userSubscriptionRepository) IncrementUsage(ctx context.Context, id int64, costUSD float64) error {
+	return r.IncrementUsageForPlatform(ctx, id, "", costUSD)
+}
+
+func (r *userSubscriptionRepository) IncrementUsageForPlatform(ctx context.Context, id int64, platform string, costUSD float64) error {
+	platform = strings.ToLower(strings.TrimSpace(platform))
 	const updateSQL = `
 		UPDATE user_subscriptions us
 		SET
@@ -509,6 +567,20 @@ func (r *userSubscriptionRepository) IncrementUsage(ctx context.Context, id int6
 			daily_usage_usd = us.daily_usage_usd + $1,
 			weekly_usage_usd = us.weekly_usage_usd + $1,
 			monthly_usage_usd = us.monthly_usage_usd + $1,
+			platform_usage = CASE
+				WHEN $3 <> '' THEN jsonb_set(
+					COALESCE(us.platform_usage, '{}'::jsonb),
+					ARRAY[$3],
+					jsonb_build_object(
+						'five_hour_usage_usd', COALESCE((us.platform_usage -> $3 ->> 'five_hour_usage_usd')::double precision, 0) + $1,
+						'daily_usage_usd', COALESCE((us.platform_usage -> $3 ->> 'daily_usage_usd')::double precision, 0) + $1,
+						'weekly_usage_usd', COALESCE((us.platform_usage -> $3 ->> 'weekly_usage_usd')::double precision, 0) + $1,
+						'monthly_usage_usd', COALESCE((us.platform_usage -> $3 ->> 'monthly_usage_usd')::double precision, 0) + $1
+					),
+					true
+				)
+				ELSE COALESCE(us.platform_usage, '{}'::jsonb)
+			END,
 			updated_at = NOW()
 		FROM groups g
 		WHERE us.id = $2
@@ -518,7 +590,7 @@ func (r *userSubscriptionRepository) IncrementUsage(ctx context.Context, id int6
 	`
 
 	client := clientFromContext(ctx, r.client)
-	result, err := client.ExecContext(ctx, updateSQL, costUSD, id)
+	result, err := client.ExecContext(ctx, updateSQL, costUSD, id, platform)
 	if err != nil {
 		return err
 	}
@@ -689,7 +761,8 @@ func userSubscriptionEntityToServiceWithStatusMapping(m *dbent.UserSubscription,
 		DailyUsageUSD:       m.DailyUsageUsd,
 		WeeklyUsageUSD:      m.WeeklyUsageUsd,
 		MonthlyUsageUSD:     m.MonthlyUsageUsd,
-		AssignedBy:         m.AssignedBy,
+		PlatformUsage:       m.PlatformUsage,
+		AssignedBy:          m.AssignedBy,
 		AssignedAt:         m.AssignedAt,
 		Notes:              derefString(m.Notes),
 		CreatedAt:          m.CreatedAt,

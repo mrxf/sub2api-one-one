@@ -139,7 +139,12 @@ export default {
     resetIn: '{time} 后重置',
     quotaEndsIn: '额度将在 {time} 后结束',
     windowNotActive: '等待首次使用',
-    usageOf: '已用 {used} / {limit}'
+    usageOf: '已用 {used} / {limit}',
+    platformSubQuotaTitle: '专项额度保护进度',
+    platformSubQuotaHint:
+      '专项达到 100% 时仅暂停该模型族，同一把 API Key 可无缝切换套餐内其他模型继续使用',
+    allInOneClientTip:
+      '一把 API Key 通用全客户端：Claude Code (/v1)、Codex / Cursor / OpenAI (/v1)、Gemini CLI (/v1beta) 共享同一滚动配额池，可随时切换模型。'
   },
 
   // Onboarding Tour
@@ -514,6 +519,9 @@ export default {
       weeklyLimit: '周限额',
       monthlyLimit: '月限额',
       managedMode: '托管席位',
+      allInOnePass: '全模型大会员',
+      allInOneManagedMode: '全模型托管池',
+      includedModels: '包含模型',
       quotaCycle: '配额周期',
       fiveHourCycle: '5 小时滚动',
       weeklyCycle: '7 天周期',

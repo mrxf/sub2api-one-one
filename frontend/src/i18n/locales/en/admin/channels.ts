@@ -839,6 +839,7 @@ export default {
         },
         alerts: {
           no_healthy_accounts: 'No healthy accounts',
+          platform_pool_degraded: 'Platform pool degraded',
           high_seat_ratio: 'High seats-per-account ratio',
           high_weekly_utilization: 'High weekly utilization',
           high_five_hour_throttle: 'High 5-hour throttle rate',

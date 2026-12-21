@@ -95,6 +95,13 @@ var (
 		redis.call('HINCRBYFLOAT', KEYS[1], 'daily_usage', cost)
 		redis.call('HINCRBYFLOAT', KEYS[1], 'weekly_usage', cost)
 		redis.call('HINCRBYFLOAT', KEYS[1], 'monthly_usage', cost)
+		local platform = ARGV[3]
+		if platform ~= nil and platform ~= '' then
+			redis.call('HINCRBYFLOAT', KEYS[1], 'plat:' .. platform .. ':5h', cost)
+			redis.call('HINCRBYFLOAT', KEYS[1], 'plat:' .. platform .. ':1d', cost)
+			redis.call('HINCRBYFLOAT', KEYS[1], 'plat:' .. platform .. ':7d', cost)
+			redis.call('HINCRBYFLOAT', KEYS[1], 'plat:' .. platform .. ':30d', cost)
+		end
 		redis.call('EXPIRE', KEYS[1], ARGV[2])
 		return 1
 	`)
@@ -222,6 +229,40 @@ func (c *billingCache) parseSubscriptionCache(data map[string]string) (*service.
 		result.Version, _ = strconv.ParseInt(versionStr, 10, 64)
 	}
 
+	for field, rawVal := range data {
+		if !strings.HasPrefix(field, "plat:") {
+			continue
+		}
+		rest := strings.TrimPrefix(field, "plat:")
+		colonIdx := strings.LastIndexByte(rest, ':')
+		if colonIdx <= 0 || colonIdx+1 >= len(rest) {
+			continue
+		}
+		family := rest[:colonIdx]
+		win := rest[colonIdx+1:]
+		val, err := strconv.ParseFloat(rawVal, 64)
+		if err != nil {
+			continue
+		}
+		if result.PlatformUsage == nil {
+			result.PlatformUsage = make(service.SubscriptionPlatformUsageMap)
+		}
+		entry := result.PlatformUsage[family]
+		switch win {
+		case "5h":
+			entry.FiveHourUsageUSD = val
+		case "1d":
+			entry.DailyUsageUSD = val
+		case "7d":
+			entry.WeeklyUsageUSD = val
+		case "30d":
+			entry.MonthlyUsageUSD = val
+		default:
+			continue
+		}
+		result.PlatformUsage[family] = entry
+	}
+
 	return result, nil
 }
 
@@ -241,8 +282,19 @@ func (c *billingCache) SetSubscriptionCache(ctx context.Context, userID, groupID
 		subFieldMonthlyUsage:  data.MonthlyUsage,
 		subFieldVersion:       data.Version,
 	}
+	for family, usage := range data.PlatformUsage {
+		family = strings.ToLower(strings.TrimSpace(family))
+		if family == "" {
+			continue
+		}
+		fields["plat:"+family+":5h"] = usage.FiveHourUsageUSD
+		fields["plat:"+family+":1d"] = usage.DailyUsageUSD
+		fields["plat:"+family+":7d"] = usage.WeeklyUsageUSD
+		fields["plat:"+family+":30d"] = usage.MonthlyUsageUSD
+	}
 
 	pipe := c.rdb.Pipeline()
+	pipe.Del(ctx, key)
 	pipe.HSet(ctx, key, fields)
 	pipe.Expire(ctx, key, jitteredTTL())
 	_, err := pipe.Exec(ctx)
@@ -250,8 +302,13 @@ func (c *billingCache) SetSubscriptionCache(ctx context.Context, userID, groupID
 }
 
 func (c *billingCache) UpdateSubscriptionUsage(ctx context.Context, userID, groupID int64, cost float64) error {
+	return c.UpdateSubscriptionPlatformUsage(ctx, userID, groupID, "", cost)
+}
+
+func (c *billingCache) UpdateSubscriptionPlatformUsage(ctx context.Context, userID, groupID int64, platform string, cost float64) error {
 	key := billingSubKey(userID, groupID)
-	_, err := updateSubUsageScript.Run(ctx, c.rdb, []string{key}, cost, int(jitteredTTL().Seconds())).Result()
+	platform = strings.ToLower(strings.TrimSpace(platform))
+	_, err := updateSubUsageScript.Run(ctx, c.rdb, []string{key}, cost, int(jitteredTTL().Seconds()), platform).Result()
 	if err != nil && !errors.Is(err, redis.Nil) {
 		log.Printf("Warning: update subscription usage cache failed for user %d group %d: %v", userID, groupID, err)
 		return err

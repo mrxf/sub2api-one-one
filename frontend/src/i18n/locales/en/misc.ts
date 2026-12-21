@@ -142,7 +142,12 @@ export default {
     resetIn: 'Resets in {time}',
     quotaEndsIn: 'Quota ends in {time}',
     windowNotActive: 'Awaiting first use',
-    usageOf: '{used} of {limit}'
+    usageOf: '{used} of {limit}',
+    platformSubQuotaTitle: 'Platform Quota Protection',
+    platformSubQuotaHint:
+      'When a platform reaches 100%, only that model family pauses—switch to other included models with the same API key.',
+    allInOneClientTip:
+      'One API key works across all clients: Claude Code (/v1), Codex / Cursor / OpenAI (/v1), and Gemini CLI (/v1beta) share one rolling quota pool.'
   },
 
   // Onboarding Tour
@@ -490,6 +495,9 @@ export default {
       weeklyLimit: 'Weekly',
       monthlyLimit: 'Monthly',
       managedMode: 'Managed Seat',
+      allInOnePass: 'All-in-One Pass',
+      allInOneManagedMode: 'All-in-One Pool',
+      includedModels: 'Included Models',
       quotaCycle: 'Quota Cycle',
       fiveHourCycle: '5-Hour Rolling',
       weeklyCycle: '7-Day Cycle',

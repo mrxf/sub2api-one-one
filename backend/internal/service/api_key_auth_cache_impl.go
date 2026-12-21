@@ -11,10 +11,11 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/dgraph-io/ristretto"
 )
 
-const apiKeyAuthSnapshotVersion = 29 // v29: dedicated_account_id & dedicated_pool_mode + group force_openai_ultrafast
+const apiKeyAuthSnapshotVersion = 30 // v30: group quota_weights & platform_sub_limits
 
 type apiKeyAuthCacheConfig struct {
 	l1Size        int
@@ -394,6 +395,8 @@ func (s *APIKeyService) snapshotFromAPIKey(ctx context.Context, apiKey *APIKey) 
 			WeeklyLimitUSD:                  apiKey.Group.WeeklyLimitUSD,
 			MonthlyLimitUSD:                 apiKey.Group.MonthlyLimitUSD,
 			HideUSDQuota:                    apiKey.Group.HideUSDQuota,
+			QuotaWeights:                    domain.CloneGroupQuotaWeights(apiKey.Group.QuotaWeights),
+			PlatformSubLimits:               domain.CloneGroupPlatformSubLimits(apiKey.Group.PlatformSubLimits),
 			AllowImageGeneration:            apiKey.Group.AllowImageGeneration,
 			AllowBatchImageGeneration:       apiKey.Group.AllowBatchImageGeneration,
 			ImageCountBilling:               apiKey.Group.ImageCountBilling,
@@ -504,6 +507,8 @@ func (s *APIKeyService) snapshotToAPIKey(key string, snapshot *APIKeyAuthSnapsho
 			WeeklyLimitUSD:                  snapshot.Group.WeeklyLimitUSD,
 			MonthlyLimitUSD:                 snapshot.Group.MonthlyLimitUSD,
 			HideUSDQuota:                    snapshot.Group.HideUSDQuota,
+			QuotaWeights:                    domain.CloneGroupQuotaWeights(snapshot.Group.QuotaWeights),
+			PlatformSubLimits:               domain.CloneGroupPlatformSubLimits(snapshot.Group.PlatformSubLimits),
 			AllowImageGeneration:            snapshot.Group.AllowImageGeneration,
 			AllowBatchImageGeneration:       snapshot.Group.AllowBatchImageGeneration,
 			ImageCountBilling:               snapshot.Group.ImageCountBilling,

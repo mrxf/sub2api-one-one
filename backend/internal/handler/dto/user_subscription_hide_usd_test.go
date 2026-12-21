@@ -66,3 +66,69 @@ func TestUserSubscriptionFromService_HideUSDQuotaRedactsAmounts(t *testing.T) {
 	require.NotNil(t, adminDTO.Group.WeeklyLimitUSD)
 	require.Equal(t, 50.0, *adminDTO.Group.WeeklyLimitUSD)
 }
+
+func TestUserSubscriptionFromService_CompositePlatformSubQuotasHideUSD(t *testing.T) {
+	now := time.Now().UTC()
+	limit5h := 30.0
+	limit7d := 200.0
+	sub := &service.UserSubscription{
+		ID:                  11,
+		UserID:              22,
+		GroupID:             33,
+		StartsAt:            now.Add(-24 * time.Hour),
+		ExpiresAt:           now.Add(29 * 24 * time.Hour),
+		Status:              service.SubscriptionStatusActive,
+		FiveHourWindowStart: &now,
+		WeeklyWindowStart:   &now,
+		FiveHourUsageUSD:    9.0,
+		WeeklyUsageUSD:      50.0,
+		PlatformUsage: service.SubscriptionPlatformUsageMap{
+			service.PlatformAnthropic: {FiveHourUsageUSD: 6.0, WeeklyUsageUSD: 35.0},
+			service.PlatformOpenAI:    {FiveHourUsageUSD: 3.0, WeeklyUsageUSD: 15.0},
+		},
+		Group: &service.Group{
+			ID:               33,
+			Name:             "御三家全模型大会员",
+			Platform:         service.PlatformComposite,
+			SubscriptionType: service.SubscriptionTypeSubscription,
+			FiveHourLimitUSD: &limit5h,
+			WeeklyLimitUSD:   &limit7d,
+			HideUSDQuota:     true,
+			QuotaWeights: []service.GroupQuotaWeight{
+				{ModelPattern: "claude-opus-*", Multiplier: 1.8},
+				{ModelPattern: "gpt-*", Multiplier: 0.7},
+				{ModelPattern: "gemini-*", Multiplier: 0.5},
+			},
+			PlatformSubLimits: service.GroupPlatformSubLimits{
+				service.PlatformAnthropic: {FiveHourRatio: 0.4, WeeklyRatio: 0.35}, // $12 5h, $70 weekly
+			},
+		},
+	}
+
+	userDTO := UserSubscriptionFromService(sub)
+	require.NotNil(t, userDTO)
+	require.Equal(t, []string{service.PlatformAnthropic, service.PlatformOpenAI, service.PlatformGemini}, userDTO.IncludedPlatforms)
+	require.Len(t, userDTO.PlatformSubQuotas, 1)
+	sq := userDTO.PlatformSubQuotas[0]
+	require.Equal(t, service.PlatformAnthropic, sq.Platform)
+	require.True(t, sq.HasFiveHourLimit)
+	require.True(t, sq.HasWeeklyLimit)
+	require.NotNil(t, sq.FiveHourUsagePercent)
+	require.InDelta(t, 50.0, *sq.FiveHourUsagePercent, 0.01) // $6 / $12 = 50%
+	require.NotNil(t, sq.WeeklyUsagePercent)
+	require.InDelta(t, 50.0, *sq.WeeklyUsagePercent, 0.01) // $35 / $70 = 50%
+	// Strictly zeroed/nil USD fields for user DTO!
+	require.Equal(t, 0.0, sq.FiveHourUsageUSD)
+	require.Equal(t, 0.0, sq.WeeklyUsageUSD)
+	require.Nil(t, sq.FiveHourLimitUSD)
+	require.Nil(t, sq.WeeklyLimitUSD)
+
+	// Admin DTO retains USD breakdown
+	adminDTO := UserSubscriptionFromServiceAdmin(sub)
+	require.Len(t, adminDTO.PlatformSubQuotas, 1)
+	require.Equal(t, 6.0, adminDTO.PlatformSubQuotas[0].FiveHourUsageUSD)
+	require.Equal(t, 35.0, adminDTO.PlatformSubQuotas[0].WeeklyUsageUSD)
+	require.NotNil(t, adminDTO.PlatformSubQuotas[0].WeeklyLimitUSD)
+	require.Equal(t, 70.0, *adminDTO.PlatformSubQuotas[0].WeeklyLimitUSD)
+}
+

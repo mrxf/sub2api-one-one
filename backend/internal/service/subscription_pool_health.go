@@ -18,6 +18,7 @@ const (
 	PoolHealthLevelCritical = "critical"
 
 	PoolAlertNoHealthyAccounts     = "no_healthy_accounts"
+	PoolAlertPlatformDegraded      = "platform_pool_degraded"
 	PoolAlertHighSeatRatio         = "high_seat_ratio"
 	PoolAlertHighWeeklyUtilization = "high_weekly_utilization"
 	PoolAlertHighFiveHourThrottle  = "high_five_hour_throttle"
@@ -38,28 +39,40 @@ type SubscriptionPoolHealthSummary struct {
 	CriticalGroups           int     `json:"critical_groups"`
 }
 
+type SubscriptionPoolPlatformHealth struct {
+	Platform              string  `json:"platform"`
+	TotalAccounts         int     `json:"total_accounts"`
+	HealthyAccounts       int     `json:"healthy_accounts"`
+	RateLimitedAccounts   int     `json:"rate_limited_accounts"`
+	ErrorAccounts         int     `json:"error_accounts"`
+	ActualFiveHourUsedUSD float64 `json:"actual_five_hour_used_usd"`
+	ActualWeeklyUsedUSD   float64 `json:"actual_weekly_used_usd"`
+	WeeklySharePct        float64 `json:"weekly_share_pct"`
+}
+
 type SubscriptionPoolGroupHealth struct {
-	GroupID                 int64    `json:"group_id"`
-	GroupName               string   `json:"group_name"`
-	Platform                string   `json:"platform"`
-	HideUSDQuota            bool     `json:"hide_usd_quota"`
-	FiveHourLimitUSD        *float64 `json:"five_hour_limit_usd,omitempty"`
-	WeeklyLimitUSD          *float64 `json:"weekly_limit_usd,omitempty"`
-	ActiveSeats             int      `json:"active_seats"`
-	ActiveFiveHourSeats     int      `json:"active_five_hour_seats"`
-	HeavySeats              int      `json:"heavy_seats"`
-	ThrottledFiveHourSeats  int      `json:"throttled_five_hour_seats"`
-	CommittedWeeklyUSD      float64  `json:"committed_weekly_usd"`
-	ActualWeeklyUsedUSD     float64  `json:"actual_weekly_used_usd"`
-	AvgWeeklyUtilizationPct float64  `json:"avg_weekly_utilization_pct"`
-	ActualFiveHourUsedUSD   float64  `json:"actual_five_hour_used_usd"`
-	TotalAccounts           int      `json:"total_accounts"`
-	HealthyAccounts         int      `json:"healthy_accounts"`
-	RateLimitedAccounts     int      `json:"rate_limited_accounts"`
-	ErrorAccounts           int      `json:"error_accounts"`
-	SeatsPerHealthyAccount  float64  `json:"seats_per_healthy_account"`
-	HealthLevel             string   `json:"health_level"`
-	AlertReasons            []string `json:"alert_reasons"`
+	GroupID                 int64                            `json:"group_id"`
+	GroupName               string                           `json:"group_name"`
+	Platform                string                           `json:"platform"`
+	HideUSDQuota            bool                             `json:"hide_usd_quota"`
+	FiveHourLimitUSD        *float64                         `json:"five_hour_limit_usd,omitempty"`
+	WeeklyLimitUSD          *float64                         `json:"weekly_limit_usd,omitempty"`
+	ActiveSeats             int                              `json:"active_seats"`
+	ActiveFiveHourSeats     int                              `json:"active_five_hour_seats"`
+	HeavySeats              int                              `json:"heavy_seats"`
+	ThrottledFiveHourSeats  int                              `json:"throttled_five_hour_seats"`
+	CommittedWeeklyUSD      float64                          `json:"committed_weekly_usd"`
+	ActualWeeklyUsedUSD     float64                          `json:"actual_weekly_used_usd"`
+	AvgWeeklyUtilizationPct float64                          `json:"avg_weekly_utilization_pct"`
+	ActualFiveHourUsedUSD   float64                          `json:"actual_five_hour_used_usd"`
+	TotalAccounts           int                              `json:"total_accounts"`
+	HealthyAccounts         int                              `json:"healthy_accounts"`
+	RateLimitedAccounts     int                              `json:"rate_limited_accounts"`
+	ErrorAccounts           int                              `json:"error_accounts"`
+	SeatsPerHealthyAccount  float64                          `json:"seats_per_healthy_account"`
+	PlatformBreakdown       []SubscriptionPoolPlatformHealth `json:"platform_breakdown,omitempty"`
+	HealthLevel             string                           `json:"health_level"`
+	AlertReasons            []string                         `json:"alert_reasons"`
 }
 
 type SubscriptionPoolHealthReport struct {
@@ -69,6 +82,7 @@ type SubscriptionPoolHealthReport struct {
 }
 
 type poolAccountSnapshot struct {
+	Platform               string
 	Status                 string
 	Schedulable            bool
 	RateLimitResetAt       *time.Time
@@ -154,21 +168,23 @@ func (s *SubscriptionService) GetSubscriptionPoolHealth(ctx context.Context) (*S
 			DailyUsageUSD:       sub.DailyUsageUsd,
 			WeeklyUsageUSD:      sub.WeeklyUsageUsd,
 			MonthlyUsageUSD:     sub.MonthlyUsageUsd,
+			PlatformUsage:       sub.PlatformUsage,
 		})
 	}
 
 	inputs := make([]poolGroupHealthInput, 0, len(entGroups))
 	for _, g := range entGroups {
 		svcGroup := &Group{
-			ID:               g.ID,
-			Name:             g.Name,
-			Platform:         g.Platform,
-			SubscriptionType: g.SubscriptionType,
-			FiveHourLimitUSD: g.FiveHourLimitUsd,
-			DailyLimitUSD:    g.DailyLimitUsd,
-			WeeklyLimitUSD:   g.WeeklyLimitUsd,
-			MonthlyLimitUSD:  g.MonthlyLimitUsd,
-			HideUSDQuota:     g.HideUsdQuota,
+			ID:                g.ID,
+			Name:              g.Name,
+			Platform:          g.Platform,
+			SubscriptionType:  g.SubscriptionType,
+			FiveHourLimitUSD:  g.FiveHourLimitUsd,
+			DailyLimitUSD:     g.DailyLimitUsd,
+			WeeklyLimitUSD:    g.WeeklyLimitUsd,
+			MonthlyLimitUSD:   g.MonthlyLimitUsd,
+			HideUSDQuota:      g.HideUsdQuota,
+			PlatformSubLimits: g.PlatformSubLimits,
 		}
 		seenAccounts := make(map[int64]struct{})
 		accounts := make([]poolAccountSnapshot, 0, len(g.Edges.AccountGroups))
@@ -182,6 +198,7 @@ func (s *SubscriptionService) GetSubscriptionPoolHealth(ctx context.Context) (*S
 			}
 			seenAccounts[acc.ID] = struct{}{}
 			accounts = append(accounts, poolAccountSnapshot{
+				Platform:               acc.Platform,
 				Status:                 acc.Status,
 				Schedulable:            acc.Schedulable,
 				RateLimitResetAt:       acc.RateLimitResetAt,
@@ -199,6 +216,21 @@ func (s *SubscriptionService) GetSubscriptionPoolHealth(ctx context.Context) (*S
 	}
 
 	return buildSubscriptionPoolHealthReport(inputs, now), nil
+}
+
+func poolPlatformSortOrder(p string) int {
+	switch p {
+	case PlatformAnthropic:
+		return 0
+	case PlatformOpenAI:
+		return 1
+	case PlatformGemini:
+		return 2
+	case PlatformAntigravity:
+		return 3
+	default:
+		return 10
+	}
 }
 
 func buildSubscriptionPoolHealthReport(inputs []poolGroupHealthInput, now time.Time) *SubscriptionPoolHealthReport {
@@ -223,6 +255,19 @@ func buildSubscriptionPoolHealthReport(inputs []poolGroupHealthInput, now time.T
 			AlertReasons:     []string{},
 		}
 
+		platformStats := make(map[string]*SubscriptionPoolPlatformHealth)
+		ensurePlatform := func(p string) *SubscriptionPoolPlatformHealth {
+			if p == "" {
+				p = in.Group.Platform
+			}
+			st, ok := platformStats[p]
+			if !ok {
+				st = &SubscriptionPoolPlatformHealth{Platform: p}
+				platformStats[p] = st
+			}
+			return st
+		}
+
 		// 1. 聚合席位用量与负载
 		subs := make([]UserSubscription, len(in.Subscriptions))
 		copy(subs, in.Subscriptions)
@@ -241,6 +286,19 @@ func buildSubscriptionPoolHealthReport(inputs []poolGroupHealthInput, now time.T
 			if in.Group.HasWeeklyLimit() && sub.WeeklyUsageUSD >= *in.Group.WeeklyLimitUSD*0.8 {
 				item.HeavySeats++
 			}
+			for fam, pu := range sub.PlatformUsage {
+				if fam == "" {
+					continue
+				}
+				if pu.FiveHourUsageUSD <= 0 && pu.WeeklyUsageUSD <= 0 {
+					continue
+				}
+				st := ensurePlatform(fam)
+				if sub.FiveHourWindowStart != nil {
+					st.ActualFiveHourUsedUSD += pu.FiveHourUsageUSD
+				}
+				st.ActualWeeklyUsedUSD += pu.WeeklyUsageUSD
+			}
 		}
 
 		if in.Group.HasWeeklyLimit() && item.ActiveSeats > 0 {
@@ -252,14 +310,25 @@ func buildSubscriptionPoolHealthReport(inputs []poolGroupHealthInput, now time.T
 		item.ActualWeeklyUsedUSD = round2(item.ActualWeeklyUsedUSD)
 		item.ActualFiveHourUsedUSD = round2(item.ActualFiveHourUsedUSD)
 
-		// 2. 分类公共号池账号健康度
+		// 2. 分类公共号池账号健康度（同时按平台拆解，防止组合分组中单平台断供被掩盖）
 		for _, acc := range in.Accounts {
+			var pStat *SubscriptionPoolPlatformHealth
+			if in.Group.Platform == PlatformComposite {
+				pStat = ensurePlatform(acc.Platform)
+				pStat.TotalAccounts++
+			}
 			if acc.Status != StatusActive || !acc.Schedulable {
 				item.ErrorAccounts++
+				if pStat != nil {
+					pStat.ErrorAccounts++
+				}
 				continue
 			}
 			if acc.ExpiresAt != nil && acc.AutoPauseOnExpired && !acc.ExpiresAt.After(now) {
 				item.ErrorAccounts++
+				if pStat != nil {
+					pStat.ErrorAccounts++
+				}
 				continue
 			}
 			isCooling := (acc.RateLimitResetAt != nil && acc.RateLimitResetAt.After(now)) ||
@@ -267,9 +336,39 @@ func buildSubscriptionPoolHealthReport(inputs []poolGroupHealthInput, now time.T
 				(acc.TempUnschedulableUntil != nil && acc.TempUnschedulableUntil.After(now))
 			if isCooling {
 				item.RateLimitedAccounts++
+				if pStat != nil {
+					pStat.RateLimitedAccounts++
+				}
 				continue
 			}
 			item.HealthyAccounts++
+			if pStat != nil {
+				pStat.HealthyAccounts++
+			}
+		}
+
+		if in.Group.Platform == PlatformComposite && len(platformStats) > 0 {
+			totalPlatformWeekly := 0.0
+			for _, st := range platformStats {
+				totalPlatformWeekly += st.ActualWeeklyUsedUSD
+			}
+			breakdown := make([]SubscriptionPoolPlatformHealth, 0, len(platformStats))
+			for _, st := range platformStats {
+				st.ActualFiveHourUsedUSD = round2(st.ActualFiveHourUsedUSD)
+				st.ActualWeeklyUsedUSD = round2(st.ActualWeeklyUsedUSD)
+				if totalPlatformWeekly > 0 {
+					st.WeeklySharePct = round1((st.ActualWeeklyUsedUSD / totalPlatformWeekly) * 100)
+				}
+				breakdown = append(breakdown, *st)
+			}
+			sort.Slice(breakdown, func(i, j int) bool {
+				oi, oj := poolPlatformSortOrder(breakdown[i].Platform), poolPlatformSortOrder(breakdown[j].Platform)
+				if oi != oj {
+					return oi < oj
+				}
+				return breakdown[i].Platform < breakdown[j].Platform
+			})
+			item.PlatformBreakdown = breakdown
 		}
 
 		if item.HealthyAccounts > 0 && item.ActiveSeats > 0 {
@@ -357,6 +456,28 @@ func evaluatePoolHealthLevel(item SubscriptionPoolGroupHealth) (string, []string
 	} else if item.SeatsPerHealthyAccount >= 2.5 {
 		promote(PoolHealthLevelWarning)
 		reasons = append(reasons, PoolAlertHighSeatRatio)
+	}
+
+	// 组合分组防盲区：即便总健康号不为 0，只要任一已绑定的子平台池（如 Claude 池）全部失效，立刻告警。
+	if item.Platform == PlatformComposite && item.HealthyAccounts > 0 {
+		degradedCritical := false
+		degradedWarning := false
+		for _, p := range item.PlatformBreakdown {
+			if p.TotalAccounts > 0 && p.HealthyAccounts == 0 {
+				if p.RateLimitedAccounts == 0 {
+					degradedCritical = true
+				} else {
+					degradedWarning = true
+				}
+			}
+		}
+		if degradedCritical {
+			promote(PoolHealthLevelCritical)
+			reasons = append(reasons, PoolAlertPlatformDegraded)
+		} else if degradedWarning {
+			promote(PoolHealthLevelWarning)
+			reasons = append(reasons, PoolAlertPlatformDegraded)
+		}
 	}
 
 	if item.AvgWeeklyUtilizationPct >= 85 {

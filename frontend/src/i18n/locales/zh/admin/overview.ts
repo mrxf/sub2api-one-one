@@ -1076,6 +1076,30 @@ export default {
         validityHint: '分配给用户时订阅的有效天数',
         noLimit: '无限制'
       },
+      quotaPolicy: {
+        presetTitle: '全模型大会员防亏预设（御三家推荐）',
+        presetDesc:
+          '一键套用：5小时 $30 / 7天 $200 共享配额、纯百分比展示、不限客户端；叠加差异化权重（Claude Opus 1.8× / Claude 1.2× / GPT 0.7× / Gemini 0.5×）与 Claude 专项硬顶（5小时 40% / 7天 35%），达顶自动引导无缝切换 GPT/Gemini。',
+        applyPresetBtn: '一键套用防亏预设',
+        presetApplied: '已套用「全模型大会员（御三家）」防亏预设，请确认号池账号后保存',
+        calcClaudeOpusMax: '单席位 Claude Opus 周极限实耗',
+        calcClaudeSonnetMax: '单席位 Claude 常规周极限实耗',
+        calcGptGeminiShare: '剩余额度自然分流给 GPT / Gemini',
+        perWeek: '周',
+        lowRiskOffload: '低风控高毛利承接',
+        weightsTitle: '模型 / 平台额度消耗权重（软引导）',
+        weightsHint:
+          '在基础倍率 / 高峰倍率之外额外叠加。高风控高成本模型设高权重（>1×），低风控模型设优惠权重（<1×），自然引导日常流量分流。',
+        addWeight: '添加权重规则',
+        weightsEmpty: '未配置权重规则（所有模型均按 1.0× 消耗配额）',
+        anyPlatform: '全部平台',
+        modelPatternPlaceholder: '模型匹配模式（如 claude-opus-*，留空表示整个平台）',
+        subLimitsTitle: '分平台专项配额保护上限（硬兜底）',
+        subLimitsHint:
+          '限制单个模型族最多占用的总配额比例（1%-100%，留空不限）。触发专项上限仅暂停该模型族，同一把 Key 可继续使用其他模型。',
+        fiveHourShareCap: '5小时专项上限 (%)',
+        weeklyShareCap: '7天专项上限 (%)'
+      },
       imagePricing: {
         title: '图片生成计费',
         description: '配置图片生成能力和图片基础单价，留空则使用默认价格',

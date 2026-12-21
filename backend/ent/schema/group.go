@@ -106,6 +106,16 @@ func (Group) Fields() []ent.Field {
 		field.Bool("hide_usd_quota").
 			Default(false).
 			Comment("托管席位模式：对用户端隐藏底层 USD 额度，仅展示百分比进度与倒计时"),
+		field.JSON("quota_weights", []domain.GroupQuotaWeight{}).
+			Optional().
+			Default([]domain.GroupQuotaWeight{}).
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
+			Comment("按平台/模型模式叠加的配额消耗权重倍率列表"),
+		field.JSON("platform_sub_limits", domain.GroupPlatformSubLimits{}).
+			Optional().
+			Default(domain.GroupPlatformSubLimits{}).
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
+			Comment("按平台家族设置的订阅窗口占比硬上限（比例 ∈ (0,1]）"),
 		field.Int("default_validity_days").
 			Default(30),
 

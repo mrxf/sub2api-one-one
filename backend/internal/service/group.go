@@ -14,6 +14,11 @@ import (
 type OpenAIMessagesDispatchModelConfig = domain.OpenAIMessagesDispatchModelConfig
 type GroupCodexModelsManifestConfig = domain.GroupCodexModelsManifestConfig
 type ReasoningEffortMapping = domain.ReasoningEffortMapping
+type GroupQuotaWeight = domain.GroupQuotaWeight
+type GroupPlatformSubLimit = domain.GroupPlatformSubLimit
+type GroupPlatformSubLimits = domain.GroupPlatformSubLimits
+type SubscriptionPlatformWindowUsage = domain.SubscriptionPlatformWindowUsage
+type SubscriptionPlatformUsageMap = domain.SubscriptionPlatformUsageMap
 
 type Group struct {
 	ID             int64
@@ -41,6 +46,8 @@ type Group struct {
 	WeeklyLimitUSD      *float64
 	MonthlyLimitUSD     *float64
 	HideUSDQuota        bool
+	QuotaWeights        []GroupQuotaWeight
+	PlatformSubLimits   GroupPlatformSubLimits
 	DefaultValidityDays int
 
 	// 图片生成计费配置（antigravity 和 gemini 平台使用）
@@ -174,6 +181,76 @@ func (g *Group) HasWeeklyLimit() bool {
 
 func (g *Group) HasMonthlyLimit() bool {
 	return g.MonthlyLimitUSD != nil && *g.MonthlyLimitUSD > 0
+}
+
+// ResolveQuotaWeight returns the consumption weight multiplier for (platform, model),
+// defaulting to 1.0 when no rule matches.
+func (g *Group) ResolveQuotaWeight(platform, model string) float64 {
+	if g == nil || len(g.QuotaWeights) == 0 {
+		return 1.0
+	}
+	return domain.ResolveGroupQuotaWeight(g.QuotaWeights, platform, model)
+}
+
+// HasPlatformSubLimits reports whether the group configures any per-platform sub-cap.
+func (g *Group) HasPlatformSubLimits() bool {
+	if g == nil || len(g.PlatformSubLimits) == 0 {
+		return false
+	}
+	for _, cfg := range g.PlatformSubLimits {
+		if cfg.HasAnyRatio() {
+			return true
+		}
+	}
+	return false
+}
+
+// PlatformSubLimit returns the configured sub-limit for the normalized provider family.
+func (g *Group) PlatformSubLimit(family string) (GroupPlatformSubLimit, bool) {
+	if g == nil || len(g.PlatformSubLimits) == 0 {
+		return GroupPlatformSubLimit{}, false
+	}
+	key := strings.ToLower(strings.TrimSpace(family))
+	if key == "" {
+		return GroupPlatformSubLimit{}, false
+	}
+	cfg, ok := g.PlatformSubLimits[key]
+	if !ok || !cfg.HasAnyRatio() {
+		return GroupPlatformSubLimit{}, false
+	}
+	return cfg, true
+}
+
+// PlatformWindowLimitUSD returns the effective USD cap for (family, window), or nil
+// when either the group's total window limit or the platform's ratio is unset.
+func (g *Group) PlatformWindowLimitUSD(family, window string) *float64 {
+	cfg, ok := g.PlatformSubLimit(family)
+	if !ok {
+		return nil
+	}
+	var total *float64
+	var ratio float64
+	switch window {
+	case "five_hour":
+		total = g.FiveHourLimitUSD
+		ratio = cfg.FiveHourRatio
+	case "daily":
+		total = g.DailyLimitUSD
+		ratio = cfg.DailyRatio
+	case "weekly":
+		total = g.WeeklyLimitUSD
+		ratio = cfg.WeeklyRatio
+	case "monthly":
+		total = g.MonthlyLimitUSD
+		ratio = cfg.MonthlyRatio
+	default:
+		return nil
+	}
+	if total == nil || *total <= 0 || ratio <= 0 {
+		return nil
+	}
+	capUSD := *total * ratio
+	return &capUSD
 }
 
 // GetImagePrice 根据 image_size 返回对应的图片生成价格

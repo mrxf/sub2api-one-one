@@ -790,6 +790,21 @@
           </div>
         </div>
 
+        <!-- 差异化配额权重与高危平台专项占比上限（含御三家大会员防亏预设） -->
+        <div class="border-t pt-4">
+          <GroupQuotaPolicyEditor
+            :platform="createForm.platform"
+            :subscription-type="createForm.subscription_type"
+            :five-hour-limit="createForm.five_hour_limit_usd"
+            :weekly-limit="createForm.weekly_limit_usd"
+            :quota-weights="createForm.quota_weights"
+            :platform-sub-limits="createForm.platform_sub_limits"
+            @update:quota-weights="createForm.quota_weights = $event"
+            @update:platform-sub-limits="createForm.platform_sub_limits = $event"
+            @apply-all-in-one-preset="applyAllInOnePreset(createForm)"
+          />
+        </div>
+
         <div class="border-t pt-4">
           <div class="mb-3 flex items-center justify-between gap-3">
             <div>
@@ -2411,6 +2426,21 @@
               <Toggle v-model="editForm.hide_usd_quota" />
             </div>
           </div>
+        </div>
+
+        <!-- 差异化配额权重与高危平台专项占比上限（含御三家大会员防亏预设） -->
+        <div class="border-t pt-4">
+          <GroupQuotaPolicyEditor
+            :platform="editForm.platform"
+            :subscription-type="editForm.subscription_type"
+            :five-hour-limit="editForm.five_hour_limit_usd"
+            :weekly-limit="editForm.weekly_limit_usd"
+            :quota-weights="editForm.quota_weights"
+            :platform-sub-limits="editForm.platform_sub_limits"
+            @update:quota-weights="editForm.quota_weights = $event"
+            @update:platform-sub-limits="editForm.platform_sub_limits = $event"
+            @apply-all-in-one-preset="applyAllInOnePreset(editForm)"
+          />
         </div>
 
         <div class="border-t pt-4">
@@ -4278,6 +4308,8 @@ import type {
   CompositeRouteMatchType,
   GroupI18n,
   GroupPlatform,
+  GroupPlatformSubLimits,
+  GroupQuotaWeight,
   SubscriptionType,
 } from "@/types";
 import {
@@ -4299,6 +4331,7 @@ import PlatformIcon from "@/components/common/PlatformIcon.vue";
 import { platformLabel } from "@/utils/platformColors";
 import Icon from "@/components/icons/Icon.vue";
 import GroupI18nField from "@/components/admin/group/GroupI18nField.vue";
+import GroupQuotaPolicyEditor from "@/components/admin/group/GroupQuotaPolicyEditor.vue";
 import GroupRateMultipliersModal from "@/components/admin/group/GroupRateMultipliersModal.vue";
 import GroupRPMOverridesModal from "@/components/admin/group/GroupRPMOverridesModal.vue";
 import GroupCapacityBadge from "@/components/common/GroupCapacityBadge.vue";
@@ -4956,6 +4989,8 @@ const createForm = reactive({
   weekly_limit_usd: null as number | null,
   monthly_limit_usd: null as number | null,
   hide_usd_quota: false,
+  quota_weights: [] as GroupQuotaWeight[],
+  platform_sub_limits: {} as GroupPlatformSubLimits,
   long_context_pricing_enabled: true,
   force_openai_fast: false,
   force_openai_ultrafast: false,
@@ -5326,6 +5361,8 @@ const editForm = reactive({
   weekly_limit_usd: null as number | null,
   monthly_limit_usd: null as number | null,
   hide_usd_quota: false,
+  quota_weights: [] as GroupQuotaWeight[],
+  platform_sub_limits: {} as GroupPlatformSubLimits,
   long_context_pricing_enabled: true,
   force_openai_fast: false,
   force_openai_ultrafast: false,
@@ -5805,6 +5842,8 @@ const closeCreateModal = () => {
   createForm.weekly_limit_usd = null;
   createForm.monthly_limit_usd = null;
   createForm.hide_usd_quota = false;
+  createForm.quota_weights = [];
+  createForm.platform_sub_limits = {};
   createForm.allow_image_generation = false;
   createForm.allow_batch_image_generation = false;
   createForm.image_count_billing = false;
@@ -5977,6 +6016,11 @@ const handleCreateGroup = async () => {
       hide_usd_quota:
         createForm.subscription_type === "subscription" &&
         createForm.hide_usd_quota,
+      quota_weights: sanitizeQuotaWeightsPayload(createForm.quota_weights),
+      platform_sub_limits:
+        createForm.subscription_type === "subscription"
+          ? { ...createForm.platform_sub_limits }
+          : {},
       ...(Object.keys(videoModelPrices).length > 0
         ? { video_model_prices: videoModelPrices }
         : {}),
@@ -6109,6 +6153,10 @@ const handleEdit = async (group: AdminGroup) => {
   editForm.weekly_limit_usd = group.weekly_limit_usd;
   editForm.monthly_limit_usd = group.monthly_limit_usd;
   editForm.hide_usd_quota = group.hide_usd_quota ?? false;
+  editForm.quota_weights = (group.quota_weights || []).map((w) => ({ ...w }));
+  editForm.platform_sub_limits = Object.fromEntries(
+    Object.entries(group.platform_sub_limits || {}).map(([k, v]) => [k, { ...v }]),
+  );
   editForm.long_context_pricing_enabled =
     group.long_context_pricing_enabled ?? true;
   editForm.force_openai_fast = group.force_openai_fast ?? false;
@@ -6337,6 +6385,11 @@ const handleUpdateGroup = async () => {
       hide_usd_quota:
         editForm.subscription_type === "subscription" &&
         editForm.hide_usd_quota,
+      quota_weights: sanitizeQuotaWeightsPayload(editForm.quota_weights),
+      platform_sub_limits:
+        editForm.subscription_type === "subscription"
+          ? { ...editForm.platform_sub_limits }
+          : {},
       video_model_prices: serializeVideoModelPrices(
         editForm.video_model_prices,
       ),
@@ -6720,6 +6773,48 @@ const confirmDelete = async () => {
     );
     console.error("Error deleting group:", error);
   }
+};
+
+const sanitizeQuotaWeightsPayload = (
+  weights: GroupQuotaWeight[],
+): GroupQuotaWeight[] => {
+  return (weights || [])
+    .map((w) => ({
+      platform: (w.platform || "").trim().toLowerCase(),
+      model_pattern: (w.model_pattern || "").trim().toLowerCase(),
+      multiplier: Number(w.multiplier),
+    }))
+    .filter(
+      (w) =>
+        (w.platform !== "" || w.model_pattern !== "") &&
+        Number.isFinite(w.multiplier) &&
+        w.multiplier > 0,
+    );
+};
+
+const applyAllInOnePreset = (form: typeof createForm | typeof editForm) => {
+  form.hide_usd_quota = true;
+  form.claude_code_only = false;
+  form.allow_messages_dispatch = true;
+  if (form.five_hour_limit_usd == null || Number(form.five_hour_limit_usd) <= 0) {
+    form.five_hour_limit_usd = 30;
+  }
+  if (form.weekly_limit_usd == null || Number(form.weekly_limit_usd) <= 0) {
+    form.weekly_limit_usd = 200;
+  }
+  form.quota_weights = [
+    { model_pattern: "claude-opus-*", multiplier: 1.8 },
+    { model_pattern: "claude-*", multiplier: 1.2 },
+    { model_pattern: "gpt-*", multiplier: 0.7 },
+    { model_pattern: "gemini-*", multiplier: 0.5 },
+  ];
+  form.platform_sub_limits = {
+    anthropic: {
+      five_hour_ratio: 0.4,
+      weekly_ratio: 0.35,
+    },
+  };
+  appStore.showSuccess(t("admin.groups.quotaPolicy.presetApplied"));
 };
 
 // 监听 subscription_type 变化，订阅模式时 is_exclusive 默认为 true；标准模式清空高峰配置

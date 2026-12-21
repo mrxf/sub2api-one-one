@@ -579,6 +579,18 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		return nil, err
 	}
 
+	quotaWeights := domain.NormalizeGroupQuotaWeights(input.QuotaWeights)
+	if err := domain.ValidateGroupQuotaWeights(quotaWeights); err != nil {
+		return nil, infraerrors.BadRequest("INVALID_QUOTA_WEIGHTS", err.Error())
+	}
+	var platformSubLimits GroupPlatformSubLimits
+	if subscriptionType == SubscriptionTypeSubscription {
+		platformSubLimits = domain.NormalizeGroupPlatformSubLimits(input.PlatformSubLimits)
+		if err := domain.ValidateGroupPlatformSubLimits(platformSubLimits); err != nil {
+			return nil, infraerrors.BadRequest("INVALID_PLATFORM_SUB_LIMITS", err.Error())
+		}
+	}
+
 	group := &Group{
 		Name:                            input.Name,
 		Description:                     input.Description,
@@ -593,6 +605,8 @@ func (s *adminServiceImpl) CreateGroup(ctx context.Context, input *CreateGroupIn
 		WeeklyLimitUSD:                  weeklyLimit,
 		MonthlyLimitUSD:                 monthlyLimit,
 		HideUSDQuota:                    input.HideUSDQuota,
+		QuotaWeights:                    quotaWeights,
+		PlatformSubLimits:               platformSubLimits,
 		LongContextPricingEnabled:       input.LongContextPricingEnabled,
 		ModelPricing:                    modelPricing,
 		AllowImageGeneration:            allowImageGeneration,
@@ -850,6 +864,22 @@ func (s *adminServiceImpl) UpdateGroup(ctx context.Context, id int64, input *Upd
 	}
 	if input.HideUSDQuota != nil {
 		group.HideUSDQuota = *input.HideUSDQuota
+	}
+	if input.QuotaWeights != nil {
+		normalizedWeights := domain.NormalizeGroupQuotaWeights(*input.QuotaWeights)
+		if err := domain.ValidateGroupQuotaWeights(normalizedWeights); err != nil {
+			return nil, infraerrors.BadRequest("INVALID_QUOTA_WEIGHTS", err.Error())
+		}
+		group.QuotaWeights = normalizedWeights
+	}
+	if group.SubscriptionType != SubscriptionTypeSubscription {
+		group.PlatformSubLimits = nil
+	} else if input.PlatformSubLimits != nil {
+		normalizedSubLimits := domain.NormalizeGroupPlatformSubLimits(*input.PlatformSubLimits)
+		if err := domain.ValidateGroupPlatformSubLimits(normalizedSubLimits); err != nil {
+			return nil, infraerrors.BadRequest("INVALID_PLATFORM_SUB_LIMITS", err.Error())
+		}
+		group.PlatformSubLimits = normalizedSubLimits
 	}
 	// 图片生成计费配置：负数表示清除（使用默认价格）
 	if input.AllowImageGeneration != nil {

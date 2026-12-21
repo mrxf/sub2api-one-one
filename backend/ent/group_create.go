@@ -308,6 +308,18 @@ func (_c *GroupCreate) SetNillableHideUsdQuota(v *bool) *GroupCreate {
 	return _c
 }
 
+// SetQuotaWeights sets the "quota_weights" field.
+func (_c *GroupCreate) SetQuotaWeights(v []domain.GroupQuotaWeight) *GroupCreate {
+	_c.mutation.SetQuotaWeights(v)
+	return _c
+}
+
+// SetPlatformSubLimits sets the "platform_sub_limits" field.
+func (_c *GroupCreate) SetPlatformSubLimits(v domain.GroupPlatformSubLimits) *GroupCreate {
+	_c.mutation.SetPlatformSubLimits(v)
+	return _c
+}
+
 // SetDefaultValidityDays sets the "default_validity_days" field.
 func (_c *GroupCreate) SetDefaultValidityDays(v int) *GroupCreate {
 	_c.mutation.SetDefaultValidityDays(v)
@@ -1153,6 +1165,14 @@ func (_c *GroupCreate) defaults() error {
 		v := group.DefaultHideUsdQuota
 		_c.mutation.SetHideUsdQuota(v)
 	}
+	if _, ok := _c.mutation.QuotaWeights(); !ok {
+		v := group.DefaultQuotaWeights
+		_c.mutation.SetQuotaWeights(v)
+	}
+	if _, ok := _c.mutation.PlatformSubLimits(); !ok {
+		v := group.DefaultPlatformSubLimits
+		_c.mutation.SetPlatformSubLimits(v)
+	}
 	if _, ok := _c.mutation.DefaultValidityDays(); !ok {
 		v := group.DefaultDefaultValidityDays
 		_c.mutation.SetDefaultValidityDays(v)
@@ -1618,6 +1638,14 @@ func (_c *GroupCreate) createSpec() (*Group, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.HideUsdQuota(); ok {
 		_spec.SetField(group.FieldHideUsdQuota, field.TypeBool, value)
 		_node.HideUsdQuota = value
+	}
+	if value, ok := _c.mutation.QuotaWeights(); ok {
+		_spec.SetField(group.FieldQuotaWeights, field.TypeJSON, value)
+		_node.QuotaWeights = value
+	}
+	if value, ok := _c.mutation.PlatformSubLimits(); ok {
+		_spec.SetField(group.FieldPlatformSubLimits, field.TypeJSON, value)
+		_node.PlatformSubLimits = value
 	}
 	if value, ok := _c.mutation.DefaultValidityDays(); ok {
 		_spec.SetField(group.FieldDefaultValidityDays, field.TypeInt, value)
@@ -2272,6 +2300,42 @@ func (u *GroupUpsert) SetHideUsdQuota(v bool) *GroupUpsert {
 // UpdateHideUsdQuota sets the "hide_usd_quota" field to the value that was provided on create.
 func (u *GroupUpsert) UpdateHideUsdQuota() *GroupUpsert {
 	u.SetExcluded(group.FieldHideUsdQuota)
+	return u
+}
+
+// SetQuotaWeights sets the "quota_weights" field.
+func (u *GroupUpsert) SetQuotaWeights(v []domain.GroupQuotaWeight) *GroupUpsert {
+	u.Set(group.FieldQuotaWeights, v)
+	return u
+}
+
+// UpdateQuotaWeights sets the "quota_weights" field to the value that was provided on create.
+func (u *GroupUpsert) UpdateQuotaWeights() *GroupUpsert {
+	u.SetExcluded(group.FieldQuotaWeights)
+	return u
+}
+
+// ClearQuotaWeights clears the value of the "quota_weights" field.
+func (u *GroupUpsert) ClearQuotaWeights() *GroupUpsert {
+	u.SetNull(group.FieldQuotaWeights)
+	return u
+}
+
+// SetPlatformSubLimits sets the "platform_sub_limits" field.
+func (u *GroupUpsert) SetPlatformSubLimits(v domain.GroupPlatformSubLimits) *GroupUpsert {
+	u.Set(group.FieldPlatformSubLimits, v)
+	return u
+}
+
+// UpdatePlatformSubLimits sets the "platform_sub_limits" field to the value that was provided on create.
+func (u *GroupUpsert) UpdatePlatformSubLimits() *GroupUpsert {
+	u.SetExcluded(group.FieldPlatformSubLimits)
+	return u
+}
+
+// ClearPlatformSubLimits clears the value of the "platform_sub_limits" field.
+func (u *GroupUpsert) ClearPlatformSubLimits() *GroupUpsert {
+	u.SetNull(group.FieldPlatformSubLimits)
 	return u
 }
 
@@ -3498,6 +3562,48 @@ func (u *GroupUpsertOne) SetHideUsdQuota(v bool) *GroupUpsertOne {
 func (u *GroupUpsertOne) UpdateHideUsdQuota() *GroupUpsertOne {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateHideUsdQuota()
+	})
+}
+
+// SetQuotaWeights sets the "quota_weights" field.
+func (u *GroupUpsertOne) SetQuotaWeights(v []domain.GroupQuotaWeight) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetQuotaWeights(v)
+	})
+}
+
+// UpdateQuotaWeights sets the "quota_weights" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdateQuotaWeights() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateQuotaWeights()
+	})
+}
+
+// ClearQuotaWeights clears the value of the "quota_weights" field.
+func (u *GroupUpsertOne) ClearQuotaWeights() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearQuotaWeights()
+	})
+}
+
+// SetPlatformSubLimits sets the "platform_sub_limits" field.
+func (u *GroupUpsertOne) SetPlatformSubLimits(v domain.GroupPlatformSubLimits) *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetPlatformSubLimits(v)
+	})
+}
+
+// UpdatePlatformSubLimits sets the "platform_sub_limits" field to the value that was provided on create.
+func (u *GroupUpsertOne) UpdatePlatformSubLimits() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdatePlatformSubLimits()
+	})
+}
+
+// ClearPlatformSubLimits clears the value of the "platform_sub_limits" field.
+func (u *GroupUpsertOne) ClearPlatformSubLimits() *GroupUpsertOne {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearPlatformSubLimits()
 	})
 }
 
@@ -5028,6 +5134,48 @@ func (u *GroupUpsertBulk) SetHideUsdQuota(v bool) *GroupUpsertBulk {
 func (u *GroupUpsertBulk) UpdateHideUsdQuota() *GroupUpsertBulk {
 	return u.Update(func(s *GroupUpsert) {
 		s.UpdateHideUsdQuota()
+	})
+}
+
+// SetQuotaWeights sets the "quota_weights" field.
+func (u *GroupUpsertBulk) SetQuotaWeights(v []domain.GroupQuotaWeight) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetQuotaWeights(v)
+	})
+}
+
+// UpdateQuotaWeights sets the "quota_weights" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdateQuotaWeights() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdateQuotaWeights()
+	})
+}
+
+// ClearQuotaWeights clears the value of the "quota_weights" field.
+func (u *GroupUpsertBulk) ClearQuotaWeights() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearQuotaWeights()
+	})
+}
+
+// SetPlatformSubLimits sets the "platform_sub_limits" field.
+func (u *GroupUpsertBulk) SetPlatformSubLimits(v domain.GroupPlatformSubLimits) *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.SetPlatformSubLimits(v)
+	})
+}
+
+// UpdatePlatformSubLimits sets the "platform_sub_limits" field to the value that was provided on create.
+func (u *GroupUpsertBulk) UpdatePlatformSubLimits() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.UpdatePlatformSubLimits()
+	})
+}
+
+// ClearPlatformSubLimits clears the value of the "platform_sub_limits" field.
+func (u *GroupUpsertBulk) ClearPlatformSubLimits() *GroupUpsertBulk {
+	return u.Update(func(s *GroupUpsert) {
+		s.ClearPlatformSubLimits()
 	})
 }
 

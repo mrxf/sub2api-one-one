@@ -44,11 +44,13 @@
       </div>
 
       <!-- Group quota info (compact) -->
-      <div class="mb-3 grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-dark-700/50">
+      <div class="mb-3 grid grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg bg-gray-50 px-3 py-2 text-xs dark:bg-dark-700/50">
         <template v-if="plan.hide_usd_quota">
           <div class="flex items-center justify-between">
             <span class="text-gray-400 dark:text-dark-500">{{ t('payment.planCard.quota') }}</span>
-            <span class="font-medium text-gray-700 dark:text-gray-300">{{ t('payment.planCard.managedMode') }}</span>
+            <span class="font-medium text-gray-700 dark:text-gray-300">
+              {{ isComposite ? t('payment.planCard.allInOneManagedMode') : t('payment.planCard.managedMode') }}
+            </span>
           </div>
           <div v-if="plan.has_five_hour_limit || plan.has_weekly_limit" class="flex items-center justify-between">
             <span class="text-gray-400 dark:text-dark-500">{{ t('payment.planCard.quotaCycle') }}</span>
@@ -94,6 +96,20 @@
             <span class="font-medium text-gray-700 dark:text-gray-300">{{ t('payment.planCard.unlimited') }}</span>
           </div>
         </template>
+        <div v-if="includedPlatformLabels.length > 0" class="col-span-2 flex items-center justify-between gap-2">
+          <span class="text-gray-400 dark:text-dark-500">{{ t('payment.planCard.includedModels') }}</span>
+          <div class="flex flex-wrap justify-end gap-1">
+            <span
+              v-for="item in includedPlatformLabels"
+              :key="item.key"
+              class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
+              :class="item.pillClass"
+            >
+              <span class="h-1.5 w-1.5 rounded-full" :class="item.dotClass"></span>
+              {{ item.label }}
+            </span>
+          </div>
+        </div>
         <div v-if="modelScopeLabels.length > 0" class="col-span-2 flex items-center justify-between">
           <span class="text-gray-400 dark:text-dark-500">{{ t('payment.planCard.models') }}</span>
           <div class="flex flex-wrap justify-end gap-1">
@@ -154,6 +170,7 @@ const emit = defineEmits<{ select: [plan: SubscriptionPlan] }>()
 const { t } = useI18n()
 
 const platform = computed(() => props.plan.group_platform || '')
+const isComposite = computed(() => platform.value === 'composite')
 const isRenewal = computed(() =>
   props.activeSubscriptions?.some(s => s.group_id === props.plan.group_id && s.status === 'active') ?? false
 )
@@ -166,7 +183,46 @@ const textClass = computed(() => platformTextClass(platform.value))
 const iconClass = computed(() => platformIconClass(platform.value))
 const btnClass = computed(() => platformButtonClass(platform.value))
 const discountClass = computed(() => platformDiscountClass(platform.value))
-const pLabel = computed(() => platformLabel(platform.value))
+const pLabel = computed(() =>
+  isComposite.value ? t('payment.planCard.allInOnePass') : platformLabel(platform.value)
+)
+
+const COMPOSITE_PLATFORM_META: Record<string, { label: string; dotClass: string; pillClass: string }> = {
+  anthropic: {
+    label: 'Claude',
+    dotClass: 'bg-orange-500',
+    pillClass: 'bg-orange-50 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300',
+  },
+  openai: {
+    label: 'GPT',
+    dotClass: 'bg-emerald-500',
+    pillClass: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
+  },
+  gemini: {
+    label: 'Gemini',
+    dotClass: 'bg-blue-500',
+    pillClass: 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+  },
+}
+
+const includedPlatformLabels = computed(() => {
+  if (!isComposite.value) return []
+  const list =
+    props.plan.included_platforms && props.plan.included_platforms.length > 0
+      ? props.plan.included_platforms
+      : ['anthropic', 'openai', 'gemini']
+  return list.map(key => {
+    const meta = COMPOSITE_PLATFORM_META[key]
+    return meta
+      ? { key, ...meta }
+      : {
+          key,
+          label: platformLabel(key),
+          dotClass: 'bg-gray-400',
+          pillClass: 'bg-gray-200/80 text-gray-700 dark:bg-dark-600 dark:text-gray-200',
+        }
+  })
+})
 
 const discountText = computed(() => {
   if (!props.plan.original_price || props.plan.original_price <= 0) return ''

@@ -76,6 +76,8 @@ type APIKeyAuthGroupSnapshot struct {
 	WeeklyLimitUSD                  *float64                      `json:"weekly_limit_usd,omitempty"`
 	MonthlyLimitUSD                 *float64                      `json:"monthly_limit_usd,omitempty"`
 	HideUSDQuota                    bool                          `json:"hide_usd_quota,omitempty"`
+	QuotaWeights                    []GroupQuotaWeight            `json:"quota_weights,omitempty"`
+	PlatformSubLimits               GroupPlatformSubLimits        `json:"platform_sub_limits,omitempty"`
 	AllowImageGeneration            bool                          `json:"allow_image_generation"`
 	AllowBatchImageGeneration       bool                          `json:"allow_batch_image_generation"`
 	ImageCountBilling               bool                          `json:"image_count_billing"`

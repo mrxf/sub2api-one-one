@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
@@ -47,6 +48,7 @@ type subscriptionCacheData struct {
 	DailyUsage    float64
 	WeeklyUsage   float64
 	MonthlyUsage  float64
+	PlatformUsage domain.SubscriptionPlatformUsageMap
 	Version       int64
 }
 
@@ -90,6 +92,7 @@ type cacheWriteTask struct {
 	apiKeyID         int64
 	balance          float64
 	amount           float64
+	platform         string
 	subscriptionData *subscriptionCacheData
 }
 
@@ -101,6 +104,10 @@ type apiKeyRateLimitLoader interface {
 type subscriptionCacheInvalidationPubSub interface {
 	PublishSubscriptionCacheInvalidation(ctx context.Context, cacheKey string) error
 	SubscribeSubscriptionCacheInvalidation(ctx context.Context, handler func(cacheKey string)) error
+}
+
+type subscriptionPlatformUsageCacheUpdater interface {
+	UpdateSubscriptionPlatformUsage(ctx context.Context, userID, groupID int64, platform string, cost float64) error
 }
 
 // BillingCacheService 计费缓存服务
@@ -226,7 +233,7 @@ func (s *BillingCacheService) cacheWriteWorker(ch <-chan cacheWriteTask) {
 			s.setSubscriptionCache(ctx, task.userID, task.groupID, task.subscriptionData)
 		case cacheWriteUpdateSubscriptionUsage:
 			if s.cache != nil {
-				if err := s.cache.UpdateSubscriptionUsage(ctx, task.userID, task.groupID, task.amount); err != nil {
+				if err := s.UpdateSubscriptionPlatformUsage(ctx, task.userID, task.groupID, task.platform, task.amount); err != nil {
 					logger.LegacyPrintf("service.billing_cache", "Warning: update subscription cache failed for user %d group %d: %v", task.userID, task.groupID, err)
 				}
 			}
@@ -450,6 +457,7 @@ func (s *BillingCacheService) convertFromPortsData(data *SubscriptionCacheData) 
 		DailyUsage:    data.DailyUsage,
 		WeeklyUsage:   data.WeeklyUsage,
 		MonthlyUsage:  data.MonthlyUsage,
+		PlatformUsage: domain.CloneSubscriptionPlatformUsage(data.PlatformUsage),
 		Version:       data.Version,
 	}
 }
@@ -462,6 +470,7 @@ func (s *BillingCacheService) convertToPortsData(data *subscriptionCacheData) *S
 		DailyUsage:    data.DailyUsage,
 		WeeklyUsage:   data.WeeklyUsage,
 		MonthlyUsage:  data.MonthlyUsage,
+		PlatformUsage: domain.CloneSubscriptionPlatformUsage(data.PlatformUsage),
 		Version:       data.Version,
 	}
 }
@@ -480,6 +489,7 @@ func (s *BillingCacheService) getSubscriptionFromDB(ctx context.Context, userID,
 		DailyUsage:    sub.DailyUsageUSD,
 		WeeklyUsage:   sub.WeeklyUsageUSD,
 		MonthlyUsage:  sub.MonthlyUsageUSD,
+		PlatformUsage: domain.CloneSubscriptionPlatformUsage(sub.PlatformUsage),
 		Version:       sub.UpdatedAt.Unix(),
 	}, nil
 }
@@ -496,29 +506,45 @@ func (s *BillingCacheService) setSubscriptionCache(ctx context.Context, userID, 
 
 // UpdateSubscriptionUsage 更新订阅用量缓存（同步调用）
 func (s *BillingCacheService) UpdateSubscriptionUsage(ctx context.Context, userID, groupID int64, costUSD float64) error {
+	return s.UpdateSubscriptionPlatformUsage(ctx, userID, groupID, "", costUSD)
+}
+
+// UpdateSubscriptionPlatformUsage 更新订阅总用量与平台分项用量缓存（同步调用）
+func (s *BillingCacheService) UpdateSubscriptionPlatformUsage(ctx context.Context, userID, groupID int64, platform string, costUSD float64) error {
 	if s.cache == nil {
 		return nil
+	}
+	if platform != "" {
+		if updater, ok := s.cache.(subscriptionPlatformUsageCacheUpdater); ok {
+			return updater.UpdateSubscriptionPlatformUsage(ctx, userID, groupID, platform, costUSD)
+		}
 	}
 	return s.cache.UpdateSubscriptionUsage(ctx, userID, groupID, costUSD)
 }
 
 // QueueUpdateSubscriptionUsage 异步更新订阅用量缓存
 func (s *BillingCacheService) QueueUpdateSubscriptionUsage(userID, groupID int64, costUSD float64) {
+	s.QueueUpdateSubscriptionPlatformUsage(userID, groupID, "", costUSD)
+}
+
+// QueueUpdateSubscriptionPlatformUsage 异步更新订阅总用量与平台分项用量缓存
+func (s *BillingCacheService) QueueUpdateSubscriptionPlatformUsage(userID, groupID int64, platform string, costUSD float64) {
 	if s.cache == nil {
 		return
 	}
 	// 队列满时同步回退，确保订阅用量及时更新。
 	if s.enqueueCacheWrite(cacheWriteTask{
-		kind:    cacheWriteUpdateSubscriptionUsage,
-		userID:  userID,
-		groupID: groupID,
-		amount:  costUSD,
+		kind:     cacheWriteUpdateSubscriptionUsage,
+		userID:   userID,
+		groupID:  groupID,
+		platform: platform,
+		amount:   costUSD,
 	}) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), cacheWriteTimeout)
 	defer cancel()
-	if err := s.UpdateSubscriptionUsage(ctx, userID, groupID, costUSD); err != nil {
+	if err := s.UpdateSubscriptionPlatformUsage(ctx, userID, groupID, platform, costUSD); err != nil {
 		logger.LegacyPrintf("service.billing_cache", "Warning: update subscription cache fallback failed for user %d group %d: %v", userID, groupID, err)
 	}
 }
@@ -765,7 +791,7 @@ func (s *BillingCacheService) CheckBillingEligibility(ctx context.Context, user 
 
 	if !isDedicatedMode {
 		if isSubscriptionMode {
-			if err := s.checkSubscriptionEligibility(ctx, user.ID, group, subscription); err != nil {
+			if err := s.checkSubscriptionEligibility(ctx, user.ID, group, subscription, platform); err != nil {
 				return err
 			}
 		} else {
@@ -829,7 +855,7 @@ func (s *BillingCacheService) ReserveFixedCharge(ctx context.Context, user *User
 		return nil, err
 	}
 	var subscriptionPending, apiKeyPending float64
-	if subscriptionBill && (group.HasDailyLimit() || group.HasWeeklyLimit() || group.HasMonthlyLimit()) {
+	if subscriptionBill && (group.HasFiveHourLimit() || group.HasDailyLimit() || group.HasWeeklyLimit() || group.HasMonthlyLimit()) {
 		res, subscriptionPending = s.reserveInflightScope(ctx, res, user.ID, inflightSubscriptionScope(subscription.ID), amount)
 	}
 	if apiKey != nil && (apiKey.Quota > 0 || apiKey.HasRateLimits()) {
@@ -1055,8 +1081,8 @@ func (s *BillingCacheService) checkBalanceEligibility(ctx context.Context, userI
 	return nil
 }
 
-// checkSubscriptionEligibility 检查订阅模式资格
-func (s *BillingCacheService) checkSubscriptionEligibility(ctx context.Context, userID int64, group *Group, subscription *UserSubscription) error {
+// checkSubscriptionEligibility 检查订阅模式资格（含总窗口限额与平台专项占比上限）
+func (s *BillingCacheService) checkSubscriptionEligibility(ctx context.Context, userID int64, group *Group, subscription *UserSubscription, platform string) error {
 	// 获取订阅缓存数据
 	subData, err := s.GetSubscriptionStatus(ctx, userID, group.ID)
 	if err != nil {
@@ -1080,7 +1106,7 @@ func (s *BillingCacheService) checkSubscriptionEligibility(ctx context.Context, 
 		return ErrSubscriptionInvalid
 	}
 
-	// 检查限额（使用传入的Group限额配置）
+	// 检查总窗口限额（使用传入的 Group 限额配置）
 	if group.HasFiveHourLimit() && subData.FiveHourUsage >= *group.FiveHourLimitUSD {
 		return ErrFiveHourLimitExceeded
 	}
@@ -1097,6 +1123,67 @@ func (s *BillingCacheService) checkSubscriptionEligibility(ctx context.Context, 
 		return ErrMonthlyLimitExceeded
 	}
 
+	// 检查高危平台专项占比硬上限（如全模型大会员中 Claude 专项占比保护）
+	if err := checkSubscriptionPlatformSubLimits(ctx, group, subData, subscription, platform); err != nil {
+		return err
+	}
+
+	return nil
+}
+
+func subscriptionRequestModelFromContext(ctx context.Context) string {
+	if model, ok := ResolvedUpstreamModelFromContext(ctx); ok && model != "" {
+		return model
+	}
+	if model, ok := RequestedPublicModelFromContext(ctx); ok && model != "" {
+		return model
+	}
+	return ""
+}
+
+func checkSubscriptionPlatformSubLimits(ctx context.Context, group *Group, subData *subscriptionCacheData, subscription *UserSubscription, platform string) error {
+	if group == nil || subData == nil || !group.HasPlatformSubLimits() {
+		return nil
+	}
+	family := domain.SubscriptionQuotaFamily(platform, subscriptionRequestModelFromContext(ctx))
+	if family == "" {
+		return nil
+	}
+	if _, hasLimit := group.PlatformSubLimit(family); !hasLimit {
+		return nil
+	}
+	var usage domain.SubscriptionPlatformWindowUsage
+	if subData.PlatformUsage != nil {
+		usage = subData.PlatformUsage[family]
+	}
+	if capUSD := group.PlatformWindowLimitUSD(family, "five_hour"); capUSD != nil && usage.FiveHourUsageUSD >= *capUSD {
+		var resetAt *time.Time
+		if subscription != nil {
+			resetAt = subscription.FiveHourResetTime()
+		}
+		return NewSubscriptionPlatformLimitExceededError(family, "five_hour", resetAt)
+	}
+	if capUSD := group.PlatformWindowLimitUSD(family, "daily"); capUSD != nil && usage.DailyUsageUSD >= *capUSD {
+		var resetAt *time.Time
+		if subscription != nil {
+			resetAt = subscription.DailyResetTime()
+		}
+		return NewSubscriptionPlatformLimitExceededError(family, "daily", resetAt)
+	}
+	if capUSD := group.PlatformWindowLimitUSD(family, "weekly"); capUSD != nil && usage.WeeklyUsageUSD >= *capUSD {
+		var resetAt *time.Time
+		if subscription != nil {
+			resetAt = subscription.WeeklyResetTime()
+		}
+		return NewSubscriptionPlatformLimitExceededError(family, "weekly", resetAt)
+	}
+	if capUSD := group.PlatformWindowLimitUSD(family, "monthly"); capUSD != nil && usage.MonthlyUsageUSD >= *capUSD {
+		var resetAt *time.Time
+		if subscription != nil {
+			resetAt = subscription.MonthlyResetTime()
+		}
+		return NewSubscriptionPlatformLimitExceededError(family, "monthly", resetAt)
+	}
 	return nil
 }
 
@@ -1552,7 +1639,14 @@ func (s *BillingCacheService) CheckUserPlatformQuotaEligibilityForRequest(ctx co
 		return nil
 	}
 	if group != nil && group.IsSubscriptionType() && subscription != nil {
-		return nil
+		if !group.HasPlatformSubLimits() || user == nil {
+			return nil
+		}
+		subData, err := s.GetSubscriptionStatus(ctx, user.ID, group.ID)
+		if err != nil {
+			return nil
+		}
+		return checkSubscriptionPlatformSubLimits(ctx, group, subData, subscription, platform)
 	}
 	if user == nil {
 		return nil

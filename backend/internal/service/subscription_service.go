@@ -11,6 +11,7 @@ import (
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
@@ -35,13 +36,53 @@ var (
 	ErrSubscriptionRestoreConflict = infraerrors.Conflict("SUBSCRIPTION_RESTORE_CONFLICT", "subscription already exists for this user and group")
 	ErrGroupNotSubscriptionType    = infraerrors.BadRequest("GROUP_NOT_SUBSCRIPTION_TYPE", "group is not a subscription type")
 	ErrInvalidInput                = infraerrors.BadRequest("INVALID_INPUT", "at least one of resetDaily, resetWeekly, or resetMonthly must be true")
-	ErrFiveHourLimitExceeded       = infraerrors.TooManyRequests("FIVE_HOUR_LIMIT_EXCEEDED", "5-hour usage limit exceeded")
-	ErrDailyLimitExceeded          = infraerrors.TooManyRequests("DAILY_LIMIT_EXCEEDED", "daily usage limit exceeded")
-	ErrWeeklyLimitExceeded         = infraerrors.TooManyRequests("WEEKLY_LIMIT_EXCEEDED", "weekly usage limit exceeded")
-	ErrMonthlyLimitExceeded        = infraerrors.TooManyRequests("MONTHLY_LIMIT_EXCEEDED", "monthly usage limit exceeded")
-	ErrSubscriptionNilInput        = infraerrors.BadRequest("SUBSCRIPTION_NIL_INPUT", "subscription input cannot be nil")
-	ErrAdjustWouldExpire           = infraerrors.BadRequest("ADJUST_WOULD_EXPIRE", "adjustment would result in expired subscription (remaining days must be > 0)")
+	ErrFiveHourLimitExceeded             = infraerrors.TooManyRequests("FIVE_HOUR_LIMIT_EXCEEDED", "5-hour usage limit exceeded")
+	ErrDailyLimitExceeded                = infraerrors.TooManyRequests("DAILY_LIMIT_EXCEEDED", "daily usage limit exceeded")
+	ErrWeeklyLimitExceeded               = infraerrors.TooManyRequests("WEEKLY_LIMIT_EXCEEDED", "weekly usage limit exceeded")
+	ErrMonthlyLimitExceeded              = infraerrors.TooManyRequests("MONTHLY_LIMIT_EXCEEDED", "monthly usage limit exceeded")
+	ErrSubscriptionPlatformLimitExceeded = infraerrors.TooManyRequests("SUBSCRIPTION_PLATFORM_LIMIT_EXCEEDED", "platform sub-quota limit exceeded for this subscription")
+	ErrSubscriptionNilInput              = infraerrors.BadRequest("SUBSCRIPTION_NIL_INPUT", "subscription input cannot be nil")
+	ErrAdjustWouldExpire                 = infraerrors.BadRequest("ADJUST_WOULD_EXPIRE", "adjustment would result in expired subscription (remaining days must be > 0)")
 )
+
+// NewSubscriptionPlatformLimitExceededError builds an actionable 429 error with
+// window_resets_at metadata (for Retry-After headers) without revealing raw USD caps.
+func NewSubscriptionPlatformLimitExceededError(family, window string, resetAt *time.Time) error {
+	display := domain.SubscriptionPlatformDisplayName(family)
+	windowLabel := window
+	switch window {
+	case "five_hour":
+		windowLabel = "5-hour"
+	case "daily":
+		windowLabel = "daily"
+	case "weekly":
+		windowLabel = "weekly"
+	case "monthly":
+		windowLabel = "monthly"
+	}
+	msg := fmt.Sprintf("%s %s quota cap reached for this pass. You can seamlessly switch to other included models (e.g. GPT / Gemini) with the same API key.", display, windowLabel)
+	meta := map[string]string{
+		"platform": family,
+		"window":   window,
+	}
+	if resetAt != nil && !resetAt.IsZero() {
+		utcReset := resetAt.UTC()
+		meta["window_resets_at"] = utcReset.Format(time.RFC3339)
+		if rem := time.Until(utcReset); rem > 0 {
+			hours := int(rem.Hours())
+			mins := int(rem.Minutes()) % 60
+			if hours > 0 {
+				msg = fmt.Sprintf("%s %s quota cap reached (resets in %dh %dm). You can seamlessly switch to other included models with the same API key.", display, windowLabel, hours, mins)
+			} else {
+				if mins < 1 {
+					mins = 1
+				}
+				msg = fmt.Sprintf("%s %s quota cap reached (resets in %dm). You can seamlessly switch to other included models with the same API key.", display, windowLabel, mins)
+			}
+		}
+	}
+	return infraerrors.TooManyRequests(ErrSubscriptionPlatformLimitExceeded.Reason, msg).WithMetadata(meta)
+}
 
 // SubscriptionService 订阅服务
 type SubscriptionService struct {
@@ -844,21 +885,25 @@ func normalizeExpiredWindowsAt(subs []UserSubscription, now time.Time) {
 		if sub.canAutomaticallyResetFiveHourAt(now) {
 			sub.FiveHourWindowStart = nil
 			sub.FiveHourUsageUSD = 0
+			sub.ZeroPlatformUsageWindow("five_hour")
 		}
 		// 日窗口过期：清零展示数据
 		if sub.canAutomaticallyResetDailyAt(now) {
 			sub.DailyWindowStart = nil
 			sub.DailyUsageUSD = 0
+			sub.ZeroPlatformUsageWindow("daily")
 		}
 		// 周窗口过期：清零展示数据
 		if sub.canAutomaticallyResetWeeklyAt(now) {
 			sub.WeeklyWindowStart = nil
 			sub.WeeklyUsageUSD = 0
+			sub.ZeroPlatformUsageWindow("weekly")
 		}
 		// 月窗口过期：清零展示数据
 		if sub.canAutomaticallyResetMonthlyAt(now) {
 			sub.MonthlyWindowStart = nil
 			sub.MonthlyUsageUSD = 0
+			sub.ZeroPlatformUsageWindow("monthly")
 		}
 	}
 }
@@ -955,6 +1000,7 @@ func (s *SubscriptionService) CheckAndResetWindows(ctx context.Context, sub *Use
 			windowStart := now
 			sub.FiveHourWindowStart = &windowStart
 			sub.FiveHourUsageUSD = 0
+			sub.ZeroPlatformUsageWindow("five_hour")
 			needsInvalidateCache = true
 		}
 	}
@@ -967,6 +1013,7 @@ func (s *SubscriptionService) CheckAndResetWindows(ctx context.Context, sub *Use
 		}
 		sub.DailyWindowStart = &windowStart
 		sub.DailyUsageUSD = 0
+		sub.ZeroPlatformUsageWindow("daily")
 		needsInvalidateCache = true
 	}
 
@@ -978,6 +1025,7 @@ func (s *SubscriptionService) CheckAndResetWindows(ctx context.Context, sub *Use
 		}
 		sub.WeeklyWindowStart = &windowStart
 		sub.WeeklyUsageUSD = 0
+		sub.ZeroPlatformUsageWindow("weekly")
 		needsInvalidateCache = true
 	}
 
@@ -989,6 +1037,7 @@ func (s *SubscriptionService) CheckAndResetWindows(ctx context.Context, sub *Use
 		}
 		sub.MonthlyWindowStart = &windowStart
 		sub.MonthlyUsageUSD = 0
+		sub.ZeroPlatformUsageWindow("monthly")
 		needsInvalidateCache = true
 	}
 
@@ -1067,20 +1116,24 @@ func (s *SubscriptionService) ValidateAndCheckLimits(sub *UserSubscription, grou
 	//    调用方随后同步推进 DB 窗口，并用回读快照重新校验。
 	if sub.canAutomaticallyResetFiveHourAt(now) {
 		sub.FiveHourUsageUSD = 0
+		sub.ZeroPlatformUsageWindow("five_hour")
 		needsMaintenance = true
 	} else if group != nil && group.HasFiveHourLimit() && sub.FiveHourWindowStart == nil {
 		needsMaintenance = true
 	}
 	if sub.canAutomaticallyResetDailyAt(now) {
 		sub.DailyUsageUSD = 0
+		sub.ZeroPlatformUsageWindow("daily")
 		needsMaintenance = true
 	}
 	if sub.canAutomaticallyResetWeeklyAt(now) {
 		sub.WeeklyUsageUSD = 0
+		sub.ZeroPlatformUsageWindow("weekly")
 		needsMaintenance = true
 	}
 	if sub.canAutomaticallyResetMonthlyAt(now) {
 		sub.MonthlyUsageUSD = 0
+		sub.ZeroPlatformUsageWindow("monthly")
 		needsMaintenance = true
 	}
 	if !sub.IsWindowActivated() {

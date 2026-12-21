@@ -124,9 +124,21 @@
                 <!-- Header: platform badge + plan name -->
                 <div class="mb-3 flex flex-wrap items-center gap-2">
                   <span :class="['rounded-md border px-2 py-0.5 text-xs font-medium', planBadgeClass]">
-                    {{ platformLabel(selectedPlan.group_platform || '') }}
+                    {{ selectedPlan.group_platform === 'composite' ? t('payment.planCard.allInOnePass') : platformLabel(selectedPlan.group_platform || '') }}
                   </span>
                   <h3 class="text-lg font-bold text-gray-900 dark:text-white">{{ selectedPlan.name }}</h3>
+                </div>
+                <div
+                  v-if="selectedPlan.group_platform === 'composite'"
+                  class="mb-2 flex flex-wrap items-center gap-1.5"
+                >
+                  <span
+                    v-for="fam in (selectedPlan.included_platforms?.length ? selectedPlan.included_platforms : ['anthropic', 'openai', 'gemini'])"
+                    :key="fam"
+                    class="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700 dark:bg-dark-700 dark:text-gray-200"
+                  >
+                    {{ fam === 'anthropic' ? 'Claude' : fam === 'openai' ? 'GPT' : fam === 'gemini' ? 'Gemini' : platformLabel(fam) }}
+                  </span>
                 </div>
                 <!-- Price -->
                 <div class="flex items-baseline gap-2">
@@ -145,7 +157,9 @@
                   <template v-if="selectedPlan.hide_usd_quota">
                     <div>
                       <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.quota') }}</span>
-                      <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">{{ t('payment.planCard.managedMode') }}</div>
+                      <div class="text-lg font-semibold text-gray-800 dark:text-gray-200">
+                        {{ selectedPlan.group_platform === 'composite' ? t('payment.planCard.allInOneManagedMode') : t('payment.planCard.managedMode') }}
+                      </div>
                     </div>
                     <div v-if="selectedPlan.has_five_hour_limit || selectedPlan.has_weekly_limit">
                       <span class="text-xs text-gray-400 dark:text-gray-500">{{ t('payment.planCard.quotaCycle') }}</span>

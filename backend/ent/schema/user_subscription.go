@@ -75,6 +75,11 @@ func (UserSubscription) Fields() []ent.Field {
 		field.Float("monthly_usage_usd").
 			SchemaType(map[string]string{dialect.Postgres: "decimal(20,10)"}).
 			Default(0),
+		field.JSON("platform_usage", domain.SubscriptionPlatformUsageMap{}).
+			Optional().
+			Default(domain.SubscriptionPlatformUsageMap{}).
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
+			Comment("按平台家族统计的 5h/日/周/月滚动用量（USD）"),
 
 		field.Int64("assigned_by").
 			Optional().

@@ -641,6 +641,21 @@ export interface Group {
   updated_at: string
 }
 
+export interface GroupQuotaWeight {
+  platform?: string
+  model_pattern?: string
+  multiplier: number
+}
+
+export interface GroupPlatformSubLimit {
+  five_hour_ratio?: number
+  daily_ratio?: number
+  weekly_ratio?: number
+  monthly_ratio?: number
+}
+
+export type GroupPlatformSubLimits = Record<string, GroupPlatformSubLimit>
+
 export interface AdminGroup extends Group {
   // 管理端的 name / description 始终是原字段，各语言译文另放在 i18n 里
   i18n?: GroupI18n
@@ -648,6 +663,9 @@ export interface AdminGroup extends Group {
   force_openai_ultrafast: boolean
   free_openai_fast: boolean
   model_pricing: import('@/api/admin/channels').ChannelModelPricing[]
+  // 差异化消耗权重与平台专项占比上限（仅管理端可见与编辑）
+  quota_weights?: GroupQuotaWeight[]
+  platform_sub_limits?: GroupPlatformSubLimits
   // 分组利润控制（openai/anthropic/gemini/grok/antigravity 分组可启用；margin/buffer 为小数存储）。
   // 仅管理员可见：与 rate_multiplier 相乘即可反推上游成本上限，不得下放到 Group。
   profit_control_enabled: boolean
@@ -832,6 +850,8 @@ export interface CreateGroupRequest {
   weekly_limit_usd?: number | null
   monthly_limit_usd?: number | null
   hide_usd_quota?: boolean
+  quota_weights?: GroupQuotaWeight[]
+  platform_sub_limits?: GroupPlatformSubLimits
   long_context_pricing_enabled?: boolean
   force_openai_fast?: boolean
   force_openai_ultrafast?: boolean
@@ -903,6 +923,8 @@ export interface UpdateGroupRequest {
   weekly_limit_usd?: number | null
   monthly_limit_usd?: number | null
   hide_usd_quota?: boolean
+  quota_weights?: GroupQuotaWeight[]
+  platform_sub_limits?: GroupPlatformSubLimits
   long_context_pricing_enabled?: boolean
   force_openai_fast?: boolean
   force_openai_ultrafast?: boolean
@@ -2384,6 +2406,22 @@ export interface ChangePasswordRequest {
 
 // ==================== User Subscription Types ====================
 
+export interface SubscriptionPlatformSubQuota {
+  platform: string
+  has_five_hour_limit?: boolean
+  has_daily_limit?: boolean
+  has_weekly_limit?: boolean
+  has_monthly_limit?: boolean
+  five_hour_usage_percent?: number | null
+  daily_usage_percent?: number | null
+  weekly_usage_percent?: number | null
+  monthly_usage_percent?: number | null
+  five_hour_usage_usd?: number
+  weekly_usage_usd?: number
+  five_hour_limit_usd?: number | null
+  weekly_limit_usd?: number | null
+}
+
 export interface UserSubscription {
   id: number
   user_id: number
@@ -2406,6 +2444,8 @@ export interface UserSubscription {
   has_daily_limit?: boolean
   has_weekly_limit?: boolean
   has_monthly_limit?: boolean
+  included_platforms?: string[]
+  platform_sub_quotas?: SubscriptionPlatformSubQuota[]
   created_at: string
   updated_at: string
   revoked_at?: string | null

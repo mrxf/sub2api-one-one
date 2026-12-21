@@ -207,11 +207,14 @@ type AdminGroup struct {
 	CodexModelsManifestConfig domain.GroupCodexModelsManifestConfig `json:"codex_models_manifest_config"`
 
 	// 支持的模型系列（仅 antigravity 平台使用）
-	SupportedModelScopes    []string       `json:"supported_model_scopes"`
-	AccountGroups           []AccountGroup `json:"account_groups,omitempty"`
-	AccountCount            int64          `json:"account_count,omitempty"`
-	ActiveAccountCount      int64          `json:"active_account_count,omitempty"`
-	RateLimitedAccountCount int64          `json:"rate_limited_account_count,omitempty"`
+	SupportedModelScopes []string `json:"supported_model_scopes"`
+	// 差异化配额消耗权重与平台专项占比上限（仅管理端可编辑）
+	QuotaWeights            []service.GroupQuotaWeight     `json:"quota_weights,omitempty"`
+	PlatformSubLimits       service.GroupPlatformSubLimits `json:"platform_sub_limits,omitempty"`
+	AccountGroups           []AccountGroup                 `json:"account_groups,omitempty"`
+	AccountCount            int64                          `json:"account_count,omitempty"`
+	ActiveAccountCount      int64                          `json:"active_account_count,omitempty"`
+	RateLimitedAccountCount int64                          `json:"rate_limited_account_count,omitempty"`
 
 	// 分组排序
 	SortOrder int `json:"sort_order"`
@@ -806,6 +809,22 @@ type Setting struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type SubscriptionPlatformSubQuota struct {
+	Platform             string   `json:"platform"`
+	HasFiveHourLimit     bool     `json:"has_five_hour_limit,omitempty"`
+	HasDailyLimit        bool     `json:"has_daily_limit,omitempty"`
+	HasWeeklyLimit       bool     `json:"has_weekly_limit,omitempty"`
+	HasMonthlyLimit      bool     `json:"has_monthly_limit,omitempty"`
+	FiveHourUsagePercent *float64 `json:"five_hour_usage_percent,omitempty"`
+	DailyUsagePercent    *float64 `json:"daily_usage_percent,omitempty"`
+	WeeklyUsagePercent   *float64 `json:"weekly_usage_percent,omitempty"`
+	MonthlyUsagePercent  *float64 `json:"monthly_usage_percent,omitempty"`
+	FiveHourUsageUSD     float64  `json:"five_hour_usage_usd,omitempty"`
+	WeeklyUsageUSD       float64  `json:"weekly_usage_usd,omitempty"`
+	FiveHourLimitUSD     *float64 `json:"five_hour_limit_usd,omitempty"`
+	WeeklyLimitUSD       *float64 `json:"weekly_limit_usd,omitempty"`
+}
+
 type UserSubscription struct {
 	ID      int64 `json:"id"`
 	UserID  int64 `json:"user_id"`
@@ -834,6 +853,9 @@ type UserSubscription struct {
 	HasDailyLimit    bool `json:"has_daily_limit,omitempty"`
 	HasWeeklyLimit   bool `json:"has_weekly_limit,omitempty"`
 	HasMonthlyLimit  bool `json:"has_monthly_limit,omitempty"`
+
+	IncludedPlatforms []string                       `json:"included_platforms,omitempty"`
+	PlatformSubQuotas []SubscriptionPlatformSubQuota `json:"platform_sub_quotas,omitempty"`
 
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`

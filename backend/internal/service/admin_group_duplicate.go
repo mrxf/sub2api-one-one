@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 const (
@@ -116,6 +118,8 @@ func cloneGroupForDuplicate(source *Group, operationID string) *Group {
 		WeeklyLimitUSD:                  cloneGroupValuePointer(source.WeeklyLimitUSD),
 		MonthlyLimitUSD:                 cloneGroupValuePointer(source.MonthlyLimitUSD),
 		HideUSDQuota:                    source.HideUSDQuota,
+		QuotaWeights:                    domain.CloneGroupQuotaWeights(source.QuotaWeights),
+		PlatformSubLimits:               domain.CloneGroupPlatformSubLimits(source.PlatformSubLimits),
 		DefaultValidityDays:             source.DefaultValidityDays,
 		AllowImageGeneration:            source.AllowImageGeneration,
 		AllowBatchImageGeneration:       source.AllowBatchImageGeneration,

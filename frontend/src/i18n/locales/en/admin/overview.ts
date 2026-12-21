@@ -1079,6 +1079,30 @@ export default {
         validityHint: 'Number of days the subscription is valid when assigned to a user',
         noLimit: 'No limit'
       },
+      quotaPolicy: {
+        presetTitle: 'All-in-One Anti-Loss Preset (Claude + GPT + Gemini)',
+        presetDesc:
+          'One-click setup: $30 5h / $200 7d shared pool, percentage-only UI, unrestricted clients; applies differentiated consumption weights (Claude Opus 1.8× / Claude 1.2× / GPT 0.7× / Gemini 0.5×) and Claude sub-caps (40% 5h / 35% 7d) with seamless fallback to GPT/Gemini.',
+        applyPresetBtn: 'Apply Anti-Loss Preset',
+        presetApplied: 'Applied All-in-One (Claude + GPT + Gemini) anti-loss preset. Review accounts and save.',
+        calcClaudeOpusMax: 'Max Weekly Claude Opus Raw Cost / Seat',
+        calcClaudeSonnetMax: 'Max Weekly Claude Raw Cost / Seat',
+        calcGptGeminiShare: 'Remaining Quota Offloaded to GPT / Gemini',
+        perWeek: 'wk',
+        lowRiskOffload: 'Low-risk margin buffer',
+        weightsTitle: 'Per-Model / Platform Quota Weights (Soft Steering)',
+        weightsHint:
+          'Stacks on top of base & peak multipliers. Set >1× for high-risk/high-cost models and <1× for low-risk models to steer daily usage naturally.',
+        addWeight: 'Add Weight Rule',
+        weightsEmpty: 'No quota weight rules configured (all models consume quota at 1.0×)',
+        anyPlatform: 'Any Platform',
+        modelPatternPlaceholder: 'Model pattern (e.g. claude-opus-*, empty for entire platform)',
+        subLimitsTitle: 'Per-Platform Quota Sub-Caps (Hard Ceiling)',
+        subLimitsHint:
+          'Cap the max share of total quota any single model family can consume (1%-100%, blank = uncapped). Hitting a sub-cap pauses only that family while the same API key keeps working on other models.',
+        fiveHourShareCap: '5-Hour Sub-Cap (%)',
+        weeklyShareCap: '7-Day Sub-Cap (%)'
+      },
       imagePricing: {
         title: 'Image Generation Pricing',
         description: 'Configure image generation access and base image prices. Leave empty to use default prices.',

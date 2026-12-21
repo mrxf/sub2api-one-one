@@ -248,7 +248,9 @@ type CreateGroupInput struct {
 	DailyLimitUSD             *float64 // 日限额 (USD)
 	WeeklyLimitUSD            *float64 // 周限额 (USD)
 	MonthlyLimitUSD           *float64 // 月限额 (USD)
-	HideUSDQuota              bool     // 托管席位模式：对用户侧隐藏底层 USD 额度，仅展示百分比与重置倒计时
+	HideUSDQuota              bool                   // 托管席位模式：对用户侧隐藏底层 USD 额度，仅展示百分比与重置倒计时
+	QuotaWeights              []GroupQuotaWeight     // 按平台/模型模式叠加的消耗权重倍率
+	PlatformSubLimits         GroupPlatformSubLimits // 按平台家族设置的窗口占比硬上限（比例 ∈ (0,1]）
 	LongContextPricingEnabled bool
 	ModelPricing              []ChannelModelPricing
 	// 图片生成计费配置（仅 antigravity 平台使用）
@@ -334,7 +336,9 @@ type UpdateGroupInput struct {
 	DailyLimitUSD             *float64 // 日限额 (USD)
 	WeeklyLimitUSD            *float64 // 周限额 (USD)
 	MonthlyLimitUSD           *float64 // 月限额 (USD)
-	HideUSDQuota              *bool    // 托管席位模式：对用户侧隐藏底层 USD 额度，仅展示百分比与重置倒计时
+	HideUSDQuota              *bool                   // 托管席位模式：对用户侧隐藏底层 USD 额度，仅展示百分比与重置倒计时
+	QuotaWeights              *[]GroupQuotaWeight     // 按平台/模型模式叠加的消耗权重倍率（nil 表示不修改）
+	PlatformSubLimits         *GroupPlatformSubLimits // 按平台家族设置的窗口占比硬上限（nil 表示不修改）
 	LongContextPricingEnabled *bool
 	ModelPricing              *[]ChannelModelPricing
 	// 图片生成计费配置（仅 antigravity 平台使用）

@@ -839,6 +839,7 @@ export default {
         },
         alerts: {
           no_healthy_accounts: '无健康可调度账号',
+          platform_pool_degraded: '子平台号池断供',
           high_seat_ratio: '单号承载席位偏高',
           high_weekly_utilization: '周额度利用率偏高',
           high_five_hour_throttle: '5 小时满载席位偏多',

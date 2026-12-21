@@ -29,6 +29,7 @@ type UserSubscription struct {
 	DailyUsageUSD    float64
 	WeeklyUsageUSD   float64
 	MonthlyUsageUSD  float64
+	PlatformUsage    SubscriptionPlatformUsageMap
 
 	AssignedBy *int64
 	AssignedAt time.Time
@@ -267,3 +268,36 @@ func (s *UserSubscription) CheckAllLimits(group *Group, additionalCost float64) 
 	monthly = s.CheckMonthlyLimit(group, additionalCost)
 	return
 }
+
+// PlatformWindowUsage returns the tracked per-window USD usage for a normalized
+// provider family (e.g. "anthropic", "openai", "gemini").
+func (s *UserSubscription) PlatformWindowUsage(family string) SubscriptionPlatformWindowUsage {
+	if s == nil || len(s.PlatformUsage) == 0 || family == "" {
+		return SubscriptionPlatformWindowUsage{}
+	}
+	return s.PlatformUsage[family]
+}
+
+// ZeroPlatformUsageWindow zeros out a specific rolling window across all platform
+// buckets on a cloned map, avoiding mutating shared references.
+func (s *UserSubscription) ZeroPlatformUsageWindow(window string) {
+	if s == nil || len(s.PlatformUsage) == 0 {
+		return
+	}
+	cloned := make(SubscriptionPlatformUsageMap, len(s.PlatformUsage))
+	for k, v := range s.PlatformUsage {
+		switch window {
+		case "five_hour":
+			v.FiveHourUsageUSD = 0
+		case "daily":
+			v.DailyUsageUSD = 0
+		case "weekly":
+			v.WeeklyUsageUSD = 0
+		case "monthly":
+			v.MonthlyUsageUSD = 0
+		}
+		cloned[k] = v
+	}
+	s.PlatformUsage = cloned
+}
+

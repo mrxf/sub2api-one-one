@@ -11,6 +11,7 @@ import (
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/group"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -18,6 +19,20 @@ import (
 
 	entsql "entgo.io/ent/dialect/sql"
 )
+
+func nonNilQuotaWeights(in []domain.GroupQuotaWeight) []domain.GroupQuotaWeight {
+	if in == nil {
+		return []domain.GroupQuotaWeight{}
+	}
+	return in
+}
+
+func nonNilPlatformSubLimits(in domain.GroupPlatformSubLimits) domain.GroupPlatformSubLimits {
+	if in == nil {
+		return domain.GroupPlatformSubLimits{}
+	}
+	return in
+}
 
 type sqlExecutor interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
@@ -108,6 +123,8 @@ func createGroupRecord(ctx context.Context, client *dbent.Client, groupIn *servi
 		SetNillableWeeklyLimitUsd(groupIn.WeeklyLimitUSD).
 		SetNillableMonthlyLimitUsd(groupIn.MonthlyLimitUSD).
 		SetHideUsdQuota(groupIn.HideUSDQuota).
+		SetQuotaWeights(nonNilQuotaWeights(groupIn.QuotaWeights)).
+		SetPlatformSubLimits(nonNilPlatformSubLimits(groupIn.PlatformSubLimits)).
 		SetAllowImageGeneration(groupIn.AllowImageGeneration).
 		SetAllowBatchImageGeneration(groupIn.AllowBatchImageGeneration).
 		SetImageCountBilling(groupIn.ImageCountBilling).
@@ -303,6 +320,8 @@ func (r *groupRepository) Update(ctx context.Context, groupIn *service.Group) er
 		SetNillableWeeklyLimitUsd(groupIn.WeeklyLimitUSD).
 		SetNillableMonthlyLimitUsd(groupIn.MonthlyLimitUSD).
 		SetHideUsdQuota(groupIn.HideUSDQuota).
+		SetQuotaWeights(nonNilQuotaWeights(groupIn.QuotaWeights)).
+		SetPlatformSubLimits(nonNilPlatformSubLimits(groupIn.PlatformSubLimits)).
 		SetAllowImageGeneration(groupIn.AllowImageGeneration).
 		SetAllowBatchImageGeneration(groupIn.AllowBatchImageGeneration).
 		SetImageCountBilling(groupIn.ImageCountBilling).

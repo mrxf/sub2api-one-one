@@ -15,6 +15,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/ent/usersubscription"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 // UserSubscriptionCreate is the builder for creating a UserSubscription entity.
@@ -217,6 +218,12 @@ func (_c *UserSubscriptionCreate) SetNillableMonthlyUsageUsd(v *float64) *UserSu
 	return _c
 }
 
+// SetPlatformUsage sets the "platform_usage" field.
+func (_c *UserSubscriptionCreate) SetPlatformUsage(v domain.SubscriptionPlatformUsageMap) *UserSubscriptionCreate {
+	_c.mutation.SetPlatformUsage(v)
+	return _c
+}
+
 // SetAssignedBy sets the "assigned_by" field.
 func (_c *UserSubscriptionCreate) SetAssignedBy(v int64) *UserSubscriptionCreate {
 	_c.mutation.SetAssignedBy(v)
@@ -374,6 +381,10 @@ func (_c *UserSubscriptionCreate) defaults() error {
 		v := usersubscription.DefaultMonthlyUsageUsd
 		_c.mutation.SetMonthlyUsageUsd(v)
 	}
+	if _, ok := _c.mutation.PlatformUsage(); !ok {
+		v := usersubscription.DefaultPlatformUsage
+		_c.mutation.SetPlatformUsage(v)
+	}
 	if _, ok := _c.mutation.AssignedAt(); !ok {
 		if usersubscription.DefaultAssignedAt == nil {
 			return fmt.Errorf("ent: uninitialized usersubscription.DefaultAssignedAt (forgotten import ent/runtime?)")
@@ -515,6 +526,10 @@ func (_c *UserSubscriptionCreate) createSpec() (*UserSubscription, *sqlgraph.Cre
 	if value, ok := _c.mutation.MonthlyUsageUsd(); ok {
 		_spec.SetField(usersubscription.FieldMonthlyUsageUsd, field.TypeFloat64, value)
 		_node.MonthlyUsageUsd = value
+	}
+	if value, ok := _c.mutation.PlatformUsage(); ok {
+		_spec.SetField(usersubscription.FieldPlatformUsage, field.TypeJSON, value)
+		_node.PlatformUsage = value
 	}
 	if value, ok := _c.mutation.AssignedAt(); ok {
 		_spec.SetField(usersubscription.FieldAssignedAt, field.TypeTime, value)
@@ -874,6 +889,24 @@ func (u *UserSubscriptionUpsert) UpdateMonthlyUsageUsd() *UserSubscriptionUpsert
 // AddMonthlyUsageUsd adds v to the "monthly_usage_usd" field.
 func (u *UserSubscriptionUpsert) AddMonthlyUsageUsd(v float64) *UserSubscriptionUpsert {
 	u.Add(usersubscription.FieldMonthlyUsageUsd, v)
+	return u
+}
+
+// SetPlatformUsage sets the "platform_usage" field.
+func (u *UserSubscriptionUpsert) SetPlatformUsage(v domain.SubscriptionPlatformUsageMap) *UserSubscriptionUpsert {
+	u.Set(usersubscription.FieldPlatformUsage, v)
+	return u
+}
+
+// UpdatePlatformUsage sets the "platform_usage" field to the value that was provided on create.
+func (u *UserSubscriptionUpsert) UpdatePlatformUsage() *UserSubscriptionUpsert {
+	u.SetExcluded(usersubscription.FieldPlatformUsage)
+	return u
+}
+
+// ClearPlatformUsage clears the value of the "platform_usage" field.
+func (u *UserSubscriptionUpsert) ClearPlatformUsage() *UserSubscriptionUpsert {
+	u.SetNull(usersubscription.FieldPlatformUsage)
 	return u
 }
 
@@ -1240,6 +1273,27 @@ func (u *UserSubscriptionUpsertOne) AddMonthlyUsageUsd(v float64) *UserSubscript
 func (u *UserSubscriptionUpsertOne) UpdateMonthlyUsageUsd() *UserSubscriptionUpsertOne {
 	return u.Update(func(s *UserSubscriptionUpsert) {
 		s.UpdateMonthlyUsageUsd()
+	})
+}
+
+// SetPlatformUsage sets the "platform_usage" field.
+func (u *UserSubscriptionUpsertOne) SetPlatformUsage(v domain.SubscriptionPlatformUsageMap) *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetPlatformUsage(v)
+	})
+}
+
+// UpdatePlatformUsage sets the "platform_usage" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertOne) UpdatePlatformUsage() *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdatePlatformUsage()
+	})
+}
+
+// ClearPlatformUsage clears the value of the "platform_usage" field.
+func (u *UserSubscriptionUpsertOne) ClearPlatformUsage() *UserSubscriptionUpsertOne {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.ClearPlatformUsage()
 	})
 }
 
@@ -1780,6 +1834,27 @@ func (u *UserSubscriptionUpsertBulk) AddMonthlyUsageUsd(v float64) *UserSubscrip
 func (u *UserSubscriptionUpsertBulk) UpdateMonthlyUsageUsd() *UserSubscriptionUpsertBulk {
 	return u.Update(func(s *UserSubscriptionUpsert) {
 		s.UpdateMonthlyUsageUsd()
+	})
+}
+
+// SetPlatformUsage sets the "platform_usage" field.
+func (u *UserSubscriptionUpsertBulk) SetPlatformUsage(v domain.SubscriptionPlatformUsageMap) *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.SetPlatformUsage(v)
+	})
+}
+
+// UpdatePlatformUsage sets the "platform_usage" field to the value that was provided on create.
+func (u *UserSubscriptionUpsertBulk) UpdatePlatformUsage() *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.UpdatePlatformUsage()
+	})
+}
+
+// ClearPlatformUsage clears the value of the "platform_usage" field.
+func (u *UserSubscriptionUpsertBulk) ClearPlatformUsage() *UserSubscriptionUpsertBulk {
+	return u.Update(func(s *UserSubscriptionUpsert) {
+		s.ClearPlatformUsage()
 	})
 }
 

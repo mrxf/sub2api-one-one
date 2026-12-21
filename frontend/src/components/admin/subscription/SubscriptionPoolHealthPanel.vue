@@ -224,6 +224,27 @@
                     {{ item.healthy_accounts > 0 ? `${item.seats_per_healthy_account.toFixed(2)}x` : '∞' }}
                   </span>
                 </div>
+                <div
+                  v-if="item.platform_breakdown && item.platform_breakdown.length > 0"
+                  class="mt-1.5 flex flex-wrap gap-1"
+                >
+                  <span
+                    v-for="pb in item.platform_breakdown"
+                    :key="pb.platform"
+                    class="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium"
+                    :class="
+                      pb.total_accounts > 0 && pb.healthy_accounts === 0
+                        ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-800/70 dark:bg-red-950/40 dark:text-red-300'
+                        : 'border-gray-200 bg-gray-50 text-gray-700 dark:border-dark-700 dark:bg-dark-800 dark:text-gray-300'
+                    "
+                  >
+                    <span>{{ platformDisplayLabel(pb.platform) }}</span>
+                    <span class="tabular-nums">{{ pb.healthy_accounts }}/{{ pb.total_accounts }}</span>
+                    <span v-if="pb.weekly_share_pct > 0" class="text-gray-400 dark:text-dark-400">
+                      · {{ pb.weekly_share_pct.toFixed(0) }}%
+                    </span>
+                  </span>
+                </div>
               </td>
               <td class="px-4 py-2.5">
                 <span
@@ -276,6 +297,21 @@ async function loadPoolHealth() {
     console.error('Failed to load subscription pool health:', error)
   } finally {
     loading.value = false
+  }
+}
+
+function platformDisplayLabel(platform: string): string {
+  switch (platform) {
+    case 'anthropic':
+      return 'Claude'
+    case 'openai':
+      return 'GPT'
+    case 'gemini':
+      return 'Gemini'
+    case 'antigravity':
+      return 'Antigravity'
+    default:
+      return platform
   }
 }
 

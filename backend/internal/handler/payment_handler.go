@@ -143,11 +143,13 @@ func (h *PaymentHandler) GetCheckoutInfo(c *gin.Context) {
 			FiveHourLimitUSD: fiveHourLimit,
 			DailyLimitUSD:    dailyLimit,
 			WeeklyLimitUSD:   weeklyLimit, MonthlyLimitUSD: monthlyLimit,
-			HideUSDQuota:     gi.HideUSDQuota,
-			HasFiveHourLimit: gi.FiveHourLimitUSD != nil && *gi.FiveHourLimitUSD > 0,
-			HasWeeklyLimit:   gi.WeeklyLimitUSD != nil && *gi.WeeklyLimitUSD > 0,
-			ModelScopes:      gi.ModelScopes,
-			Name:             p.Name, Description: p.Description, Price: p.Price, OriginalPrice: p.OriginalPrice,
+			HideUSDQuota:         gi.HideUSDQuota,
+			HasFiveHourLimit:     gi.FiveHourLimitUSD != nil && *gi.FiveHourLimitUSD > 0,
+			HasWeeklyLimit:       gi.WeeklyLimitUSD != nil && *gi.WeeklyLimitUSD > 0,
+			HasPlatformSubLimits: gi.HasPlatformSubLimits,
+			IncludedPlatforms:    gi.IncludedPlatforms,
+			ModelScopes:          gi.ModelScopes,
+			Name:                 p.Name, Description: p.Description, Price: p.Price, OriginalPrice: p.OriginalPrice,
 			Currency:     p.Currency,
 			ValidityDays: p.ValidityDays, ValidityUnit: p.ValidityUnit, Features: parseFeatures(p.Features),
 			ProductName: p.ProductName,
@@ -194,32 +196,34 @@ type checkoutInfoResponse struct {
 }
 
 type checkoutPlan struct {
-	ID                 int64    `json:"id"`
-	GroupID            int64    `json:"group_id"`
-	GroupPlatform      string   `json:"group_platform"`
-	GroupName          string   `json:"group_name"`
-	RateMultiplier     float64  `json:"rate_multiplier"`
-	PeakRateEnabled    bool     `json:"peak_rate_enabled"`
-	PeakStart          string   `json:"peak_start"`
-	PeakEnd            string   `json:"peak_end"`
-	PeakRateMultiplier float64  `json:"peak_rate_multiplier"`
-	FiveHourLimitUSD   *float64 `json:"five_hour_limit_usd"`
-	DailyLimitUSD      *float64 `json:"daily_limit_usd"`
-	WeeklyLimitUSD     *float64 `json:"weekly_limit_usd"`
-	MonthlyLimitUSD    *float64 `json:"monthly_limit_usd"`
-	HideUSDQuota       bool     `json:"hide_usd_quota"`
-	HasFiveHourLimit   bool     `json:"has_five_hour_limit"`
-	HasWeeklyLimit     bool     `json:"has_weekly_limit"`
-	ModelScopes        []string `json:"supported_model_scopes"`
-	Name               string   `json:"name"`
-	Description        string   `json:"description"`
-	Price              float64  `json:"price"`
-	OriginalPrice      *float64 `json:"original_price,omitempty"`
-	Currency           string   `json:"currency,omitempty"`
-	ValidityDays       int      `json:"validity_days"`
-	ValidityUnit       string   `json:"validity_unit"`
-	Features           []string `json:"features"`
-	ProductName        string   `json:"product_name"`
+	ID                   int64    `json:"id"`
+	GroupID              int64    `json:"group_id"`
+	GroupPlatform        string   `json:"group_platform"`
+	GroupName            string   `json:"group_name"`
+	RateMultiplier       float64  `json:"rate_multiplier"`
+	PeakRateEnabled      bool     `json:"peak_rate_enabled"`
+	PeakStart            string   `json:"peak_start"`
+	PeakEnd              string   `json:"peak_end"`
+	PeakRateMultiplier   float64  `json:"peak_rate_multiplier"`
+	FiveHourLimitUSD     *float64 `json:"five_hour_limit_usd"`
+	DailyLimitUSD        *float64 `json:"daily_limit_usd"`
+	WeeklyLimitUSD       *float64 `json:"weekly_limit_usd"`
+	MonthlyLimitUSD      *float64 `json:"monthly_limit_usd"`
+	HideUSDQuota         bool     `json:"hide_usd_quota"`
+	HasFiveHourLimit     bool     `json:"has_five_hour_limit"`
+	HasWeeklyLimit       bool     `json:"has_weekly_limit"`
+	HasPlatformSubLimits bool     `json:"has_platform_sub_limits,omitempty"`
+	IncludedPlatforms    []string `json:"included_platforms,omitempty"`
+	ModelScopes          []string `json:"supported_model_scopes"`
+	Name                 string   `json:"name"`
+	Description          string   `json:"description"`
+	Price                float64  `json:"price"`
+	OriginalPrice        *float64 `json:"original_price,omitempty"`
+	Currency             string   `json:"currency,omitempty"`
+	ValidityDays         int      `json:"validity_days"`
+	ValidityUnit         string   `json:"validity_unit"`
+	Features             []string `json:"features"`
+	ProductName          string   `json:"product_name"`
 }
 
 // parseFeatures splits a newline-separated features string into a string slice.

@@ -244,6 +244,17 @@ export interface SubscriptionPoolHealthSummary {
   critical_groups: number
 }
 
+export interface SubscriptionPoolPlatformHealth {
+  platform: string
+  total_accounts: number
+  healthy_accounts: number
+  rate_limited_accounts: number
+  error_accounts: number
+  actual_five_hour_used_usd: number
+  actual_weekly_used_usd: number
+  weekly_share_pct: number
+}
+
 export interface SubscriptionPoolGroupHealth {
   group_id: number
   group_name: string
@@ -264,6 +275,7 @@ export interface SubscriptionPoolGroupHealth {
   rate_limited_accounts: number
   error_accounts: number
   seats_per_healthy_account: number
+  platform_breakdown?: SubscriptionPoolPlatformHealth[]
   health_level: 'healthy' | 'warning' | 'critical'
   alert_reasons: string[]
 }

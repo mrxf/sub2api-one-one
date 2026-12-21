@@ -16,6 +16,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/ent/usagelog"
 	"github.com/Wei-Shaw/sub2api/ent/user"
 	"github.com/Wei-Shaw/sub2api/ent/usersubscription"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 // UserSubscriptionUpdate is the builder for updating UserSubscription entities.
@@ -288,6 +289,18 @@ func (_u *UserSubscriptionUpdate) SetNillableMonthlyUsageUsd(v *float64) *UserSu
 // AddMonthlyUsageUsd adds value to the "monthly_usage_usd" field.
 func (_u *UserSubscriptionUpdate) AddMonthlyUsageUsd(v float64) *UserSubscriptionUpdate {
 	_u.mutation.AddMonthlyUsageUsd(v)
+	return _u
+}
+
+// SetPlatformUsage sets the "platform_usage" field.
+func (_u *UserSubscriptionUpdate) SetPlatformUsage(v domain.SubscriptionPlatformUsageMap) *UserSubscriptionUpdate {
+	_u.mutation.SetPlatformUsage(v)
+	return _u
+}
+
+// ClearPlatformUsage clears the value of the "platform_usage" field.
+func (_u *UserSubscriptionUpdate) ClearPlatformUsage() *UserSubscriptionUpdate {
+	_u.mutation.ClearPlatformUsage()
 	return _u
 }
 
@@ -568,6 +581,12 @@ func (_u *UserSubscriptionUpdate) sqlSave(ctx context.Context) (_node int, err e
 	}
 	if value, ok := _u.mutation.AddedMonthlyUsageUsd(); ok {
 		_spec.AddField(usersubscription.FieldMonthlyUsageUsd, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.PlatformUsage(); ok {
+		_spec.SetField(usersubscription.FieldPlatformUsage, field.TypeJSON, value)
+	}
+	if _u.mutation.PlatformUsageCleared() {
+		_spec.ClearField(usersubscription.FieldPlatformUsage, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.AssignedAt(); ok {
 		_spec.SetField(usersubscription.FieldAssignedAt, field.TypeTime, value)
@@ -990,6 +1009,18 @@ func (_u *UserSubscriptionUpdateOne) AddMonthlyUsageUsd(v float64) *UserSubscrip
 	return _u
 }
 
+// SetPlatformUsage sets the "platform_usage" field.
+func (_u *UserSubscriptionUpdateOne) SetPlatformUsage(v domain.SubscriptionPlatformUsageMap) *UserSubscriptionUpdateOne {
+	_u.mutation.SetPlatformUsage(v)
+	return _u
+}
+
+// ClearPlatformUsage clears the value of the "platform_usage" field.
+func (_u *UserSubscriptionUpdateOne) ClearPlatformUsage() *UserSubscriptionUpdateOne {
+	_u.mutation.ClearPlatformUsage()
+	return _u
+}
+
 // SetAssignedBy sets the "assigned_by" field.
 func (_u *UserSubscriptionUpdateOne) SetAssignedBy(v int64) *UserSubscriptionUpdateOne {
 	_u.mutation.SetAssignedBy(v)
@@ -1297,6 +1328,12 @@ func (_u *UserSubscriptionUpdateOne) sqlSave(ctx context.Context) (_node *UserSu
 	}
 	if value, ok := _u.mutation.AddedMonthlyUsageUsd(); ok {
 		_spec.AddField(usersubscription.FieldMonthlyUsageUsd, field.TypeFloat64, value)
+	}
+	if value, ok := _u.mutation.PlatformUsage(); ok {
+		_spec.SetField(usersubscription.FieldPlatformUsage, field.TypeJSON, value)
+	}
+	if _u.mutation.PlatformUsageCleared() {
+		_spec.ClearField(usersubscription.FieldPlatformUsage, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.AssignedAt(); ok {
 		_spec.SetField(usersubscription.FieldAssignedAt, field.TypeTime, value)

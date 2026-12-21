@@ -1345,6 +1345,26 @@ func HideUsdQuotaNEQ(v bool) predicate.Group {
 	return predicate.Group(sql.FieldNEQ(FieldHideUsdQuota, v))
 }
 
+// QuotaWeightsIsNil applies the IsNil predicate on the "quota_weights" field.
+func QuotaWeightsIsNil() predicate.Group {
+	return predicate.Group(sql.FieldIsNull(FieldQuotaWeights))
+}
+
+// QuotaWeightsNotNil applies the NotNil predicate on the "quota_weights" field.
+func QuotaWeightsNotNil() predicate.Group {
+	return predicate.Group(sql.FieldNotNull(FieldQuotaWeights))
+}
+
+// PlatformSubLimitsIsNil applies the IsNil predicate on the "platform_sub_limits" field.
+func PlatformSubLimitsIsNil() predicate.Group {
+	return predicate.Group(sql.FieldIsNull(FieldPlatformSubLimits))
+}
+
+// PlatformSubLimitsNotNil applies the NotNil predicate on the "platform_sub_limits" field.
+func PlatformSubLimitsNotNil() predicate.Group {
+	return predicate.Group(sql.FieldNotNull(FieldPlatformSubLimits))
+}
+
 // DefaultValidityDaysEQ applies the EQ predicate on the "default_validity_days" field.
 func DefaultValidityDaysEQ(v int) predicate.Group {
 	return predicate.Group(sql.FieldEQ(FieldDefaultValidityDays, v))

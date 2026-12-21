@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -72,6 +73,10 @@ type usageLogBestEffortWriter interface {
 	CreateBestEffort(ctx context.Context, log *UsageLog) error
 }
 
+type subscriptionPlatformUsageIncrementer interface {
+	IncrementUsageForPlatform(ctx context.Context, id int64, platform string, costUSD float64) error
+}
+
 // postUsageBillingParams 统一扣费所需的参数
 type postUsageBillingParams struct {
 	Cost                  *CostBreakdown
@@ -85,6 +90,7 @@ type postUsageBillingParams struct {
 	AccountRateMultiplier float64
 	APIKeyService         APIKeyQuotaUpdater
 	Platform              string // 来自 APIKey 关联 Group 的平台标识
+	SubscriptionPlatform  string // 归一化后的订阅平台家族（如 anthropic/openai/gemini），用于按平台子上限追踪
 	// SimpleModeKeyRateLimitOnly opts the request into the simple-mode billing
 	// path that records only API-key 5h/1d/7d window usage. It must not trigger
 	// balance, subscription, account, platform, or lifetime-key-quota effects.
@@ -171,7 +177,17 @@ func postUsageBilling(ctx context.Context, p *postUsageBillingParams, deps *bill
 			// Subscription usage tracked by ActualCost so group rate multiplier
 			// consumes the quota at the expected speed.
 			if cost.ActualCost > 0 {
-				if err := deps.userSubRepo.IncrementUsage(billingCtx, p.Subscription.ID, cost.ActualCost); err != nil {
+				var err error
+				if p.SubscriptionPlatform != "" {
+					if inc, ok := deps.userSubRepo.(subscriptionPlatformUsageIncrementer); ok {
+						err = inc.IncrementUsageForPlatform(billingCtx, p.Subscription.ID, p.SubscriptionPlatform, cost.ActualCost)
+					} else {
+						err = deps.userSubRepo.IncrementUsage(billingCtx, p.Subscription.ID, cost.ActualCost)
+					}
+				} else {
+					err = deps.userSubRepo.IncrementUsage(billingCtx, p.Subscription.ID, cost.ActualCost)
+				}
+				if err != nil {
 					slog.Error("increment subscription usage failed", "subscription_id", p.Subscription.ID, "error", err)
 				}
 			}
@@ -354,6 +370,7 @@ func buildUsageBillingCommand(requestID string, usageLog *UsageLog, p *postUsage
 		if p.IsSubscriptionBill && p.Subscription != nil && p.Cost.TotalCost > 0 {
 			cmd.SubscriptionID = &p.Subscription.ID
 			cmd.SubscriptionCost = p.Cost.ActualCost
+			cmd.SubscriptionPlatform = p.SubscriptionPlatform
 		} else if p.Cost.ActualCost > 0 {
 			cmd.BalanceCost = p.Cost.ActualCost
 		}
@@ -449,7 +466,7 @@ func finalizePostUsageBilling(ctx context.Context, p *postUsageBillingParams, de
 
 	if p.IsSubscriptionBill {
 		if p.Cost.ActualCost > 0 && p.User != nil && p.APIKey != nil && p.APIKey.GroupID != nil {
-			deps.billingCacheService.QueueUpdateSubscriptionUsage(p.User.ID, *p.APIKey.GroupID, p.Cost.ActualCost)
+			deps.billingCacheService.QueueUpdateSubscriptionPlatformUsage(p.User.ID, *p.APIKey.GroupID, p.SubscriptionPlatform, p.Cost.ActualCost)
 		}
 	} else if p.Cost.ActualCost > 0 && p.User != nil {
 		syncBalanceCacheAfterDeduction(ctx, p, deps, result)
@@ -858,8 +875,12 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		cacheTTLOverridden = (result.Usage.CacheCreation5mTokens + result.Usage.CacheCreation1hTokens) > 0
 	}
 
-	multiplier, imageMultiplier, pricingAt := s.recordUsageMultipliers(ctx, apiKey, user, input.PricingAt)
+	baseTokenMultiplier, imageMultiplier, pricingAt := s.recordUsageMultipliers(ctx, apiKey, user, input.PricingAt)
 	billingModel := s.recordUsageBillingModel(ctx, apiKey, account, result, input.ChannelUsageFields)
+	multiplier := baseTokenMultiplier
+	if apiKey != nil && apiKey.Group != nil {
+		multiplier = baseTokenMultiplier * apiKey.Group.ResolveQuotaWeight(quotaPlatform, billingModel)
+	}
 	cacheStorageCost := s.cacheStorageCost(result, billingModel)
 
 	// 确定 RequestedModel（渠道映射前的原始模型）
@@ -882,12 +903,17 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	); responseModel != "" && !strings.EqualFold(responseModel, strings.TrimSpace(billingModel)) {
 		if identified, responseChannelPriced := s.hasIdentifiedResponseModelPricing(ctx, responseModel, apiKey); identified &&
 			(!accountServesHostedModels(account) || !strings.Contains(strings.ToLower(responseModel), "claude") || responseChannelPriced) {
-			responseCost := s.calculateRecordUsageCost(ctx, result, apiKey, responseModel, multiplier, imageMultiplier, pricingAt)
+			responseMultiplier := baseTokenMultiplier
+			if apiKey != nil && apiKey.Group != nil {
+				responseMultiplier = baseTokenMultiplier * apiKey.Group.ResolveQuotaWeight(quotaPlatform, responseModel)
+			}
+			responseCost := s.calculateRecordUsageCost(ctx, result, apiKey, responseModel, responseMultiplier, imageMultiplier, pricingAt)
 			baselineChannelPriced := s.resolveChannelPricing(ctx, billingModel, apiKey) != nil
 			if responseModelBillingAdoptable(cost, responseCost, baselineChannelPriced, responseChannelPriced) {
 				// billingModel 到此为止只是定价查表的入参，后续流程只消费 cost，
 				// 因此这里不改写它，改由日志记录实际生效的计费基准。
 				logResponseModelBillingApplied("service.gateway", account, result.RequestID, billingModel, responseModel, cost, responseCost)
+				multiplier = responseMultiplier
 				cost = responseCost
 			}
 		}
@@ -946,6 +972,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		AccountRateMultiplier:      accountRateMultiplier,
 		APIKeyService:              input.APIKeyService,
 		Platform:                   quotaPlatform,
+		SubscriptionPlatform:       domain.SubscriptionQuotaFamily(quotaPlatform, billingModel),
 		SimpleModeKeyRateLimitOnly: simpleModeKeyRateLimitOnly,
 	}, s.billingDeps(), s.usageBillingRepo)
 
@@ -1077,6 +1104,16 @@ func (s *GatewayService) QuoteUsageCost(ctx context.Context, input *RecordUsageI
 	}
 	multiplier, imageMultiplier, pricingAt := s.recordUsageMultipliers(ctx, input.APIKey, user, input.PricingAt)
 	billingModel := s.recordUsageBillingModel(ctx, input.APIKey, input.Account, input.Result, input.ChannelUsageFields)
+	quotaPlatform := input.QuotaPlatform
+	if quotaPlatform == "" {
+		quotaPlatform = PlatformFromAPIKey(input.APIKey)
+		if quotaPlatform == PlatformComposite && input.Account != nil {
+			quotaPlatform = input.Account.Platform
+		}
+	}
+	if input.APIKey != nil && input.APIKey.Group != nil {
+		multiplier *= input.APIKey.Group.ResolveQuotaWeight(quotaPlatform, billingModel)
+	}
 	cost := s.calculateRecordUsageCost(ctx, input.Result, input.APIKey, billingModel, multiplier, imageMultiplier, pricingAt)
 	if cost == nil {
 		return 0

@@ -365,6 +365,36 @@ func (_u *GroupUpdate) SetNillableHideUsdQuota(v *bool) *GroupUpdate {
 	return _u
 }
 
+// SetQuotaWeights sets the "quota_weights" field.
+func (_u *GroupUpdate) SetQuotaWeights(v []domain.GroupQuotaWeight) *GroupUpdate {
+	_u.mutation.SetQuotaWeights(v)
+	return _u
+}
+
+// AppendQuotaWeights appends value to the "quota_weights" field.
+func (_u *GroupUpdate) AppendQuotaWeights(v []domain.GroupQuotaWeight) *GroupUpdate {
+	_u.mutation.AppendQuotaWeights(v)
+	return _u
+}
+
+// ClearQuotaWeights clears the value of the "quota_weights" field.
+func (_u *GroupUpdate) ClearQuotaWeights() *GroupUpdate {
+	_u.mutation.ClearQuotaWeights()
+	return _u
+}
+
+// SetPlatformSubLimits sets the "platform_sub_limits" field.
+func (_u *GroupUpdate) SetPlatformSubLimits(v domain.GroupPlatformSubLimits) *GroupUpdate {
+	_u.mutation.SetPlatformSubLimits(v)
+	return _u
+}
+
+// ClearPlatformSubLimits clears the value of the "platform_sub_limits" field.
+func (_u *GroupUpdate) ClearPlatformSubLimits() *GroupUpdate {
+	_u.mutation.ClearPlatformSubLimits()
+	return _u
+}
+
 // SetDefaultValidityDays sets the "default_validity_days" field.
 func (_u *GroupUpdate) SetDefaultValidityDays(v int) *GroupUpdate {
 	_u.mutation.ResetDefaultValidityDays()
@@ -1734,6 +1764,23 @@ func (_u *GroupUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.HideUsdQuota(); ok {
 		_spec.SetField(group.FieldHideUsdQuota, field.TypeBool, value)
 	}
+	if value, ok := _u.mutation.QuotaWeights(); ok {
+		_spec.SetField(group.FieldQuotaWeights, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedQuotaWeights(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, group.FieldQuotaWeights, value)
+		})
+	}
+	if _u.mutation.QuotaWeightsCleared() {
+		_spec.ClearField(group.FieldQuotaWeights, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.PlatformSubLimits(); ok {
+		_spec.SetField(group.FieldPlatformSubLimits, field.TypeJSON, value)
+	}
+	if _u.mutation.PlatformSubLimitsCleared() {
+		_spec.ClearField(group.FieldPlatformSubLimits, field.TypeJSON)
+	}
 	if value, ok := _u.mutation.DefaultValidityDays(); ok {
 		_spec.SetField(group.FieldDefaultValidityDays, field.TypeInt, value)
 	}
@@ -2652,6 +2699,36 @@ func (_u *GroupUpdateOne) SetNillableHideUsdQuota(v *bool) *GroupUpdateOne {
 	if v != nil {
 		_u.SetHideUsdQuota(*v)
 	}
+	return _u
+}
+
+// SetQuotaWeights sets the "quota_weights" field.
+func (_u *GroupUpdateOne) SetQuotaWeights(v []domain.GroupQuotaWeight) *GroupUpdateOne {
+	_u.mutation.SetQuotaWeights(v)
+	return _u
+}
+
+// AppendQuotaWeights appends value to the "quota_weights" field.
+func (_u *GroupUpdateOne) AppendQuotaWeights(v []domain.GroupQuotaWeight) *GroupUpdateOne {
+	_u.mutation.AppendQuotaWeights(v)
+	return _u
+}
+
+// ClearQuotaWeights clears the value of the "quota_weights" field.
+func (_u *GroupUpdateOne) ClearQuotaWeights() *GroupUpdateOne {
+	_u.mutation.ClearQuotaWeights()
+	return _u
+}
+
+// SetPlatformSubLimits sets the "platform_sub_limits" field.
+func (_u *GroupUpdateOne) SetPlatformSubLimits(v domain.GroupPlatformSubLimits) *GroupUpdateOne {
+	_u.mutation.SetPlatformSubLimits(v)
+	return _u
+}
+
+// ClearPlatformSubLimits clears the value of the "platform_sub_limits" field.
+func (_u *GroupUpdateOne) ClearPlatformSubLimits() *GroupUpdateOne {
+	_u.mutation.ClearPlatformSubLimits()
 	return _u
 }
 
@@ -4053,6 +4130,23 @@ func (_u *GroupUpdateOne) sqlSave(ctx context.Context) (_node *Group, err error)
 	}
 	if value, ok := _u.mutation.HideUsdQuota(); ok {
 		_spec.SetField(group.FieldHideUsdQuota, field.TypeBool, value)
+	}
+	if value, ok := _u.mutation.QuotaWeights(); ok {
+		_spec.SetField(group.FieldQuotaWeights, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedQuotaWeights(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, group.FieldQuotaWeights, value)
+		})
+	}
+	if _u.mutation.QuotaWeightsCleared() {
+		_spec.ClearField(group.FieldQuotaWeights, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.PlatformSubLimits(); ok {
+		_spec.SetField(group.FieldPlatformSubLimits, field.TypeJSON, value)
+	}
+	if _u.mutation.PlatformSubLimitsCleared() {
+		_spec.ClearField(group.FieldPlatformSubLimits, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.DefaultValidityDays(); ok {
 		_spec.SetField(group.FieldDefaultValidityDays, field.TypeInt, value)

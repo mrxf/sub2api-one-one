@@ -8,6 +8,7 @@ import (
 	dbent "github.com/Wei-Shaw/sub2api/ent"
 	"github.com/Wei-Shaw/sub2api/ent/group"
 	"github.com/Wei-Shaw/sub2api/ent/subscriptionplan"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/payment"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 )
@@ -75,22 +76,73 @@ func validatePlanPatch(req UpdatePlanRequest) error {
 
 // PlanGroupInfo holds the group details needed for subscription plan display.
 type PlanGroupInfo struct {
-	Platform           string   `json:"platform"`
-	Name               string   `json:"name"`
-	RateMultiplier     float64  `json:"rate_multiplier"`
-	PeakRateEnabled    bool     `json:"peak_rate_enabled"`
-	PeakStart          string   `json:"peak_start"`
-	PeakEnd            string   `json:"peak_end"`
-	PeakRateMultiplier float64  `json:"peak_rate_multiplier"`
-	FiveHourLimitUSD   *float64 `json:"five_hour_limit_usd"`
-	DailyLimitUSD      *float64 `json:"daily_limit_usd"`
-	WeeklyLimitUSD     *float64 `json:"weekly_limit_usd"`
-	MonthlyLimitUSD    *float64 `json:"monthly_limit_usd"`
-	HideUSDQuota       bool     `json:"hide_usd_quota"`
-	ModelScopes        []string `json:"supported_model_scopes"`
+	Platform             string   `json:"platform"`
+	Name                 string   `json:"name"`
+	RateMultiplier       float64  `json:"rate_multiplier"`
+	PeakRateEnabled      bool     `json:"peak_rate_enabled"`
+	PeakStart            string   `json:"peak_start"`
+	PeakEnd              string   `json:"peak_end"`
+	PeakRateMultiplier   float64  `json:"peak_rate_multiplier"`
+	FiveHourLimitUSD     *float64 `json:"five_hour_limit_usd"`
+	DailyLimitUSD        *float64 `json:"daily_limit_usd"`
+	WeeklyLimitUSD       *float64 `json:"weekly_limit_usd"`
+	MonthlyLimitUSD      *float64 `json:"monthly_limit_usd"`
+	HideUSDQuota         bool     `json:"hide_usd_quota"`
+	HasPlatformSubLimits bool     `json:"has_platform_sub_limits,omitempty"`
+	IncludedPlatforms    []string `json:"included_platforms,omitempty"`
+	ModelScopes          []string `json:"supported_model_scopes"`
 
 	// 不对外输出；handler 按请求语言用它换出 Name 的译文。
 	I18n GroupI18n `json:"-"`
+}
+
+func inferCompositeIncludedPlatforms(g *dbent.Group) []string {
+	if g == nil || g.Platform != PlatformComposite {
+		return nil
+	}
+	seen := make(map[string]struct{}, 4)
+	addFamily := func(p string) {
+		p = strings.ToLower(strings.TrimSpace(p))
+		if p == "" || p == PlatformComposite {
+			return
+		}
+		if p == PlatformAntigravity {
+			seen[PlatformAnthropic] = struct{}{}
+			seen[PlatformGemini] = struct{}{}
+			return
+		}
+		seen[p] = struct{}{}
+	}
+	for _, ag := range g.Edges.AccountGroups {
+		if ag.Edges.Account != nil && ag.Edges.Account.Status == StatusActive {
+			addFamily(ag.Edges.Account.Platform)
+		}
+	}
+	for _, w := range g.QuotaWeights {
+		if fam := domain.SubscriptionQuotaFamily(w.Platform, w.ModelPattern); fam != "" {
+			addFamily(fam)
+		}
+	}
+	for fam, cfg := range g.PlatformSubLimits {
+		if cfg.HasAnyRatio() {
+			addFamily(fam)
+		}
+	}
+	if len(seen) == 0 {
+		return []string{PlatformAnthropic, PlatformOpenAI, PlatformGemini}
+	}
+	order := []string{PlatformAnthropic, PlatformOpenAI, PlatformGemini, PlatformGrok}
+	out := make([]string, 0, len(seen))
+	for _, p := range order {
+		if _, ok := seen[p]; ok {
+			out = append(out, p)
+			delete(seen, p)
+		}
+	}
+	for p := range seen {
+		out = append(out, p)
+	}
+	return out
 }
 
 // GetGroupInfoMap returns a map of group_id → PlanGroupInfo for the given plans.
@@ -106,27 +158,41 @@ func (s *PaymentConfigService) GetGroupInfoMap(ctx context.Context, plans []*dbe
 	if len(ids) == 0 {
 		return nil
 	}
-	groups, err := s.entClient.Group.Query().Where(group.IDIn(ids...)).All(ctx)
+	groups, err := s.entClient.Group.Query().
+		Where(group.IDIn(ids...)).
+		WithAccountGroups(func(agq *dbent.AccountGroupQuery) {
+			agq.WithAccount()
+		}).
+		All(ctx)
 	if err != nil {
 		return nil
 	}
 	m := make(map[int64]PlanGroupInfo, len(groups))
 	for _, g := range groups {
+		hasSubLimits := false
+		for _, cfg := range g.PlatformSubLimits {
+			if cfg.HasAnyRatio() {
+				hasSubLimits = true
+				break
+			}
+		}
 		m[int64(g.ID)] = PlanGroupInfo{
-			Platform:           g.Platform,
-			Name:               g.Name,
-			RateMultiplier:     g.RateMultiplier,
-			PeakRateEnabled:    g.PeakRateEnabled,
-			PeakStart:          g.PeakStart,
-			PeakEnd:            g.PeakEnd,
-			PeakRateMultiplier: g.PeakRateMultiplier,
-			FiveHourLimitUSD:   g.FiveHourLimitUsd,
-			DailyLimitUSD:      g.DailyLimitUsd,
-			WeeklyLimitUSD:     g.WeeklyLimitUsd,
-			MonthlyLimitUSD:    g.MonthlyLimitUsd,
-			HideUSDQuota:       g.HideUsdQuota,
-			ModelScopes:        g.SupportedModelScopes,
-			I18n:               g.I18n,
+			Platform:             g.Platform,
+			Name:                 g.Name,
+			RateMultiplier:       g.RateMultiplier,
+			PeakRateEnabled:      g.PeakRateEnabled,
+			PeakStart:            g.PeakStart,
+			PeakEnd:              g.PeakEnd,
+			PeakRateMultiplier:   g.PeakRateMultiplier,
+			FiveHourLimitUSD:     g.FiveHourLimitUsd,
+			DailyLimitUSD:        g.DailyLimitUsd,
+			WeeklyLimitUSD:       g.WeeklyLimitUsd,
+			MonthlyLimitUSD:      g.MonthlyLimitUsd,
+			HideUSDQuota:         g.HideUsdQuota,
+			HasPlatformSubLimits: hasSubLimits,
+			IncludedPlatforms:    inferCompositeIncludedPlatforms(g),
+			ModelScopes:          g.SupportedModelScopes,
+			I18n:                 g.I18n,
 		}
 	}
 	return m

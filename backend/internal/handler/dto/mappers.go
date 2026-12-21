@@ -2,10 +2,12 @@
 package dto
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/service"
 )
 
@@ -166,6 +168,8 @@ func GroupFromServiceAdmin(g *service.Group) *AdminGroup {
 		ModelAllowlist:              g.ModelAllowlist,
 		CodexModelsManifestConfig:   g.CodexModelsManifestConfig,
 		SupportedModelScopes:        g.SupportedModelScopes,
+		QuotaWeights:                g.QuotaWeights,
+		PlatformSubLimits:           g.PlatformSubLimits,
 		AccountCount:                g.AccountCount,
 		ActiveAccountCount:          g.ActiveAccountCount,
 		RateLimitedAccountCount:     g.RateLimitedAccountCount,
@@ -940,6 +944,114 @@ func calcUsagePercentPtr(usage float64, limit *float64) *float64 {
 	return &pct
 }
 
+func subscriptionPlatformSortOrder(p string) int {
+	switch p {
+	case service.PlatformAnthropic:
+		return 0
+	case service.PlatformOpenAI:
+		return 1
+	case service.PlatformGemini:
+		return 2
+	case service.PlatformAntigravity:
+		return 3
+	default:
+		return 10
+	}
+}
+
+func inferSubscriptionIncludedPlatforms(g *service.Group) []string {
+	if g == nil || g.Platform != service.PlatformComposite {
+		return nil
+	}
+	seen := make(map[string]struct{}, 4)
+	addFamily := func(p string) {
+		p = strings.ToLower(strings.TrimSpace(p))
+		if p == "" || p == service.PlatformComposite {
+			return
+		}
+		if p == service.PlatformAntigravity {
+			seen[service.PlatformAnthropic] = struct{}{}
+			seen[service.PlatformGemini] = struct{}{}
+			return
+		}
+		seen[p] = struct{}{}
+	}
+	for _, w := range g.QuotaWeights {
+		if fam := domain.SubscriptionQuotaFamily(w.Platform, w.ModelPattern); fam != "" {
+			addFamily(fam)
+		}
+	}
+	for fam, cfg := range g.PlatformSubLimits {
+		if cfg.HasAnyRatio() {
+			addFamily(fam)
+		}
+	}
+	if len(seen) == 0 {
+		return []string{service.PlatformAnthropic, service.PlatformOpenAI, service.PlatformGemini}
+	}
+	out := make([]string, 0, len(seen))
+	for fam := range seen {
+		out = append(out, fam)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		oi, oj := subscriptionPlatformSortOrder(out[i]), subscriptionPlatformSortOrder(out[j])
+		if oi != oj {
+			return oi < oj
+		}
+		return out[i] < out[j]
+	})
+	return out
+}
+
+func buildSubscriptionPlatformSubQuotas(sub *service.UserSubscription) []SubscriptionPlatformSubQuota {
+	if sub == nil || sub.Group == nil || !sub.Group.HasPlatformSubLimits() {
+		return nil
+	}
+	keys := make([]string, 0, len(sub.Group.PlatformSubLimits))
+	for fam, cfg := range sub.Group.PlatformSubLimits {
+		if cfg.HasAnyRatio() {
+			keys = append(keys, fam)
+		}
+	}
+	sort.Slice(keys, func(i, j int) bool {
+		oi, oj := subscriptionPlatformSortOrder(keys[i]), subscriptionPlatformSortOrder(keys[j])
+		if oi != oj {
+			return oi < oj
+		}
+		return keys[i] < keys[j]
+	})
+	out := make([]SubscriptionPlatformSubQuota, 0, len(keys))
+	for _, fam := range keys {
+		usage := sub.PlatformWindowUsage(fam)
+		cap5h := sub.Group.PlatformWindowLimitUSD(fam, "five_hour")
+		capDaily := sub.Group.PlatformWindowLimitUSD(fam, "daily")
+		capWeekly := sub.Group.PlatformWindowLimitUSD(fam, "weekly")
+		capMonthly := sub.Group.PlatformWindowLimitUSD(fam, "monthly")
+		if cap5h == nil && capDaily == nil && capWeekly == nil && capMonthly == nil {
+			continue
+		}
+		out = append(out, SubscriptionPlatformSubQuota{
+			Platform:             fam,
+			HasFiveHourLimit:     cap5h != nil,
+			HasDailyLimit:        capDaily != nil,
+			HasWeeklyLimit:       capWeekly != nil,
+			HasMonthlyLimit:      capMonthly != nil,
+			FiveHourUsagePercent: calcUsagePercentPtr(usage.FiveHourUsageUSD, cap5h),
+			DailyUsagePercent:    calcUsagePercentPtr(usage.DailyUsageUSD, capDaily),
+			WeeklyUsagePercent:   calcUsagePercentPtr(usage.WeeklyUsageUSD, capWeekly),
+			MonthlyUsagePercent:  calcUsagePercentPtr(usage.MonthlyUsageUSD, capMonthly),
+			FiveHourUsageUSD:     usage.FiveHourUsageUSD,
+			WeeklyUsageUSD:       usage.WeeklyUsageUSD,
+			FiveHourLimitUSD:     cap5h,
+			WeeklyLimitUSD:       capWeekly,
+		})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 func UserSubscriptionFromService(sub *service.UserSubscription) *UserSubscription {
 	if sub == nil {
 		return nil
@@ -950,6 +1062,12 @@ func UserSubscriptionFromService(sub *service.UserSubscription) *UserSubscriptio
 		out.DailyUsageUSD = 0
 		out.WeeklyUsageUSD = 0
 		out.MonthlyUsageUSD = 0
+		for i := range out.PlatformSubQuotas {
+			out.PlatformSubQuotas[i].FiveHourUsageUSD = 0
+			out.PlatformSubQuotas[i].WeeklyUsageUSD = 0
+			out.PlatformSubQuotas[i].FiveHourLimitUSD = nil
+			out.PlatformSubQuotas[i].WeeklyLimitUSD = nil
+		}
 		if out.Group != nil {
 			out.Group.FiveHourLimitUSD = nil
 			out.Group.DailyLimitUSD = nil
@@ -1006,6 +1124,8 @@ func userSubscriptionFromServiceBase(sub *service.UserSubscription) UserSubscrip
 		out.DailyUsagePercent = calcUsagePercentPtr(sub.DailyUsageUSD, sub.Group.DailyLimitUSD)
 		out.WeeklyUsagePercent = calcUsagePercentPtr(sub.WeeklyUsageUSD, sub.Group.WeeklyLimitUSD)
 		out.MonthlyUsagePercent = calcUsagePercentPtr(sub.MonthlyUsageUSD, sub.Group.MonthlyLimitUSD)
+		out.IncludedPlatforms = inferSubscriptionIncludedPlatforms(sub.Group)
+		out.PlatformSubQuotas = buildSubscriptionPlatformSubQuotas(sub)
 	}
 	return out
 }
