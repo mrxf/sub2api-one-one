@@ -114,7 +114,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	// endpoint. With a fallback group the request continues and account selection
 	// (checkClaudeCodeRestriction) schedules it in the fallback group; without one
 	// it is rejected here.
-	if apiKey.Group != nil && apiKey.Group.ClaudeCodeOnly && apiKey.Group.FallbackGroupID == nil {
+	if apiKey.Group != nil && service.ShouldEnforceClaudeCodeOnlyForRequest(c.Request.Context(), apiKey.Group) && apiKey.Group.FallbackGroupID == nil {
 		h.chatCompletionsErrorResponse(c, http.StatusForbidden, "permission_error",
 			"This group is restricted to Claude Code clients (/v1/messages only)")
 		return

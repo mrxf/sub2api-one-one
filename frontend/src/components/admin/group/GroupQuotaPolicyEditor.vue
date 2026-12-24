@@ -110,7 +110,7 @@
             <input
               :value="row.multiplier"
               type="number"
-              step="0.1"
+              step="any"
               min="0.05"
               max="100"
               class="input !py-1.5 !pr-5 text-xs tabular-nums"
@@ -162,7 +162,7 @@
               <input
                 :value="getSubLimitPct(fam.key, 'five_hour_ratio')"
                 type="number"
-                step="5"
+                step="any"
                 min="0"
                 max="100"
                 class="input !py-1 !pr-6 text-xs tabular-nums"
@@ -180,7 +180,7 @@
               <input
                 :value="getSubLimitPct(fam.key, 'weekly_ratio')"
                 type="number"
-                step="5"
+                step="any"
                 min="0"
                 max="100"
                 class="input !py-1 !pr-6 text-xs tabular-nums"

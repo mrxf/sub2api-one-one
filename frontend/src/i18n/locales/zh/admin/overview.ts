@@ -1270,7 +1270,9 @@ export default {
         disabled: '允许所有客户端',
         fallbackGroup: '降级分组',
         fallbackHint: '非 Claude Code 请求将使用此分组，留空则直接拒绝',
-        noFallback: '不降级（直接拒绝）'
+        noFallback: '不降级（直接拒绝）',
+        compositeHint:
+          '混合分组开启后，仅对路由至 Claude (Anthropic) 的请求强制校验 Claude Code 客户端；GPT / Gemini 请求不受影响，可正常使用 Codex、Cursor、Gemini CLI 等客户端。'
       },
       openaiMessages: {
         title: 'OpenAI Messages 调度配置',

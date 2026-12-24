@@ -1272,7 +1272,9 @@ export default {
         disabled: 'Allow All Clients',
         fallbackGroup: 'Fallback Group',
         fallbackHint: 'Non-Claude Code requests will use this group. Leave empty to reject directly.',
-        noFallback: 'No Fallback (Reject)'
+        noFallback: 'No Fallback (Reject)',
+        compositeHint:
+          'On composite groups, this restriction only applies to requests routed to Claude (Anthropic). GPT and Gemini requests remain accessible from any client (Codex, Cursor, Gemini CLI, etc.).'
       },
       openaiMessages: {
         title: 'OpenAI Messages Dispatch',

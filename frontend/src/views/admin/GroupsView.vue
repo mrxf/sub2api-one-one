@@ -1411,8 +1411,11 @@
           </div>
         </div>
 
-        <!-- Claude Code 客户端限制（仅 anthropic 平台） -->
-        <div v-if="createForm.platform === 'anthropic'" class="border-t pt-4">
+        <!-- Claude Code 客户端限制（anthropic 与 composite 平台可用；composite 仅约束 Claude 流量） -->
+        <div
+          v-if="createForm.platform === 'anthropic' || createForm.platform === 'composite'"
+          class="border-t pt-4"
+        >
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.claudeCode.title") }}
@@ -1439,6 +1442,9 @@
               }}
             </span>
           </div>
+          <p v-if="createForm.platform === 'composite'" class="input-hint mt-1.5">
+            {{ t("admin.groups.claudeCode.compositeHint") }}
+          </p>
           <!-- 降级分组选择（仅当启用 claude_code_only 时显示） -->
           <div v-if="createForm.claude_code_only" class="mt-3">
             <label class="input-label">{{
@@ -3049,8 +3055,11 @@
           </div>
         </div>
 
-        <!-- Claude Code 客户端限制（仅 anthropic 平台） -->
-        <div v-if="editForm.platform === 'anthropic'" class="border-t pt-4">
+        <!-- Claude Code 客户端限制（anthropic 与 composite 平台可用；composite 仅约束 Claude 流量） -->
+        <div
+          v-if="editForm.platform === 'anthropic' || editForm.platform === 'composite'"
+          class="border-t pt-4"
+        >
           <div class="mb-1.5 flex items-center gap-1">
             <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
               {{ t("admin.groups.claudeCode.title") }}
@@ -3077,6 +3086,9 @@
               }}
             </span>
           </div>
+          <p v-if="editForm.platform === 'composite'" class="input-hint mt-1.5">
+            {{ t("admin.groups.claudeCode.compositeHint") }}
+          </p>
           <!-- 降级分组选择（仅当启用 claude_code_only 时显示） -->
           <div v-if="editForm.claude_code_only" class="mt-3">
             <label class="input-label">{{

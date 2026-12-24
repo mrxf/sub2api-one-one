@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
@@ -945,6 +946,44 @@ func (s *GatewayService) routingAccountIDsForRequest(ctx context.Context, groupI
 	return ids
 }
 
+// ShouldEnforceClaudeCodeOnlyForRequest reports whether group.ClaudeCodeOnly
+// should be enforced for the current request.
+// Non-composite groups preserve the existing behavior (enforced whenever
+// group.ClaudeCodeOnly is true). For composite groups, enforcement applies only
+// when the request targets Anthropic (directly, via a candidate pool containing
+// Anthropic, or when no target platform has been resolved yet); requests
+// explicitly routed to non-Anthropic platforms (e.g. openai, gemini) remain
+// accessible from any client.
+func ShouldEnforceClaudeCodeOnlyForRequest(ctx context.Context, group *Group) bool {
+	if group == nil || !group.ClaudeCodeOnly {
+		return false
+	}
+	if group.Platform != PlatformComposite {
+		return true
+	}
+	if resolved, ok := ResolvedTargetPlatformFromContext(ctx); ok && resolved != "" {
+		if resolved == PlatformAnthropic {
+			return true
+		}
+		if pubModel, ok := RequestedPublicModelFromContext(ctx); ok && pubModel != "" {
+			return domain.SubscriptionQuotaFamily("", pubModel) == PlatformAnthropic
+		}
+		return false
+	}
+	if candidates := CompositeCandidatePlatformsFromContext(ctx); len(candidates) > 0 {
+		for _, p := range candidates {
+			if p == PlatformAnthropic {
+				return true
+			}
+		}
+		if pubModel, ok := RequestedPublicModelFromContext(ctx); ok && pubModel != "" {
+			return domain.SubscriptionQuotaFamily("", pubModel) == PlatformAnthropic
+		}
+		return false
+	}
+	return true
+}
+
 func (s *GatewayService) resolveGatewayGroup(ctx context.Context, groupID *int64) (*Group, *int64, error) {
 	if groupID == nil {
 		return nil, nil, nil
@@ -963,7 +1002,7 @@ func (s *GatewayService) resolveGatewayGroup(ctx context.Context, groupID *int64
 			return nil, nil, err
 		}
 
-		if !group.ClaudeCodeOnly || IsClaudeCodeClient(ctx) {
+		if !ShouldEnforceClaudeCodeOnlyForRequest(ctx, group) || IsClaudeCodeClient(ctx) {
 			return group, &currentID, nil
 		}
 

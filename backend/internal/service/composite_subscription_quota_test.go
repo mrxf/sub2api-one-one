@@ -167,3 +167,38 @@ func TestNormalizeExpiredWindowsAt_ZerosPlatformUsage(t *testing.T) {
 	require.Equal(t, 30.0, subs[0].PlatformWindowUsage(PlatformAnthropic).WeeklyUsageUSD)
 	require.Equal(t, 20.0, subs[0].PlatformWindowUsage(PlatformOpenAI).WeeklyUsageUSD)
 }
+
+func TestShouldEnforceClaudeCodeOnlyForRequest_CompositeScopedToAnthropic(t *testing.T) {
+	anthropicGroup := &Group{Platform: PlatformAnthropic, ClaudeCodeOnly: true}
+	compositeGroup := &Group{Platform: PlatformComposite, ClaudeCodeOnly: true}
+	disabledGroup := &Group{Platform: PlatformComposite, ClaudeCodeOnly: false}
+
+	baseCtx := context.Background()
+	require.False(t, ShouldEnforceClaudeCodeOnlyForRequest(baseCtx, nil))
+	require.False(t, ShouldEnforceClaudeCodeOnlyForRequest(baseCtx, disabledGroup))
+	require.True(t, ShouldEnforceClaudeCodeOnlyForRequest(baseCtx, anthropicGroup))
+
+	// Composite group: enforced for Anthropic, bypassed for OpenAI and Gemini
+	ctxAnthropic := WithCompositeRouteDecision(baseCtx, CompositeRouteDecision{Matched: true, TargetPlatform: PlatformAnthropic})
+	ctxOpenAI := WithCompositeRouteDecision(baseCtx, CompositeRouteDecision{Matched: true, TargetPlatform: PlatformOpenAI})
+	ctxGemini := WithCompositeRouteDecision(baseCtx, CompositeRouteDecision{Matched: true, TargetPlatform: PlatformGemini})
+	require.True(t, ShouldEnforceClaudeCodeOnlyForRequest(ctxAnthropic, compositeGroup))
+	require.False(t, ShouldEnforceClaudeCodeOnlyForRequest(ctxOpenAI, compositeGroup))
+	require.False(t, ShouldEnforceClaudeCodeOnlyForRequest(ctxGemini, compositeGroup))
+
+	// Composite candidate pool: enforced only if Anthropic is among candidate platforms
+	ctxPoolWithClaude := WithCompositeRouteDecision(baseCtx, CompositeRouteDecision{
+		Matched:            true,
+		CandidatePlatforms: []string{PlatformAnthropic, PlatformOpenAI},
+	})
+	ctxPoolNoClaude := WithCompositeRouteDecision(baseCtx, CompositeRouteDecision{
+		Matched:            true,
+		CandidatePlatforms: []string{PlatformOpenAI, PlatformGemini},
+	})
+	require.True(t, ShouldEnforceClaudeCodeOnlyForRequest(ctxPoolWithClaude, compositeGroup))
+	require.False(t, ShouldEnforceClaudeCodeOnlyForRequest(ctxPoolNoClaude, compositeGroup))
+
+	// Fail-safe when no composite route context is present
+	require.True(t, ShouldEnforceClaudeCodeOnlyForRequest(baseCtx, compositeGroup))
+}
+
