@@ -86,10 +86,11 @@ type KiroOutputEstimate struct {
 	Reason              string
 	Credits             float64
 	ContextTokens       int // Kiro 上下文总量 T
-	PromptTokens        int // 提示词大小 P = T - O（仅 credits 反推时有值）
-	CachedPromptTokens  int // 采用的命中量 C
-	VisibleOutputTokens int // 本地 tokenizer 数的下发内容（正文 + 工具参数 + 思考摘要）
-	OutputTokens        int // 最终 output
+	PromptTokens           int // 提示词大小 P = T - O（仅 credits 反推时有值）
+	CachedPromptTokens     int // 采用的命中量 C
+	VisibleOutputTokens    int // 本地 tokenizer 数的下发内容（正文 + 工具参数 + 思考摘要）
+	OutputTokens           int // 最终下发 output（受 max_tokens 约束）
+	FullBilledOutputTokens int // 上游 credits 实际计费的完整输出 O（含未下发隐藏思考，未受 max_tokens 截断）
 
 	// CacheAssumption 是 credits 反推采用的命中量假设（KiroCacheAssumption*）。
 	CacheAssumption string
@@ -139,6 +140,7 @@ func applyKiroCreditOutput(requestCtx KiroRequestContext, fallbackModel string, 
 	if !good {
 		return 0, 0, resolved, false
 	}
+	resolved.FullBilledOutputTokens = full
 	output = full
 	if requestCtx.MaxOutputTokens > 0 && output > requestCtx.MaxOutputTokens {
 		output = requestCtx.MaxOutputTokens

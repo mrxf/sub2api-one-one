@@ -17,12 +17,19 @@ describe("KiroBillingEstimationConfig helpers", () => {
       risk_loss_rate: 0.15,
       min_usd_quota_per_credit: 0.04,
     });
-    expect(def.model_coefficients).toHaveLength(3);
-    expect(def.model_coefficients[1]).toEqual({
+    expect(def.short_multi_turn_strategy).toBe("prefix_overlap");
+    expect(def.model_coefficients).toHaveLength(6);
+    expect(def.model_coefficients[0]).toEqual({
+      pattern: "claude-opus-5-[56]*",
+      k_miss: 12.28,
+      k_cache: 3.325,
+      k_out: 221.07,
+    });
+    expect(def.model_coefficients[2]).toEqual({
       pattern: "claude-opus-4-[78]*",
-      k_miss: 11.09,
-      k_cache: 5.84,
-      k_out: 656.0,
+      k_miss: 6.965,
+      k_cache: 3.685,
+      k_out: 247.0,
     });
   });
 
@@ -56,6 +63,6 @@ describe("KiroBillingEstimationConfig helpers", () => {
     expect(normalized.model_coefficients).toEqual([
       { pattern: "claude-opus-5*", k_miss: 20.5, k_cache: 5.5, k_out: 600 },
     ]);
-    expect(defaultKiroBillingEstimationConfig().model_coefficients).toHaveLength(3);
+    expect(defaultKiroBillingEstimationConfig().model_coefficients).toHaveLength(6);
   });
 });

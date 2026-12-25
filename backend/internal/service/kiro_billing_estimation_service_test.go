@@ -260,11 +260,12 @@ func TestKiroForwardAnthropicStreamingAndNonStreamingCacheInversion(t *testing.T
 			fullNIn := estimateKiroFullInputTokensForInversion(context.Background(), anthropictokenizer.AlgorithmOfficial, reqBody)
 			require.GreaterOrEqual(t, fullNIn, 10000)
 
-			// Pick an upstream credit value C representing ~85% cache hit for claude-opus-4-8:
-			// C = (11.09 * 0.15 * N_in + 5.84 * 0.85 * N_in + 656 * N_out) / 1e6
+			// Pick an upstream credit value C representing ~85% cache hit for claude-opus-4-8
+			// under 2026 calibrated Kiro slopes (k_miss=6.965, k_cache=3.685, k_out=247.0):
+			// C = (6.965 * 0.15 * N_in + 3.685 * 0.85 * N_in + 247 * N_out) / 1e6
 			assistantReply := "Dynamic cache inversion verified cleanly across Kiro EventStream."
 			estOut := anthropictokenizer.AlgorithmOfficial.CountTokens(assistantReply)
-			credits := (11.09*0.15*float64(fullNIn) + 5.84*0.85*float64(fullNIn) + 656.0*float64(estOut)) / 1e6
+			credits := (6.965*0.15*float64(fullNIn) + 3.685*0.85*float64(fullNIn) + 247.0*float64(estOut)) / 1e6
 
 			frames := [][]byte{
 				buildKiroEventStreamFrame(t, "assistantResponseEvent", map[string]any{
@@ -310,6 +311,19 @@ func TestKiroForwardAnthropicStreamingAndNonStreamingCacheInversion(t *testing.T
 
 			parsed, err := ParseGatewayRequest(NewRequestBodyRef(reqBody), domain.PlatformAnthropic)
 			require.NoError(t, err)
+			// Regression guard: mixed Anthropic/Composite subscription groups (e.g. "Pro大会员")
+			// have KiroCacheEmulationEnabled=false and KiroCacheEmulationRatio=0, yet dynamic
+			// meteringEvent cache inversion MUST still execute.
+			groupID := int64(99)
+			parsed.GroupID = &groupID
+			parsed.Group = &Group{
+				ID:                        groupID,
+				Name:                      "Pro大会员",
+				Platform:                  PlatformComposite,
+				Status:                    StatusActive,
+				KiroCacheEmulationEnabled: false,
+				KiroCacheEmulationRatio:   0,
+			}
 
 			result, err := svc.Forward(context.Background(), c, account, parsed)
 			require.NoError(t, err)
@@ -382,13 +396,13 @@ func TestKiroForwardAsChatCompletionsOpenAIUsageMapping(t *testing.T) {
 	require.NoError(t, err)
 
 	assistantReply := "OpenAI chat completions reports prompt_tokens = N_in and cached_tokens = N_cache."
-	// For ~13.5k tokens on claude-opus-4-8, C_max ≈ 0.160 and 100% cache ≈ 0.089; C = 0.10 yields high cache hit.
+	// For ~13.5k tokens on claude-opus-4-8 (6.965 / 3.685 / 247), C_max ≈ 0.098 and 100% cache ≈ 0.054; C = 0.06 yields ~85% cache hit.
 	frames := [][]byte{
 		buildKiroEventStreamFrame(t, "assistantResponseEvent", map[string]any{
 			"assistantResponseEvent": map[string]any{"content": assistantReply},
 		}),
 		buildKiroEventStreamFrame(t, "meteringEvent", map[string]any{
-			"meteringEvent": map[string]any{"usage": 0.10},
+			"meteringEvent": map[string]any{"usage": 0.06},
 		}),
 	}
 	upstreamBody := bytes.NewBuffer(nil)
@@ -422,7 +436,17 @@ func TestKiroForwardAsChatCompletionsOpenAIUsageMapping(t *testing.T) {
 		rateLimitService:    &RateLimitService{},
 	}
 
-	result, err := svc.ForwardAsChatCompletions(context.Background(), c, account, ccReqBytes, nil)
+	parsedCC, err := ParseGatewayRequest(NewRequestBodyRef(ccReqBytes), domain.PlatformAnthropic)
+	require.NoError(t, err)
+	parsedCC.Group = &Group{
+		ID:                        100,
+		Name:                      "Pro大会员",
+		Platform:                  PlatformAnthropic,
+		Status:                    StatusActive,
+		KiroCacheEmulationEnabled: false,
+	}
+
+	result, err := svc.ForwardAsChatCompletions(context.Background(), c, account, ccReqBytes, parsedCC)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -445,9 +469,137 @@ func TestKiroForwardAsChatCompletionsOpenAIUsageMapping(t *testing.T) {
 	require.Equal(t, int64(totalIn+result.Usage.OutputTokens), gjson.Get(respJSON, "usage.total_tokens").Int())
 
 	// Internal billing hook receives final KiroCredits + KiroBillingMeta.
-	require.InDelta(t, 0.10, result.Usage.KiroCredits, 1e-9)
+	require.InDelta(t, 0.06, result.Usage.KiroCredits, 1e-9)
 	require.NotNil(t, result.Usage.KiroBillingMeta)
 	require.Equal(t, kiropkg.KiroUsageSourceMeteringInversion, result.Usage.KiroBillingMeta.UsageSource)
+}
+
+func TestKiroForwardOpus55MultiTurnHiddenThinkingInProGroup(t *testing.T) {
+	resetGatewayForwardingCacheForTest(t)
+	gin.SetMode(gin.TestMode)
+
+	// Reproduce a 2-turn claude-opus-5-5 conversation in mixed "Pro大会员" group
+	// where Kiro only streams a short thinking summary + answer, while contextUsageEvent
+	// and meteringEvent reflect hidden thinking tokens and ~99% prefix cache hit on Turn 2.
+	longSystem := strings.Repeat("You are Claude Code assisting with Go & Vue architecture in Sub2API. ", 350)
+	longTool := strings.Repeat("Inspect workspace files and execute targeted unit tests with JSON arguments. ", 220)
+
+	makeBody := func(messages []map[string]any) []byte {
+		raw, err := json.Marshal(map[string]any{
+			"model":  "claude-opus-5-5",
+			"stream": true,
+			"system": longSystem,
+			"tools": []map[string]any{{
+				"name":        "mcp__sub2api__inspect_file",
+				"description": longTool,
+				"input_schema": map[string]any{
+					"type":       "object",
+					"properties": map[string]any{"path": map[string]string{"type": "string"}},
+				},
+			}},
+			"messages": messages,
+		})
+		require.NoError(t, err)
+		return raw
+	}
+
+	turn1Msgs := []map[string]any{
+		{"role": "user", "content": strings.Repeat("Analyze Kiro EventStream meteringEvent cache inversion behavior. ", 200)},
+	}
+	turn1Body := makeBody(turn1Msgs)
+
+	turn2Msgs := append(append([]map[string]any{}, turn1Msgs...),
+		map[string]any{"role": "assistant", "content": "Analyzed Kiro EventStream."},
+		map[string]any{"role": "user", "content": "Why was turn 2 cache hit zero earlier?"},
+	)
+	turn2Body := makeBody(turn2Msgs)
+
+	// Upstream prompt P1 = 45,066 (cold on turn 1), O1_full = 874 (contextTotal = 45,940 -> 4.594% of 1M).
+	// Cold credits on turn 1 = (12.28 * 45066 + 221.07 * 874) / 1e6 = 0.55341 + 0.19322 = 0.74663.
+	turn1Frames := bytes.NewBuffer(nil)
+	_, _ = turn1Frames.Write(buildKiroEventStreamFrame(t, "assistantResponseEvent", map[string]any{
+		"assistantResponseEvent": map[string]any{"content": "Analyzed Kiro EventStream."},
+	}))
+	_, _ = turn1Frames.Write(buildKiroEventStreamFrame(t, "contextUsageEvent", map[string]any{
+		"contextUsagePercentage": 4.594,
+	}))
+	_, _ = turn1Frames.Write(buildKiroEventStreamFrame(t, "meteringEvent", map[string]any{
+		"meteringEvent": map[string]any{"usage": 0.75},
+	}))
+
+	// Turn 2: P2 = 45,899 (45,066 cached + 833 new), O2_full = 156 (contextTotal = 46,055 -> 4.6055% of 1M), C = 0.19!
+	turn2Frames := bytes.NewBuffer(nil)
+	_, _ = turn2Frames.Write(buildKiroEventStreamFrame(t, "assistantResponseEvent", map[string]any{
+		"assistantResponseEvent": map[string]any{"content": "Fixed group gate and calibrated Opus 5.5 slopes."},
+	}))
+	_, _ = turn2Frames.Write(buildKiroEventStreamFrame(t, "contextUsageEvent", map[string]any{
+		"contextUsagePercentage": 4.6055,
+	}))
+	_, _ = turn2Frames.Write(buildKiroEventStreamFrame(t, "meteringEvent", map[string]any{
+		"meteringEvent": map[string]any{"usage": 0.19},
+	}))
+
+	account := &Account{
+		ID: 199, Name: "kiro-opus55-pro", Platform: PlatformKiro, Type: AccountTypeOAuth,
+		Status: StatusActive, Schedulable: true, Concurrency: 2,
+		Credentials: map[string]any{
+			"access_token": "kiro-access-token",
+			"profile_arn":  "arn:aws:codewhisperer:us-east-1:123456789012:profile/OPUS55",
+		},
+	}
+	upstream := &queuedHTTPUpstream{responses: []*http.Response{
+		{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/vnd.amazon.eventstream"}},
+			Body:       io.NopCloser(turn1Frames),
+		},
+		{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/vnd.amazon.eventstream"}},
+			Body:       io.NopCloser(turn2Frames),
+		},
+	}}
+	svc := &GatewayService{
+		httpUpstream:        upstream,
+		kiroCooldownStore:   &stubKiroCooldownStore{},
+		tlsFPProfileService: &TLSFingerprintProfileService{},
+		cfg:                 &config.Config{Gateway: config.GatewayConfig{MaxLineSize: defaultMaxLineSize}},
+		rateLimitService:    &RateLimitService{},
+	}
+	proGroup := &Group{
+		ID:                        202,
+		Name:                      "Pro大会员",
+		Platform:                  PlatformAnthropic,
+		Status:                    StatusActive,
+		KiroCacheEmulationEnabled: false,
+		KiroCacheEmulationRatio:   0,
+	}
+
+	// Execute Turn 1 (cold)
+	rec1 := httptest.NewRecorder()
+	c1, _ := gin.CreateTestContext(rec1)
+	c1.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(turn1Body))
+	p1, err := ParseGatewayRequest(NewRequestBodyRef(turn1Body), domain.PlatformAnthropic)
+	require.NoError(t, err)
+	p1.Group = proGroup
+	res1, err := svc.Forward(context.Background(), c1, account, p1)
+	require.NoError(t, err)
+	require.NotNil(t, res1.Usage.KiroBillingMeta)
+	require.Equal(t, 0, res1.Usage.CacheReadInputTokens)
+
+	// Execute Turn 2 (warm, C=0.19) -> MUST report >95% inferred cache hit!
+	rec2 := httptest.NewRecorder()
+	c2, _ := gin.CreateTestContext(rec2)
+	c2.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(turn2Body))
+	p2, err := ParseGatewayRequest(NewRequestBodyRef(turn2Body), domain.PlatformAnthropic)
+	require.NoError(t, err)
+	p2.Group = proGroup
+	res2, err := svc.Forward(context.Background(), c2, account, p2)
+	require.NoError(t, err)
+	require.NotNil(t, res2.Usage.KiroBillingMeta)
+	require.Equal(t, kiropkg.KiroUsageSourceMeteringInversion, res2.Usage.KiroBillingMeta.UsageSource)
+	require.Greater(t, res2.Usage.KiroBillingMeta.InferredCacheRatio, 0.95)
+	require.Positive(t, res2.Usage.CacheReadInputTokens)
 }
 
 func TestSettingServiceKiroBillingEstimationHotReload(t *testing.T) {

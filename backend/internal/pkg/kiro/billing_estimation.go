@@ -89,8 +89,15 @@ type KiroCacheInversionRequest struct {
 type KiroCacheInversionInput struct {
 	// RawInputTokens is the unscaled local tokenizer input estimate (system + tools + messages).
 	RawInputTokens int
-	// OutputTokens is the final output token count (plain text + thinking + serialized tool_use arguments).
+	// OutputTokens is the final client-reported output token count (plain text + thinking + serialized tool_use arguments).
 	OutputTokens int
+	// BilledOutputTokens is the optional full upstream output token count (including unstreamed hidden thinking)
+	// used in the upstream credit equation when > 0; defaults to OutputTokens.
+	BilledOutputTokens int
+	// UpstreamPromptTokens is the optional resolved upstream prompt size P = T - O_full (which may exceed
+	// RawInputTokens when Kiro injects its own hidden IDE system prompt). When > CalibratedInputTokens,
+	// cache hit ratio is solved in upstream P space and projected onto CalibratedInputTokens.
+	UpstreamPromptTokens int
 	// Credits is the actual credits reported by meteringEvent (C).
 	Credits float64
 	// HasMetering indicates whether a valid positive meteringEvent was observed.
@@ -125,28 +132,69 @@ type KiroCacheInversionResult struct {
 	AuditMeta                KiroBillingAuditMeta
 }
 
-// DefaultKiroModelCoefficients returns the default calibrated Opus credit regression slopes (Credits / 1M Tokens).
+// DefaultKiroModelCoefficients returns empirically calibrated 2026 Kiro credit regression slopes
+// (Credits / 1M Tokens, aligned with kiroCreditRateTable and live production meteringEvent telemetry)
+// covering both Opus (4.x / 5 / 5.5+) and Sonnet (4.x / 5 / 5.5+) families.
 func DefaultKiroModelCoefficients() []KiroModelCoefficientRule {
 	return []KiroModelCoefficientRule{
 		{
-			Pattern: "claude-opus-4-[56]*",
-			KMiss:   6.78,
-			KCache:  3.57,
-			KOut:    328.0,
-		},
-		{
-			Pattern: "claude-opus-4-[78]*",
-			KMiss:   11.09,
-			KCache:  5.84,
-			KOut:    656.0,
+			Pattern: "claude-opus-5-[56]*",
+			KMiss:   12.28,
+			KCache:  3.325,
+			KOut:    221.07,
 		},
 		{
 			Pattern: "claude-opus-5*",
-			KMiss:   19.64,
-			KCache:  5.31,
-			KOut:    593.0,
+			KMiss:   6.965,
+			KCache:  3.684,
+			KOut:    245.0,
+		},
+		{
+			Pattern: "claude-opus-4-[78]*",
+			KMiss:   6.965,
+			KCache:  3.685,
+			KOut:    247.0,
+		},
+		{
+			Pattern: "claude-opus-4*",
+			KMiss:   6.98,
+			KCache:  3.70,
+			KOut:    248.0,
+		},
+		{
+			Pattern: "claude-sonnet-5-[56]*",
+			KMiss:   7.97,
+			KCache:  2.15,
+			KOut:    145.0,
+		},
+		{
+			Pattern: "claude-sonnet-*",
+			KMiss:   4.116,
+			KCache:  2.177,
+			KOut:    146.0,
 		},
 	}
+}
+
+// IsLegacyV0235PlaceholderCoefficients reports whether rules match the unmodified 3-row
+// placeholder coefficients shipped in v0.2.35/v0.2.36 so persisted settings rows without
+// custom user edits upgrade seamlessly to empirically calibrated 2026 Opus/Sonnet slopes.
+func IsLegacyV0235PlaceholderCoefficients(rules []KiroModelCoefficientRule) bool {
+	if len(rules) != 3 {
+		return false
+	}
+	return rules[0].Pattern == "claude-opus-4-[56]*" &&
+		math.Abs(rules[0].KMiss-6.78) < 1e-6 &&
+		math.Abs(rules[0].KCache-3.57) < 1e-6 &&
+		math.Abs(rules[0].KOut-328.0) < 1e-6 &&
+		rules[1].Pattern == "claude-opus-4-[78]*" &&
+		math.Abs(rules[1].KMiss-11.09) < 1e-6 &&
+		math.Abs(rules[1].KCache-5.84) < 1e-6 &&
+		math.Abs(rules[1].KOut-656.0) < 1e-6 &&
+		rules[2].Pattern == "claude-opus-5*" &&
+		math.Abs(rules[2].KMiss-19.64) < 1e-6 &&
+		math.Abs(rules[2].KCache-5.31) < 1e-6 &&
+		math.Abs(rules[2].KOut-593.0) < 1e-6
 }
 
 // DefaultKiroBillingEstimationConfig returns the out-of-the-box Kiro dynamic cache inversion & cost guard configuration.
@@ -156,7 +204,7 @@ func DefaultKiroBillingEstimationConfig() KiroBillingEstimationConfig {
 		MinInversionInputTokens: DefaultKiroMinInversionInputTokens,
 		FallbackCacheRatio:      DefaultKiroFallbackCacheRatio,
 		TokenizerScaleFactor:    DefaultKiroTokenizerScaleFactor,
-		ShortMultiTurnStrategy:  KiroShortMultiTurnZero,
+		ShortMultiTurnStrategy:  KiroShortMultiTurnPrefixOverlap,
 		AllowUnmappedPrefixHit:  true,
 		CostAccounting: KiroCostAccountingConfig{
 			PackageCostRMB:       DefaultKiroPackageCostRMB,
@@ -278,7 +326,14 @@ func ParseKiroBillingEstimationJSON(raw string, fallback KiroBillingEstimationCo
 	if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil {
 		return fallback.Normalize(), err
 	}
-	return cfg.Normalize(), nil
+	normalized := cfg.Normalize()
+	if IsLegacyV0235PlaceholderCoefficients(normalized.ModelCoefficients) {
+		normalized.ModelCoefficients = DefaultKiroModelCoefficients()
+		if normalized.ShortMultiTurnStrategy == KiroShortMultiTurnZero {
+			normalized.ShortMultiTurnStrategy = KiroShortMultiTurnPrefixOverlap
+		}
+	}
+	return normalized, nil
 }
 
 // CalculateEffectiveCreditPriceRMB returns single-credit effective RMB cost:
@@ -443,13 +498,24 @@ func InvertKiroCacheFromMetering(in KiroCacheInversionInput, rawCfg KiroBillingE
 	}
 
 	// Step 1 (§3.3): Zero-cache theoretical maximum credits C_max:
-	// C_max = (k_miss * N_in + k_out * N_out) / 1e6
-	numeratorMTok := rule.KMiss*float64(calibratedIn) + rule.KOut*float64(outTokens)
+	// C_max = (k_miss * P_eff + k_out * O_billed) / 1e6
+	billedOut := outTokens
+	if in.BilledOutputTokens > 0 {
+		billedOut = in.BilledOutputTokens
+	}
+	effectivePrompt := calibratedIn
+	if in.UpstreamPromptTokens > calibratedIn {
+		effectivePrompt = in.UpstreamPromptTokens
+	}
+	numeratorMTok := rule.KMiss*float64(effectivePrompt) + rule.KOut*float64(billedOut)
 	cMax := numeratorMTok / 1e6
 
-	// Step 2 (§3.3): Invert raw cache hit tokens:
-	// N_hat_cache = (k_miss * N_in + k_out * N_out - 1e6 * C) / (k_miss - k_cache)
+	// Step 2 (§3.3): Invert raw cache hit tokens (and project upstream cache ratio onto calibratedIn if P_up > calibratedIn):
+	// N_hat_cache = (k_miss * P_eff + k_out * O_billed - 1e6 * C) / (k_miss - k_cache)
 	nHatCache := (numeratorMTok - 1e6*creditsVal) / deltaK
+	if effectivePrompt > calibratedIn && effectivePrompt > 0 && calibratedIn > 0 {
+		nHatCache = nHatCache * (float64(calibratedIn) / float64(effectivePrompt))
+	}
 	if math.IsNaN(nHatCache) || math.IsInf(nHatCache, 0) {
 		nHatCache = 0
 	}

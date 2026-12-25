@@ -9,8 +9,17 @@ import (
 	"github.com/tidwall/gjson"
 )
 
+func specBenchmarkCoefficients() []KiroModelCoefficientRule {
+	return []KiroModelCoefficientRule{
+		{Pattern: "claude-opus-4-[56]*", KMiss: 6.78, KCache: 3.57, KOut: 328.0},
+		{Pattern: "claude-opus-4-[78]*", KMiss: 11.09, KCache: 5.84, KOut: 656.0},
+		{Pattern: "claude-opus-5*", KMiss: 19.64, KCache: 5.31, KOut: 593.0},
+	}
+}
+
 func TestKiroBillingEstimation_SpecBenchmarkVectors(t *testing.T) {
 	cfg := DefaultKiroBillingEstimationConfig()
+	cfg.ModelCoefficients = specBenchmarkCoefficients()
 	require.Equal(t, 10000, cfg.MinInversionInputTokens)
 	require.InDelta(t, 0.0, cfg.FallbackCacheRatio, 1e-9)
 
@@ -127,32 +136,91 @@ func TestKiroBillingEstimation_SpecBenchmarkVectors(t *testing.T) {
 	})
 }
 
+func TestKiroBillingEstimation_RealProductionOpus55AndLegacyMigration(t *testing.T) {
+	cfg := DefaultKiroBillingEstimationConfig()
+
+	// Live production Turn N: claude-opus-5-5, N_in=45066, N_out=874, C=0.35 -> ~98.3% cache hit (44,291 / 45,066)
+	turn1 := InvertKiroCacheFromMetering(KiroCacheInversionInput{
+		RawInputTokens:  45066,
+		OutputTokens:    874,
+		Credits:         0.35,
+		HasMetering:     true,
+		ModelCandidates: []string{"claude-opus-5-5"},
+		IsMultiTurn:     true,
+	}, cfg)
+	require.Equal(t, KiroUsageSourceMeteringInversion, turn1.UsageSource)
+	require.Equal(t, 44291, turn1.CacheReadInputTokens)
+	require.Equal(t, 775, turn1.UncachedInputTokens)
+	require.InDelta(t, 0.9828, turn1.AuditMeta.InferredCacheRatio, 1e-3)
+
+	// Live production Turn N+1: claude-opus-5-5, N_in=45899, N_out=156, C=0.19 -> ~99.3% cache hit (45,575 / 45,899)
+	turn2 := InvertKiroCacheFromMetering(KiroCacheInversionInput{
+		RawInputTokens:  45899,
+		OutputTokens:    156,
+		Credits:         0.19,
+		HasMetering:     true,
+		ModelCandidates: []string{"claude-opus-5.5"},
+		IsMultiTurn:     true,
+	}, cfg)
+	require.Equal(t, KiroUsageSourceMeteringInversion, turn2.UsageSource)
+	require.Equal(t, 45575, turn2.CacheReadInputTokens)
+	require.Equal(t, 324, turn2.UncachedInputTokens)
+	require.InDelta(t, 0.9929, turn2.AuditMeta.InferredCacheRatio, 1e-3)
+
+	// Persisted unmodified v0.2.35 JSON auto-upgrades to 2026 calibrated Opus+Sonnet rules
+	legacyJSON := `{"enabled":true,"min_inversion_input_tokens":10000,"fallback_cache_ratio":0,"tokenizer_scale_factor":1,"short_multi_turn_strategy":"zero","allow_unmapped_prefix_hit":true,"cost_accounting":{"package_cost_rmb":130,"package_credits":10000,"risk_loss_rate":0.15,"min_usd_quota_per_credit":0.04},"model_coefficients":[{"pattern":"claude-opus-4-[56]*","k_miss":6.78,"k_cache":3.57,"k_out":328},{"pattern":"claude-opus-4-[78]*","k_miss":11.09,"k_cache":5.84,"k_out":656},{"pattern":"claude-opus-5*","k_miss":19.64,"k_cache":5.31,"k_out":593}]}`
+	parsed, err := ParseKiroBillingEstimationJSON(legacyJSON, DefaultKiroBillingEstimationConfig())
+	require.NoError(t, err)
+	require.Len(t, parsed.ModelCoefficients, 6)
+	require.InDelta(t, 12.28, parsed.ModelCoefficients[0].KMiss, 1e-9)
+	require.Equal(t, KiroShortMultiTurnPrefixOverlap, parsed.ShortMultiTurnStrategy)
+}
+
 func TestMatchKiroModelCoefficients_PatternsAndUnmapped(t *testing.T) {
 	rules := DefaultKiroModelCoefficients()
 
-	// Opus 4.5 / 4.6 must hit rule 1 (6.78 / 3.57 / 328.0), NOT rule 2
-	for _, model := range []string{"claude-opus-4-5", "claude-opus-4-5-20251101", "claude-opus-4-6", "claude-opus-4.6", "claude-opus-4.6-thinking"} {
+	// Opus 5.5 / 5.6 -> 12.28 / 3.325 / 221.07
+	for _, model := range []string{"claude-opus-5-5", "claude-opus-5.5", "claude-opus-5.5-thinking", "claude-opus-5.6"} {
 		rule, ok := MatchKiroModelCoefficients(rules, model)
 		require.True(t, ok, "expected match for %s", model)
-		require.InDelta(t, 6.78, rule.KMiss, 1e-9, "wrong rule for %s", model)
+		require.InDelta(t, 12.28, rule.KMiss, 1e-9, "wrong rule for %s", model)
 	}
 
-	// Opus 4.7 / 4.8 must hit rule 2 (11.09 / 5.84 / 656.0), NOT rule 1!
+	// Opus 5.0 -> 6.965 / 3.684 / 245.0
+	for _, model := range []string{"claude-opus-5", "claude-opus-5-0"} {
+		rule, ok := MatchKiroModelCoefficients(rules, model)
+		require.True(t, ok, "expected match for %s", model)
+		require.InDelta(t, 6.965, rule.KMiss, 1e-9, "wrong rule for %s", model)
+		require.InDelta(t, 245.0, rule.KOut, 1e-9, "wrong rule for %s", model)
+	}
+
+	// Opus 4.7 / 4.8 -> 6.965 / 3.685 / 247.0
 	for _, model := range []string{"claude-opus-4-7", "claude-opus-4.7", "claude-opus-4-8", "claude-opus-4.8", "claude-opus-4-8-thinking"} {
 		rule, ok := MatchKiroModelCoefficients(rules, model)
 		require.True(t, ok, "expected match for %s", model)
-		require.InDelta(t, 11.09, rule.KMiss, 1e-9, "wrong rule for %s", model)
+		require.InDelta(t, 6.965, rule.KMiss, 1e-9, "wrong rule for %s", model)
+		require.InDelta(t, 247.0, rule.KOut, 1e-9, "wrong rule for %s", model)
 	}
 
-	// Opus 5 / 5.5 / 5.6 must hit rule 3 (19.64 / 5.31 / 593.0)
-	for _, model := range []string{"claude-opus-5", "claude-opus-5-5", "claude-opus-5.5", "claude-opus-5.6"} {
+	// Opus 4.5 / 4.6 -> 6.98 / 3.70 / 248.0
+	for _, model := range []string{"claude-opus-4-5", "claude-opus-4-5-20251101", "claude-opus-4-6", "claude-opus-4.6", "claude-opus-4.6-thinking"} {
 		rule, ok := MatchKiroModelCoefficients(rules, model)
 		require.True(t, ok, "expected match for %s", model)
-		require.InDelta(t, 19.64, rule.KMiss, 1e-9, "wrong rule for %s", model)
+		require.InDelta(t, 6.98, rule.KMiss, 1e-9, "wrong rule for %s", model)
 	}
 
-	// Unmapped Sonnet / Haiku must NOT match Opus rules
-	for _, model := range []string{"claude-sonnet-4-5", "claude-sonnet-4.6", "claude-haiku-4-5", "deepseek-3.2"} {
+	// Sonnet 5.5 -> 7.97 / 2.15 / 145.0; Sonnet 4.5 / 4.6 / 5 -> 4.116 / 2.177 / 146.0
+	sonnet55, ok := MatchKiroModelCoefficients(rules, "claude-sonnet-5-5")
+	require.True(t, ok)
+	require.InDelta(t, 7.97, sonnet55.KMiss, 1e-9)
+	for _, model := range []string{"claude-sonnet-4-5", "claude-sonnet-4.6", "claude-sonnet-5"} {
+		rule, ok := MatchKiroModelCoefficients(rules, model)
+		require.True(t, ok, "expected match for %s", model)
+		require.InDelta(t, 4.116, rule.KMiss, 1e-9, "wrong rule for %s", model)
+	}
+
+	// Unmapped Haiku / DeepSeek must NOT match Opus or Sonnet rules
+	for _, model := range []string{"claude-haiku-4-5", "claude-haiku-5.5", "deepseek-3.2"} {
 		_, ok := MatchKiroModelCoefficients(rules, model)
 		require.False(t, ok, "expected unmapped for %s", model)
 	}
@@ -162,13 +230,13 @@ func TestKiroBillingEstimation_ScaleFactorContextDiagnosticAndUnmappedFallback(t
 	cfg := DefaultKiroBillingEstimationConfig()
 	cfg.TokenizerScaleFactor = 1.05
 
-	// Unmapped Sonnet model with multi-turn prefix match and contextUsageEvent diagnostic
+	// Unmapped Haiku model with multi-turn prefix match and contextUsageEvent diagnostic
 	res := InvertKiroCacheFromMetering(KiroCacheInversionInput{
 		RawInputTokens:         20000,
 		OutputTokens:           400,
 		Credits:                0.15,
 		HasMetering:            true,
-		ModelCandidates:        []string{"claude-sonnet-4-5"},
+		ModelCandidates:        []string{"claude-haiku-4-5"},
 		IsMultiTurn:            true,
 		PrefixMatchedTokens:    16000,
 		HasContextUsage:        true,
@@ -185,6 +253,7 @@ func TestKiroBillingEstimation_ScaleFactorContextDiagnosticAndUnmappedFallback(t
 
 func TestKiroBillingEstimation_StreamingAndNonStreamingEventStreamLifecycle(t *testing.T) {
 	cfg := DefaultKiroBillingEstimationConfig()
+	cfg.ModelCoefficients = specBenchmarkCoefficients()
 
 	buildMeteringFrames := func(t *testing.T) *bytes.Buffer {
 		t.Helper()

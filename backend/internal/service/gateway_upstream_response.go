@@ -1433,7 +1433,7 @@ func (s *GatewayService) extractSSEUsagePatch(event map[string]any) *sseUsagePat
 		}
 
 		patch := extractAnthropicPromptPatch(usageObj)
-		if v, ok := parseSSEUsageInt(usageObj["input_tokens"]); ok && v > 0 {
+		if v, ok := parseSSEUsageInt(usageObj["input_tokens"]); ok && (v > 0 || (v == 0 && usageObj[internalKiroBillingMetaUsageField] != nil)) {
 			patch.inputTokens = v
 			patch.hasInputTokens = true
 		}

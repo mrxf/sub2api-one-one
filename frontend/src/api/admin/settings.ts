@@ -109,9 +109,12 @@ export interface KiroBillingEstimationConfig {
 
 export function defaultKiroModelCoefficients(): KiroModelCoefficientRule[] {
   return [
-    { pattern: "claude-opus-4-[56]*", k_miss: 6.78, k_cache: 3.57, k_out: 328.0 },
-    { pattern: "claude-opus-4-[78]*", k_miss: 11.09, k_cache: 5.84, k_out: 656.0 },
-    { pattern: "claude-opus-5*", k_miss: 19.64, k_cache: 5.31, k_out: 593.0 },
+    { pattern: "claude-opus-5-[56]*", k_miss: 12.28, k_cache: 3.325, k_out: 221.07 },
+    { pattern: "claude-opus-5*", k_miss: 6.965, k_cache: 3.684, k_out: 245.0 },
+    { pattern: "claude-opus-4-[78]*", k_miss: 6.965, k_cache: 3.685, k_out: 247.0 },
+    { pattern: "claude-opus-4*", k_miss: 6.98, k_cache: 3.70, k_out: 248.0 },
+    { pattern: "claude-sonnet-5-[56]*", k_miss: 7.97, k_cache: 2.15, k_out: 145.0 },
+    { pattern: "claude-sonnet-*", k_miss: 4.116, k_cache: 2.177, k_out: 146.0 },
   ];
 }
 
@@ -121,7 +124,7 @@ export function defaultKiroBillingEstimationConfig(): KiroBillingEstimationConfi
     min_inversion_input_tokens: 10000,
     fallback_cache_ratio: 0.0,
     tokenizer_scale_factor: 1.0,
-    short_multi_turn_strategy: "zero",
+    short_multi_turn_strategy: "prefix_overlap",
     allow_unmapped_prefix_hit: true,
     cost_accounting: {
       package_cost_rmb: 130.0,

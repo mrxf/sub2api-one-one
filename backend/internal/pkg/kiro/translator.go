@@ -809,18 +809,13 @@ func ParseNonStreamingEventStreamWithContext(body io.Reader, model string, reque
 		return nil, err
 	}
 	var outputEstimate KiroOutputEstimate
-	if requestCtx.cacheInversionEnabled() && !signals.ProviderCacheTokens {
-		usage = applyKiroDynamicCacheInversion(
-			usage,
-			model,
-			signals.UpstreamModel,
-			requestCtx,
-			signals.HasContextUsage,
-			signals.ContextUsagePercentage,
-		)
-	} else if signals.HasContextUsage && !signals.ProviderInputTokens {
+	var resolvedUpstreamPrompt, resolvedFullBilledOut int
+	var contextBaseInput int
+	hasContextBase := false
+	if signals.HasContextUsage && !signals.ProviderInputTokens {
 		contextTotal := kiroContextTokensFromPercentage(signals.ContextUsagePercentage, requestCtx, model)
-		base := kiroInputTokensExcludingOutput(contextTotal, true, requestCtx.EstimatedInputTokens, usage.OutputTokens)
+		contextBaseInput = kiroInputTokensExcludingOutput(contextTotal, true, requestCtx.EstimatedInputTokens, usage.OutputTokens)
+		hasContextBase = true
 		// 能用 credits 反推时，output 换成含完整思考的值，input 以提示词大小 P 为基数。
 		// buildClaudeResponse 会按 stop sequence 截断纯文本回复，此时按客户端实际看到的计。
 		_, stopMatched := firstStopSequenceIndex(content, requestCtx.StopSequences)
@@ -835,12 +830,27 @@ func ParseNonStreamingEventStreamWithContext(body io.Reader, model string, reque
 		outputEstimate = est
 		if ok {
 			usage.OutputTokens = creditOutput
-			base = prompt
+			contextBaseInput = prompt
+			resolvedUpstreamPrompt = prompt
+			resolvedFullBilledOut = est.FullBilledOutputTokens
 		}
+	}
+	if requestCtx.cacheInversionEnabled() && !signals.ProviderCacheTokens {
+		usage = applyKiroDynamicCacheInversion(
+			usage,
+			model,
+			signals.UpstreamModel,
+			requestCtx,
+			signals.HasContextUsage,
+			signals.ContextUsagePercentage,
+			resolvedUpstreamPrompt,
+			resolvedFullBilledOut,
+		)
+	} else if hasContextBase {
 		if requestCtx.CacheEmulationUsage != nil && !signals.ProviderCacheTokens {
-			usage = rescaleKiroCacheUsageAgainstTotal(usage, requestCtx.CacheEmulationUsage, base, requestCtx.EstimatedInputTokens)
+			usage = rescaleKiroCacheUsageAgainstTotal(usage, requestCtx.CacheEmulationUsage, contextBaseInput, requestCtx.EstimatedInputTokens)
 		} else {
-			usage.InputTokens = base
+			usage.InputTokens = contextBaseInput
 			// parseEventStream 已按旧 input 填过 TotalTokens，这里要重算。
 			usage.TotalTokens = usage.InputTokens + usage.OutputTokens + usage.CacheReadInputTokens + usage.CacheCreationInputTokens
 		}
@@ -1685,6 +1695,8 @@ func StreamEventStreamAsAnthropicWithContext(ctx context.Context, body io.Reader
 						requestCtx,
 						contextTotal != nil,
 						contextUsagePercentage,
+						0,
+						0,
 					)
 				} else if requestCtx.CacheEmulationUsage != nil && !providerCacheTokens {
 					partial = mergeKiroCacheEmulationUsage(partial, requestCtx.CacheEmulationUsage)
@@ -1767,17 +1779,12 @@ func StreamEventStreamAsAnthropicWithContext(ctx context.Context, body io.Reader
 		}
 	}
 	var outputEstimate KiroOutputEstimate
-	if requestCtx.cacheInversionEnabled() && !providerCacheTokens {
-		usage = applyKiroDynamicCacheInversion(
-			usage,
-			model,
-			upstreamModel,
-			requestCtx,
-			contextTotal != nil,
-			contextUsagePercentage,
-		)
-	} else if contextTotal != nil && !providerInputTokens {
-		base := kiroInputTokensExcludingOutput(*contextTotal, true, inputTokens, usage.OutputTokens)
+	var resolvedUpstreamPrompt, resolvedFullBilledOut int
+	var contextBaseInput int
+	hasContextBase := false
+	if contextTotal != nil && !providerInputTokens {
+		contextBaseInput = kiroInputTokensExcludingOutput(*contextTotal, true, inputTokens, usage.OutputTokens)
+		hasContextBase = true
 		// 能用 credits 反推时，output 换成含完整思考的值，input 以提示词大小 P 为基数。
 		creditOutput, prompt, est, ok := applyKiroCreditOutput(requestCtx, model, kiroCreditOutputInput{
 			Credits:         usage.KiroCredits,
@@ -1790,12 +1797,27 @@ func StreamEventStreamAsAnthropicWithContext(ctx context.Context, body io.Reader
 		outputEstimate = est
 		if ok {
 			usage.OutputTokens = creditOutput
-			base = prompt
+			contextBaseInput = prompt
+			resolvedUpstreamPrompt = prompt
+			resolvedFullBilledOut = est.FullBilledOutputTokens
 		}
+	}
+	if requestCtx.cacheInversionEnabled() && !providerCacheTokens {
+		usage = applyKiroDynamicCacheInversion(
+			usage,
+			model,
+			upstreamModel,
+			requestCtx,
+			contextTotal != nil,
+			contextUsagePercentage,
+			resolvedUpstreamPrompt,
+			resolvedFullBilledOut,
+		)
+	} else if hasContextBase {
 		if requestCtx.CacheEmulationUsage != nil && !providerCacheTokens {
-			usage = rescaleKiroCacheUsageAgainstTotal(usage, requestCtx.CacheEmulationUsage, base, inputTokens)
+			usage = rescaleKiroCacheUsageAgainstTotal(usage, requestCtx.CacheEmulationUsage, contextBaseInput, inputTokens)
 		} else {
-			usage.InputTokens = base
+			usage.InputTokens = contextBaseInput
 			usage.TotalTokens = usage.InputTokens + usage.OutputTokens + usage.CacheReadInputTokens + usage.CacheCreationInputTokens
 		}
 	} else if requestCtx.CacheEmulationUsage != nil && !providerCacheTokens {
@@ -5335,6 +5357,8 @@ func applyKiroDynamicCacheInversion(
 	requestCtx KiroRequestContext,
 	hasContextUsage bool,
 	contextUsagePercentage float64,
+	upstreamPromptTokens int,
+	billedOutputTokens int,
 ) Usage {
 	if !requestCtx.cacheInversionEnabled() {
 		return base
@@ -5355,6 +5379,8 @@ func applyKiroDynamicCacheInversion(
 	inv := InvertKiroCacheFromMetering(KiroCacheInversionInput{
 		RawInputTokens:         rawInput,
 		OutputTokens:           base.OutputTokens,
+		BilledOutputTokens:     billedOutputTokens,
+		UpstreamPromptTokens:   upstreamPromptTokens,
 		Credits:                base.KiroCredits,
 		HasMetering:            base.HasMetering || base.KiroCredits > 0,
 		ModelCandidates:        candidates,
