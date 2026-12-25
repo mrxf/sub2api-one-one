@@ -580,6 +580,10 @@
               <span class="text-gray-400">{{ t('usage.kiroFloorGuardTriggered') }}</span>
               <span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300">ON</span>
             </div>
+            <div v-if="tooltipData?.ceiling_guard_triggered" class="flex items-center justify-between gap-6" data-testid="usage-kiro-ceiling-guard">
+              <span class="text-gray-400">{{ t('usage.kiroCeilingGuardTriggered') }}</span>
+              <span class="rounded bg-sky-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-sky-300">ON</span>
+            </div>
           </template>
         </div>
         <div class="absolute right-full top-1/2 h-0 w-0 -translate-y-1/2 border-b-[6px] border-r-[6px] border-t-[6px] border-b-transparent border-r-gray-900 border-t-transparent dark:border-r-gray-800"></div>
@@ -684,6 +688,8 @@ const formatKiroUsageSource = (source: string | null | undefined): string => {
   switch (source) {
     case 'metering_inversion':
       return t('usage.kiroUsageSourceInversion')
+    case 'session_companion_cache':
+      return t('usage.kiroUsageSourceSessionCompanion')
     case 'short_context_skip':
       return t('usage.kiroUsageSourceShortSkip')
     case 'fallback_no_metering':

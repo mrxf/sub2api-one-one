@@ -278,7 +278,8 @@ func (s *GatewayService) forwardKiroMessages(ctx context.Context, c *gin.Context
 	alg := s.kiroMeteringAlgorithm(ctx)
 	cacheUsage := s.buildKiroCacheEmulationUsage(ctx, account, parsed.Group, body, mappedModel, inputTokens)
 	requestCtx.CacheEmulationUsage = cacheUsage.toKiroUsage()
-	requestCtx.CacheInversion = s.buildKiroCacheInversionRequest(ctx, account, parsed.Group, body, mappedModel, alg, inputTokens, cacheUsage)
+	cacheInversionReq, companionSessionKey := s.buildKiroCacheInversionRequest(ctx, account, parsed, parsed.Group, body, mappedModel, alg, inputTokens, cacheUsage, false)
+	requestCtx.CacheInversion = cacheInversionReq
 	requestCtx.EstimatedInputTokens = inputTokens
 	requestCtx.TokenizerAlgorithm = alg
 	s.resolveKiroPromptCache(ctx, account, &requestCtx)
@@ -301,6 +302,7 @@ func (s *GatewayService) forwardKiroMessages(ctx context.Context, c *gin.Context
 	}
 	s.recordKiroConversationServedFromContext(ctx, account)
 	s.recordKiroPromptCache(account, requestCtx, parseResult.OutputEstimate)
+	observeKiroSessionInversionOutcome(companionSessionKey, parseResult.Usage)
 	logKiroOutputEstimate(ctx, account, mappedModel, requestCtx, parseResult.OutputEstimate)
 	logKiroBillingEstimation(ctx, account, mappedModel, originalModel, parseResult.Usage)
 	if parseResult.NoOutput {
@@ -397,7 +399,9 @@ func (s *GatewayService) openKiroAnthropicStreamResponse(ctx context.Context, ac
 	plan.commit()
 	cacheUsage := plan.result()
 	requestCtx.CacheEmulationUsage = cacheUsage.toKiroUsage()
-	requestCtx.CacheInversion = s.buildKiroCacheInversionRequest(ctx, account, group, anthropicBody, mappedModel, alg, inputTokens, cacheUsage)
+	isClientStream := parsed == nil || parsed.Stream
+	cacheInversionReq, companionSessionKey := s.buildKiroCacheInversionRequest(ctx, account, parsed, group, anthropicBody, mappedModel, alg, inputTokens, cacheUsage, isClientStream)
+	requestCtx.CacheInversion = cacheInversionReq
 	requestCtx.TokenizerAlgorithm = alg
 	s.resolveKiroPromptCache(ctx, account, &requestCtx)
 
@@ -433,6 +437,7 @@ func (s *GatewayService) openKiroAnthropicStreamResponse(ctx context.Context, ac
 		s.recordKiroConversationServedFromContext(ctx, account)
 		if streamResult != nil {
 			s.recordKiroPromptCache(account, requestCtx, streamResult.OutputEstimate)
+			observeKiroSessionInversionOutcome(companionSessionKey, streamResult.Usage)
 			logKiroOutputEstimate(upstreamCtx, account, mappedModel, requestCtx, streamResult.OutputEstimate)
 			logKiroBillingEstimation(upstreamCtx, account, mappedModel, requestModel, streamResult.Usage)
 			if streamResult.NoOutput {
@@ -757,6 +762,9 @@ func stableKiroConversationSeed(account *Account, parsed *ParsedRequest, anthrop
 	_, _ = sb.WriteString(anchorType)
 	_, _ = sb.WriteString(":")
 	_, _ = sb.WriteString(anchor)
+	if len(anthropicBody) > 0 && !gjson.GetBytes(anthropicBody, "tools.0").Exists() && gjson.GetBytes(anthropicBody, "system").Exists() {
+		_, _ = sb.WriteString("|branch:notools")
+	}
 	return sb.String()
 }
 
@@ -977,17 +985,19 @@ func (s *OpenAIGatewayService) kiroBillingEstimationConfig(ctx context.Context) 
 func (s *GatewayService) buildKiroCacheInversionRequest(
 	ctx context.Context,
 	account *Account,
+	parsed *ParsedRequest,
 	group *Group,
 	anthropicBody []byte,
 	mappedModel string,
 	alg anthropictokenizer.Algorithm,
 	legacyBaseInputTokens int,
 	cacheUsage *kiroCacheEmulationUsage,
-) *kiropkg.KiroCacheInversionRequest {
+	isStream bool,
+) (*kiropkg.KiroCacheInversionRequest, string) {
 	NormalizeGroupRuntimeFields(group)
 	cfg := s.kiroBillingEstimationConfig(ctx)
 	if !cfg.Enabled {
-		return nil
+		return nil, ""
 	}
 	cfg.CostAccounting = ResolveKiroAccountCostAccounting(account, cfg.CostAccounting)
 	fullInputTokens := estimateKiroFullInputTokensForInversion(ctx, alg, anthropicBody)
@@ -1001,14 +1011,24 @@ func (s *GatewayService) buildKiroCacheInversionRequest(
 	} else if group == nil || !group.EffectiveKiroCacheEmulationEnabled() {
 		prefixMatched = s.trackKiroRawPrefixMatchedTokens(ctx, account, anthropicBody, mappedModel, alg, fullInputTokens)
 	}
-	return &kiropkg.KiroCacheInversionRequest{
-		Config:              cfg,
-		RawInputTokens:      fullInputTokens,
-		IsMultiTurn:         hasKiroHistoricalAssistantTurn(anthropicBody),
-		PrefixMatchedTokens: prefixMatched,
-		HasPrefixBound:      prefixMatched > 0,
-		HasCacheControl:     hasKiroExplicitCacheControl(anthropicBody),
+	sessionKey := extractKiroAuthenticatedSessionKey(ctx, account, parsed, anthropicBody)
+	var companionTokens int
+	var companionRatio float64
+	var allowCompanion bool
+	if cfg.SessionCompanionCache {
+		companionTokens, companionRatio, allowCompanion = peekKiroSessionCompanionHint(sessionKey, fullInputTokens, isStream, anthropicBody)
 	}
+	return &kiropkg.KiroCacheInversionRequest{
+		Config:                cfg,
+		RawInputTokens:        fullInputTokens,
+		IsMultiTurn:           hasKiroHistoricalAssistantTurn(anthropicBody),
+		PrefixMatchedTokens:   prefixMatched,
+		HasPrefixBound:        prefixMatched > 0,
+		HasCacheControl:       hasKiroExplicitCacheControl(anthropicBody),
+		AllowSessionCompanion: allowCompanion,
+		CompanionCachedTokens: companionTokens,
+		CompanionCachedRatio:  companionRatio,
+	}, sessionKey
 }
 
 func hasKiroExplicitCacheControl(anthropicBody []byte) bool {

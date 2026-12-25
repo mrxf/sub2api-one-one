@@ -935,6 +935,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 			cost.ActualCost = 0
 		}
 		opts.KiroFloorGuardTriggered = false
+		opts.KiroCeilingGuardTriggered = false
 	} else if isSubscriptionBilling {
 		billingType = BillingTypeSubscription
 	}
@@ -943,8 +944,13 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	accountRateMultiplier := account.BillingRateMultiplier()
 	usageLog := s.buildRecordUsageLog(ctx, input, result, apiKey, user, account, subscription,
 		requestedModel, multiplier, imageMultiplier, accountRateMultiplier, billingType, cacheTTLOverridden, cost)
-	if usageLog != nil && usageLog.KiroBillingMeta != nil && opts.KiroFloorGuardTriggered {
-		usageLog.KiroBillingMeta.FloorGuardTriggered = true
+	if usageLog != nil && usageLog.KiroBillingMeta != nil {
+		if opts.KiroFloorGuardTriggered {
+			usageLog.KiroBillingMeta.FloorGuardTriggered = true
+		}
+		if opts.KiroCeilingGuardTriggered {
+			usageLog.KiroBillingMeta.CeilingGuardTriggered = true
+		}
 	}
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）。纯存储费不是一次模型请求，
@@ -1162,8 +1168,9 @@ func applyUpstreamPriceFactor(cost *CostBreakdown, result *ForwardResult) {
 }
 
 type recordUsageOpts struct {
-	IsKiroAccount           bool
-	KiroFloorGuardTriggered bool
+	IsKiroAccount             bool
+	KiroFloorGuardTriggered   bool
+	KiroCeilingGuardTriggered bool
 }
 
 func firstRecordUsageOpts(opts []*recordUsageOpts) *recordUsageOpts {
@@ -1201,6 +1208,28 @@ func ApplyKiroCreditFloorGuard(cost *CostBreakdown, credits, minUSDQuotaPerCredi
 	return cost, true
 }
 
+// ApplyKiroCreditCeilingGuard enforces Quota_final = min(Quota_token, C * max_usd_quota_per_credit).
+// When ceiling guard caps ActualCost (e.g. cold 0%-cache Kiro requests whose Anthropic 25x uncached-vs-cached
+// token pricing diverges sharply from Kiro's 3.7x credit ratio), all CostBreakdown line items and TotalCost
+// are scaled proportionally so balance, subscription, and usage-table breakdowns remain consistent.
+func ApplyKiroCreditCeilingGuard(cost *CostBreakdown, credits, maxUSDQuotaPerCredit, multiplier float64) (*CostBreakdown, bool) {
+	if cost == nil || cost.ActualCost <= 0 {
+		return cost, false
+	}
+	tokenActual := cost.ActualCost
+	finalUSD, _, triggered := kiropkg.CalculateKiroCreditCeilingUSD(tokenActual, credits, maxUSDQuotaPerCredit)
+	if !triggered {
+		return cost, false
+	}
+	ratio := finalUSD / tokenActual
+	applyCostBreakdownMultiplier(cost, ratio)
+	cost.ActualCost = finalUSD
+	if multiplier > 0 {
+		cost.TotalCost = finalUSD / multiplier
+	}
+	return cost, true
+}
+
 func (s *GatewayService) applyKiroFloorGuardIfNeeded(
 	ctx context.Context,
 	result *ForwardResult,
@@ -1217,12 +1246,23 @@ func (s *GatewayService) applyKiroFloorGuardIfNeeded(
 		return cost
 	}
 	cfg := s.kiroBillingEstimationConfig(ctx)
-	if !cfg.Enabled || cfg.CostAccounting.MinUSDQuotaPerCredit <= 0 {
+	if !cfg.Enabled {
 		return cost
 	}
-	guarded, triggered := ApplyKiroCreditFloorGuard(cost, result.Usage.KiroCredits, cfg.CostAccounting.MinUSDQuotaPerCredit, multiplier)
-	if triggered {
-		opt.KiroFloorGuardTriggered = true
+	guarded := cost
+	if cfg.CostAccounting.MinUSDQuotaPerCredit > 0 {
+		var floorTriggered bool
+		guarded, floorTriggered = ApplyKiroCreditFloorGuard(guarded, result.Usage.KiroCredits, cfg.CostAccounting.MinUSDQuotaPerCredit, multiplier)
+		if floorTriggered {
+			opt.KiroFloorGuardTriggered = true
+		}
+	}
+	if cfg.CostAccounting.MaxUSDQuotaPerCredit > 0 {
+		var ceilingTriggered bool
+		guarded, ceilingTriggered = ApplyKiroCreditCeilingGuard(guarded, result.Usage.KiroCredits, cfg.CostAccounting.MaxUSDQuotaPerCredit, multiplier)
+		if ceilingTriggered {
+			opt.KiroCeilingGuardTriggered = true
+		}
 	}
 	return guarded
 }

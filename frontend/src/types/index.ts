@@ -2225,6 +2225,7 @@ export interface AdminUsageLog extends UsageLog {
   inferred_cache_ratio?: number | null
   usage_source?: string | null
   floor_guard_triggered?: boolean | null
+  ceiling_guard_triggered?: boolean | null
 
   // 渠道 ID 和计费等级（仅管理员可见）
   channel_id?: number | null

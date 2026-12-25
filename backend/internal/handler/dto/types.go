@@ -785,8 +785,9 @@ type AdminUsageLog struct {
 	RawInputTokens      *int     `json:"raw_input_tokens,omitempty"`
 	InferredCacheTokens *int     `json:"inferred_cache_tokens,omitempty"`
 	InferredCacheRatio  *float64 `json:"inferred_cache_ratio,omitempty"`
-	UsageSource         *string  `json:"usage_source,omitempty"`
-	FloorGuardTriggered *bool    `json:"floor_guard_triggered,omitempty"`
+	UsageSource           *string  `json:"usage_source,omitempty"`
+	FloorGuardTriggered   *bool    `json:"floor_guard_triggered,omitempty"`
+	CeilingGuardTriggered *bool    `json:"ceiling_guard_triggered,omitempty"`
 
 	// IPAddress 用户请求 IP
 	IPAddress *string `json:"ip_address,omitempty"`

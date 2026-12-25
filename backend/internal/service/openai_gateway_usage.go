@@ -456,15 +456,22 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		}
 	}
 
-	// Kiro credit floor guard (Spec §5.2): when OpenAIGatewayService bills a Kiro account
-	// directly with positive upstream credits, enforce Quota_final = max(Quota_token, C * min_usd_quota_per_credit).
+	// Kiro credit floor & ceiling guards (Spec §5.2): when OpenAIGatewayService bills a Kiro account
+	// directly with positive upstream credits, enforce:
+	//   Quota_final = clamp(Quota_token, C * min_usd_quota_per_credit, C * max_usd_quota_per_credit).
 	kiroFloorTriggered := false
+	kiroCeilingTriggered := false
 	if account != nil && account.Platform == PlatformKiro && result.Usage.KiroCredits > 0 {
 		isZeroRateFreeGroup := apiKey != nil && apiKey.Group != nil && apiKey.Group.RateMultiplier == 0 && !apiKey.Group.IsSubscriptionType()
 		if !isZeroRateFreeGroup {
 			kiroCfg := s.kiroBillingEstimationConfig(ctx)
-			if kiroCfg.Enabled && kiroCfg.CostAccounting.MinUSDQuotaPerCredit > 0 {
-				cost, kiroFloorTriggered = ApplyKiroCreditFloorGuard(cost, result.Usage.KiroCredits, kiroCfg.CostAccounting.MinUSDQuotaPerCredit, multiplier)
+			if kiroCfg.Enabled {
+				if kiroCfg.CostAccounting.MinUSDQuotaPerCredit > 0 {
+					cost, kiroFloorTriggered = ApplyKiroCreditFloorGuard(cost, result.Usage.KiroCredits, kiroCfg.CostAccounting.MinUSDQuotaPerCredit, multiplier)
+				}
+				if kiroCfg.CostAccounting.MaxUSDQuotaPerCredit > 0 {
+					cost, kiroCeilingTriggered = ApplyKiroCreditCeilingGuard(cost, result.Usage.KiroCredits, kiroCfg.CostAccounting.MaxUSDQuotaPerCredit, multiplier)
+				}
 			}
 		}
 	}
@@ -479,6 +486,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 			cost.ActualCost = 0
 		}
 		kiroFloorTriggered = false
+		kiroCeilingTriggered = false
 	} else if isSubscriptionBilling {
 		billingType = BillingTypeSubscription
 	}
@@ -575,10 +583,11 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.KiroCredits = &kiroCredits
 		rawIn := max(actualInputTokens, 0) + max(result.Usage.CacheReadInputTokens, 0) + max(result.Usage.CacheCreationInputTokens, 0)
 		meta := kiropkg.KiroBillingAuditMeta{
-			UpstreamCredits:     kiroCredits,
-			RawInputTokens:      rawIn,
-			InferredCacheTokens: max(result.Usage.CacheReadInputTokens, 0),
-			FloorGuardTriggered: kiroFloorTriggered,
+			UpstreamCredits:       kiroCredits,
+			RawInputTokens:        rawIn,
+			InferredCacheTokens:   max(result.Usage.CacheReadInputTokens, 0),
+			FloorGuardTriggered:   kiroFloorTriggered,
+			CeilingGuardTriggered: kiroCeilingTriggered,
 		}
 		if rawIn > 0 {
 			meta.InferredCacheRatio = float64(meta.InferredCacheTokens) / float64(rawIn)

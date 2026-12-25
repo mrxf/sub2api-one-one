@@ -11,6 +11,7 @@ import (
 // UsageSource constants recorded in audit metadata for Kiro dynamic cache estimation.
 const (
 	KiroUsageSourceMeteringInversion     = "metering_inversion"
+	KiroUsageSourceSessionCompanion      = "session_companion_cache"
 	KiroUsageSourceShortContextSkip      = "short_context_skip"
 	KiroUsageSourceFallbackNoMetering    = "fallback_no_metering"
 	KiroUsageSourceFallbackUnmappedModel = "fallback_unmapped_model"
@@ -24,7 +25,7 @@ const (
 )
 
 const (
-	KiroBillingSchemaVersionCurrent    = 2
+	KiroBillingSchemaVersionCurrent    = 3
 	DefaultKiroMinInversionInputTokens = 10000
 	DefaultKiroMaxCacheHitRatio        = 0.85
 	DefaultKiroFallbackCacheRatio      = 0.0
@@ -32,13 +33,15 @@ const (
 	DefaultKiroPackageCostRMB          = 130.0
 	DefaultKiroPackageCredits          = 10000.0
 	DefaultKiroRiskLossRate            = 0.15
-	DefaultKiroMinUSDQuotaPerCredit    = 0.15
+	DefaultKiroMinUSDQuotaPerCredit    = 0.06
+	DefaultKiroMaxUSDQuotaPerCredit    = 0.12
 	legacyV0235MinUSDQuotaPerCredit    = 0.04
+	legacyV0238MinUSDQuotaPerCredit    = 0.15
 	anthropicCacheControlTrailingMin   = 2
 )
 
 // KiroBillingEstimationConfig defines hot-reloadable configuration for Kiro dynamic
-// cache hit inversion from meteringEvent credits and real cost floor protection.
+// cache hit inversion from meteringEvent credits and real cost floor/ceiling protection.
 type KiroBillingEstimationConfig struct {
 	SchemaVersion           int                        `json:"schema_version,omitempty" yaml:"schema_version,omitempty" mapstructure:"schema_version"`
 	Enabled                 bool                       `json:"enabled" yaml:"enabled" mapstructure:"enabled"`
@@ -48,16 +51,18 @@ type KiroBillingEstimationConfig struct {
 	TokenizerScaleFactor    float64                    `json:"tokenizer_scale_factor" yaml:"tokenizer_scale_factor" mapstructure:"tokenizer_scale_factor"`
 	ShortMultiTurnStrategy  string                     `json:"short_multi_turn_strategy,omitempty" yaml:"short_multi_turn_strategy,omitempty" mapstructure:"short_multi_turn_strategy"`
 	AllowUnmappedPrefixHit  bool                       `json:"allow_unmapped_prefix_hit" yaml:"allow_unmapped_prefix_hit" mapstructure:"allow_unmapped_prefix_hit"`
+	SessionCompanionCache   bool                       `json:"session_companion_cache" yaml:"session_companion_cache" mapstructure:"session_companion_cache"`
 	CostAccounting          KiroCostAccountingConfig   `json:"cost_accounting" yaml:"cost_accounting" mapstructure:"cost_accounting"`
 	ModelCoefficients       []KiroModelCoefficientRule `json:"model_coefficients" yaml:"model_coefficients" mapstructure:"model_coefficients"`
 }
 
-// KiroCostAccountingConfig defines real account procurement cost accounting and downstream credit floor guard.
+// KiroCostAccountingConfig defines real account procurement cost accounting and downstream credit floor/ceiling guards.
 type KiroCostAccountingConfig struct {
 	PackageCostRMB       float64 `json:"package_cost_rmb" yaml:"package_cost_rmb" mapstructure:"package_cost_rmb"`
 	PackageCredits       float64 `json:"package_credits" yaml:"package_credits" mapstructure:"package_credits"`
 	RiskLossRate         float64 `json:"risk_loss_rate" yaml:"risk_loss_rate" mapstructure:"risk_loss_rate"`
 	MinUSDQuotaPerCredit float64 `json:"min_usd_quota_per_credit" yaml:"min_usd_quota_per_credit" mapstructure:"min_usd_quota_per_credit"`
+	MaxUSDQuotaPerCredit float64 `json:"max_usd_quota_per_credit" yaml:"max_usd_quota_per_credit" mapstructure:"max_usd_quota_per_credit"`
 }
 
 // KiroModelCoefficientRule defines linear credit slopes (Credits / 1M Tokens) for a model pattern.
@@ -68,7 +73,7 @@ type KiroModelCoefficientRule struct {
 	KOut    float64 `json:"k_out" yaml:"k_out" mapstructure:"k_out"`
 }
 
-// KiroBillingAuditMeta captures request-level Kiro cache inversion & billing floor diagnostics
+// KiroBillingAuditMeta captures request-level Kiro cache inversion & billing floor/ceiling diagnostics
 // for persistence in usage_logs and admin inspection.
 type KiroBillingAuditMeta struct {
 	UpstreamCredits          float64  `json:"upstream_credits,omitempty"`
@@ -78,6 +83,7 @@ type KiroBillingAuditMeta struct {
 	InferredCacheRatio       float64  `json:"inferred_cache_ratio"`
 	UsageSource              string   `json:"usage_source,omitempty"`
 	FloorGuardTriggered      bool     `json:"floor_guard_triggered"`
+	CeilingGuardTriggered    bool     `json:"ceiling_guard_triggered,omitempty"`
 	MatchedCoefficientRule   string   `json:"matched_coefficient_rule,omitempty"`
 	UpstreamEstContextTokens *int     `json:"upstream_est_context_tokens,omitempty"`
 }
@@ -85,12 +91,15 @@ type KiroBillingAuditMeta struct {
 // KiroCacheInversionRequest supplies runtime request signals into ParseNonStreamingEventStreamWithContext
 // and StreamEventStreamAsAnthropicWithContext when dynamic billing estimation is active.
 type KiroCacheInversionRequest struct {
-	Config              KiroBillingEstimationConfig
-	RawInputTokens      int
-	IsMultiTurn         bool
-	PrefixMatchedTokens int
-	HasPrefixBound      bool
-	HasCacheControl     bool
+	Config                KiroBillingEstimationConfig
+	RawInputTokens        int
+	IsMultiTurn           bool
+	PrefixMatchedTokens   int
+	HasPrefixBound        bool
+	HasCacheControl       bool
+	AllowSessionCompanion bool
+	CompanionCachedTokens int
+	CompanionCachedRatio  float64
 }
 
 // KiroCacheInversionInput represents all inputs to InvertKiroCacheFromMetering.
@@ -100,13 +109,10 @@ type KiroCacheInversionInput struct {
 	// OutputTokens is the client-reported output token count (or credit-estimated output when hidden thinking exceeded 0% cache).
 	OutputTokens int
 	// VisibleOutputTokens is the locally tokenized streamed/returned output count before any credit-based output inference.
-	// When > 0 and Credits <= zero-cache C_max(RawInputTokens, VisibleOutputTokens), inversion uses VisibleOutputTokens
-	// to avoid circular high-cache output inflation.
 	VisibleOutputTokens int
-	// BilledOutputTokens is kept for legacy caller compatibility when VisibleOutputTokens is unset.
+	// BilledOutputTokens is the full upstream billed output token count including hidden thinking.
 	BilledOutputTokens int
-	// UpstreamPromptTokens is retained for diagnostic comparison only and is NEVER substituted for RawInputTokens
-	// because Kiro injects ~15k-17k internal IDE system prompt tokens that would artificially inflate cache hit ratios.
+	// UpstreamPromptTokens is the resolved upstream prompt token count P = T - O_full (including Kiro's internal IDE prompt).
 	UpstreamPromptTokens int
 	// Credits is the actual credits reported by meteringEvent (C).
 	Credits float64
@@ -121,9 +127,15 @@ type KiroCacheInversionInput struct {
 	// HasPrefixBound indicates that PrefixMatchedTokens comes from a verified prior turn snapshot on the same account/session
 	// and therefore acts as a physical upper bound on cached tokens.
 	HasPrefixBound bool
-	// HasCacheControl reports whether the client request carried Anthropic cache_control breakpoints (e.g. Claude Code),
-	// so uncached prefix tokens are billed as cache_creation_input_tokens (1.25x) matching native Claude API behavior.
+	// HasCacheControl reports whether the client request carried Anthropic cache_control breakpoints (e.g. Claude Code).
 	HasCacheControl bool
+	// AllowSessionCompanion enables secondary-branch companion cache alignment when an authenticated active session
+	// recently hit upstream cache (e.g. Claude Code synchronous background helper requests stripped of tools).
+	AllowSessionCompanion bool
+	// CompanionCachedTokens is the recent main-turn cached token count on the same active session.
+	CompanionCachedTokens int
+	// CompanionCachedRatio is the recent main-turn cache hit ratio on the same active session.
+	CompanionCachedRatio float64
 	// HasContextUsage indicates whether contextUsageEvent.contextUsagePercentage was received.
 	HasContextUsage bool
 	// ContextUsagePercentage is the raw contextUsageEvent percentage p in [0, 100].
@@ -135,9 +147,9 @@ type KiroCacheInversionInput struct {
 // KiroCacheInversionResult holds the inverted token buckets and diagnostic audit metadata.
 type KiroCacheInversionResult struct {
 	CalibratedInputTokens    int
-	UncachedInputTokens      int // Anthropic input_tokens (trailing uncached tokens when HasCacheControl, or all N_miss otherwise)
+	UncachedInputTokens      int // Anthropic input_tokens (trailing uncached tokens when warm HasCacheControl, or all N_miss when cold)
 	CacheReadInputTokens     int // N_cache -> Anthropic cache_read_input_tokens / OpenAI cached_tokens
-	CacheCreationInputTokens int // Anthropic cache_creation_input_tokens (1.25x cache write when HasCacheControl)
+	CacheCreationInputTokens int // Anthropic cache_creation_input_tokens (1.25x incremental cache write when warm HasCacheControl)
 	OutputTokens             int // N_out
 	TotalPromptTokens        int // N_in = N_miss + N_cache -> OpenAI prompt_tokens
 	TheoreticalMaxCredits    float64
@@ -224,11 +236,13 @@ func DefaultKiroBillingEstimationConfig() KiroBillingEstimationConfig {
 		TokenizerScaleFactor:    DefaultKiroTokenizerScaleFactor,
 		ShortMultiTurnStrategy:  KiroShortMultiTurnPrefixOverlap,
 		AllowUnmappedPrefixHit:  true,
+		SessionCompanionCache:   true,
 		CostAccounting: KiroCostAccountingConfig{
 			PackageCostRMB:       DefaultKiroPackageCostRMB,
 			PackageCredits:       DefaultKiroPackageCredits,
 			RiskLossRate:         DefaultKiroRiskLossRate,
 			MinUSDQuotaPerCredit: DefaultKiroMinUSDQuotaPerCredit,
+			MaxUSDQuotaPerCredit: DefaultKiroMaxUSDQuotaPerCredit,
 		},
 		ModelCoefficients: DefaultKiroModelCoefficients(),
 	}
@@ -275,6 +289,13 @@ func (c KiroBillingEstimationConfig) Normalize() KiroBillingEstimationConfig {
 	}
 	if math.IsNaN(out.CostAccounting.MinUSDQuotaPerCredit) || math.IsInf(out.CostAccounting.MinUSDQuotaPerCredit, 0) || out.CostAccounting.MinUSDQuotaPerCredit < 0 {
 		out.CostAccounting.MinUSDQuotaPerCredit = 0
+	}
+	if math.IsNaN(out.CostAccounting.MaxUSDQuotaPerCredit) || math.IsInf(out.CostAccounting.MaxUSDQuotaPerCredit, 0) || out.CostAccounting.MaxUSDQuotaPerCredit < 0 {
+		out.CostAccounting.MaxUSDQuotaPerCredit = 0
+	}
+	if out.CostAccounting.MinUSDQuotaPerCredit > 0 && out.CostAccounting.MaxUSDQuotaPerCredit > 0 &&
+		out.CostAccounting.MaxUSDQuotaPerCredit < out.CostAccounting.MinUSDQuotaPerCredit {
+		out.CostAccounting.MaxUSDQuotaPerCredit = out.CostAccounting.MinUSDQuotaPerCredit
 	}
 	cleaned := make([]KiroModelCoefficientRule, 0, len(out.ModelCoefficients))
 	for _, rule := range out.ModelCoefficients {
@@ -324,6 +345,13 @@ func ValidateKiroBillingEstimationConfig(cfg KiroBillingEstimationConfig) error 
 	if math.IsNaN(cfg.CostAccounting.MinUSDQuotaPerCredit) || math.IsInf(cfg.CostAccounting.MinUSDQuotaPerCredit, 0) || cfg.CostAccounting.MinUSDQuotaPerCredit < 0 {
 		return fmt.Errorf("cost_accounting.min_usd_quota_per_credit must be >= 0")
 	}
+	if math.IsNaN(cfg.CostAccounting.MaxUSDQuotaPerCredit) || math.IsInf(cfg.CostAccounting.MaxUSDQuotaPerCredit, 0) || cfg.CostAccounting.MaxUSDQuotaPerCredit < 0 {
+		return fmt.Errorf("cost_accounting.max_usd_quota_per_credit must be >= 0")
+	}
+	if cfg.CostAccounting.MinUSDQuotaPerCredit > 0 && cfg.CostAccounting.MaxUSDQuotaPerCredit > 0 &&
+		cfg.CostAccounting.MaxUSDQuotaPerCredit < cfg.CostAccounting.MinUSDQuotaPerCredit {
+		return fmt.Errorf("cost_accounting.max_usd_quota_per_credit must be >= min_usd_quota_per_credit (or 0 to disable)")
+	}
 	for i, rule := range cfg.ModelCoefficients {
 		pattern := strings.TrimSpace(rule.Pattern)
 		if pattern == "" {
@@ -343,15 +371,19 @@ func ValidateKiroBillingEstimationConfig(cfg KiroBillingEstimationConfig) error 
 }
 
 // ParseKiroBillingEstimationJSON parses a JSON string into KiroBillingEstimationConfig,
-// returning fallback if raw is empty, and seamlessly migrating v0.2.35-v0.2.37 rows to schema_version=2.
+// returning fallback if raw is empty, and seamlessly migrating v0.2.35-v0.2.38 rows to schema_version=3.
 func ParseKiroBillingEstimationJSON(raw string, fallback KiroBillingEstimationConfig) (KiroBillingEstimationConfig, error) {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return fallback.Normalize(), nil
 	}
 	var rawProbe struct {
-		SchemaVersion    *int     `json:"schema_version"`
-		MaxCacheHitRatio *float64 `json:"max_cache_hit_ratio"`
+		SchemaVersion         *int     `json:"schema_version"`
+		MaxCacheHitRatio      *float64 `json:"max_cache_hit_ratio"`
+		SessionCompanionCache *bool    `json:"session_companion_cache"`
+		CostAccounting        *struct {
+			MaxUSDQuotaPerCredit *float64 `json:"max_usd_quota_per_credit"`
+		} `json:"cost_accounting"`
 	}
 	_ = json.Unmarshal([]byte(trimmed), &rawProbe)
 
@@ -368,16 +400,27 @@ func ParseKiroBillingEstimationJSON(raw string, fallback KiroBillingEstimationCo
 			normalized.ShortMultiTurnStrategy = KiroShortMultiTurnPrefixOverlap
 		}
 	}
-	if rawProbe.SchemaVersion == nil || *rawProbe.SchemaVersion < KiroBillingSchemaVersionCurrent {
+	prevSchema := 0
+	if rawProbe.SchemaVersion != nil {
+		prevSchema = *rawProbe.SchemaVersion
+	}
+	if prevSchema < KiroBillingSchemaVersionCurrent {
 		if rawProbe.MaxCacheHitRatio == nil {
 			normalized.MaxCacheHitRatio = DefaultKiroMaxCacheHitRatio
 		}
-		if math.Abs(normalized.CostAccounting.MinUSDQuotaPerCredit-legacyV0235MinUSDQuotaPerCredit) < 1e-9 {
+		if rawProbe.SessionCompanionCache == nil {
+			normalized.SessionCompanionCache = true
+		}
+		if (prevSchema < 2 && math.Abs(normalized.CostAccounting.MinUSDQuotaPerCredit-legacyV0235MinUSDQuotaPerCredit) < 1e-9) ||
+			math.Abs(normalized.CostAccounting.MinUSDQuotaPerCredit-legacyV0238MinUSDQuotaPerCredit) < 1e-9 {
 			normalized.CostAccounting.MinUSDQuotaPerCredit = DefaultKiroMinUSDQuotaPerCredit
+		}
+		if rawProbe.CostAccounting == nil || rawProbe.CostAccounting.MaxUSDQuotaPerCredit == nil {
+			normalized.CostAccounting.MaxUSDQuotaPerCredit = math.Max(DefaultKiroMaxUSDQuotaPerCredit, normalized.CostAccounting.MinUSDQuotaPerCredit)
 		}
 		normalized.SchemaVersion = KiroBillingSchemaVersionCurrent
 	}
-	return normalized, nil
+	return normalized.Normalize(), nil
 }
 
 // CalculateEffectiveCreditPriceRMB returns single-credit effective RMB cost:
@@ -431,9 +474,26 @@ func CalculateKiroCreditFloorUSD(quotaTokenUSD, credits, minUSDQuotaPerCredit fl
 	return quotaTokenUSD, floorUSD, false
 }
 
+// CalculateKiroCreditCeilingUSD computes Quota_ceiling = C * max_usd_quota_per_credit
+// and returns (finalUSD, ceilingUSD, triggered).
+// When max_usd_quota_per_credit <= 0 or credits <= 0, ceiling guard is inactive and quotaTokenUSD is returned unchanged.
+func CalculateKiroCreditCeilingUSD(quotaTokenUSD, credits, maxUSDQuotaPerCredit float64) (finalUSD, ceilingUSD float64, triggered bool) {
+	if credits <= 0 || maxUSDQuotaPerCredit <= 0 ||
+		math.IsNaN(credits) || math.IsInf(credits, 0) ||
+		math.IsNaN(maxUSDQuotaPerCredit) || math.IsInf(maxUSDQuotaPerCredit, 0) {
+		return quotaTokenUSD, 0, false
+	}
+	ceilingUSD = credits * maxUSDQuotaPerCredit
+	if quotaTokenUSD > ceilingUSD {
+		return ceilingUSD, ceilingUSD, true
+	}
+	return quotaTokenUSD, ceilingUSD, false
+}
+
 // InvertKiroCacheFromMetering executes dynamic cache hit inversion from meteringEvent credits C,
 // local input token count N_in, and local output token count N_out, applying noise-suppression,
-// physical prefix & max_cache_hit_ratio bounds, and authentic Anthropic cache_creation_input_tokens splitting.
+// physical prefix & max_cache_hit_ratio bounds, active-session companion branch cache alignment,
+// and incremental Anthropic cache_creation_input_tokens splitting.
 func InvertKiroCacheFromMetering(in KiroCacheInversionInput, rawCfg KiroBillingEstimationConfig) KiroCacheInversionResult {
 	cfg := rawCfg.Normalize()
 
@@ -471,26 +531,26 @@ func InvertKiroCacheFromMetering(in KiroCacheInversionInput, rawCfg KiroBillingE
 		creditsVal = in.Credits
 	}
 
-	maxAllowedCache := calibratedIn
+	ratioBoundedMax := calibratedIn
+	if cfg.MaxCacheHitRatio > 0 && cfg.MaxCacheHitRatio < 1.0 {
+		ratioBoundedMax = min(ratioBoundedMax, int(math.Round(float64(calibratedIn)*cfg.MaxCacheHitRatio)))
+	}
+
+	maxAllowedCache := ratioBoundedMax
 	if !in.IsMultiTurn {
 		// Single-turn cold start has zero historical turns to hit cache; force 0 to eliminate
 		// tokenizer rounding jitter and single-shot batch arbitrage.
 		maxAllowedCache = 0
-	} else {
-		if cfg.MaxCacheHitRatio > 0 && cfg.MaxCacheHitRatio < 1.0 {
-			maxAllowedCache = min(maxAllowedCache, int(math.Round(float64(calibratedIn)*cfg.MaxCacheHitRatio)))
-		}
-		if in.HasPrefixBound && in.PrefixMatchedTokens >= 0 {
-			maxAllowedCache = min(maxAllowedCache, in.PrefixMatchedTokens)
-		}
+	} else if in.HasPrefixBound && in.PrefixMatchedTokens >= 0 {
+		maxAllowedCache = min(maxAllowedCache, in.PrefixMatchedTokens)
 	}
 
-	buildResult := func(nCache, finalOut int, usageSource, matchedPattern string, cMax, rawUnclamped float64) KiroCacheInversionResult {
+	buildResultWithCap := func(nCache, capOverride, finalOut int, usageSource, matchedPattern string, cMax, rawUnclamped float64) KiroCacheInversionResult {
 		if nCache < 0 {
 			nCache = 0
 		}
-		if nCache > maxAllowedCache {
-			nCache = maxAllowedCache
+		if nCache > capOverride {
+			nCache = capOverride
 		}
 		if nCache > calibratedIn {
 			nCache = calibratedIn
@@ -498,7 +558,10 @@ func InvertKiroCacheFromMetering(in KiroCacheInversionInput, rawCfg KiroBillingE
 		nMiss := calibratedIn - nCache
 		cacheCreation := 0
 		uncachedInput := nMiss
-		if in.HasCacheControl && nMiss > anthropicCacheControlTrailingMin {
+		// Only bill incremental uncached tokens as 1.25x cache_creation_input_tokens when the conversation
+		// actually hit prompt cache (nCache > 0). Cold 0%-cache requests on Kiro never create a reusable
+		// secondary cache_control branch, so charging 1.25x on 100% of N_in would over-penalize cold calls.
+		if in.HasCacheControl && nCache > 0 && nMiss > anthropicCacheControlTrailingMin {
 			trailing := min(anthropicCacheControlTrailingMin, nMiss)
 			cacheCreation = nMiss - trailing
 			uncachedInput = trailing
@@ -535,6 +598,27 @@ func InvertKiroCacheFromMetering(in KiroCacheInversionInput, rawCfg KiroBillingE
 		}
 	}
 
+	buildResult := func(nCache, finalOut int, usageSource, matchedPattern string, cMax, rawUnclamped float64) KiroCacheInversionResult {
+		return buildResultWithCap(nCache, maxAllowedCache, finalOut, usageSource, matchedPattern, cMax, rawUnclamped)
+	}
+
+	resolveCompanionCache := func() (int, int, bool) {
+		if !cfg.SessionCompanionCache || !in.AllowSessionCompanion || calibratedIn <= 0 ||
+			in.CompanionCachedTokens <= 0 || in.CompanionCachedRatio < 0.25 {
+			return 0, 0, false
+		}
+		effRatio := math.Min(in.CompanionCachedRatio, cfg.MaxCacheHitRatio)
+		est := int(math.Round(float64(calibratedIn) * effRatio))
+		companionCap := min(ratioBoundedMax, in.CompanionCachedTokens)
+		if est > companionCap {
+			est = companionCap
+		}
+		if est <= 0 {
+			return 0, 0, false
+		}
+		return est, companionCap, true
+	}
+
 	// Guard 1 (§4.2): Missing meteringEvent or C <= 0 -> fallback_no_metering
 	// Single-turn requests force 0.0 to prevent single-shot batch arbitrage.
 	if !hasValidCredits {
@@ -562,6 +646,9 @@ func InvertKiroCacheFromMetering(in KiroCacheInversionInput, rawCfg KiroBillingE
 
 	// Guard 3 (§4.1): Short context noise threshold (N_in < min_inversion_input_tokens).
 	if calibratedIn < cfg.MinInversionInputTokens {
+		if companionCache, companionCap, ok := resolveCompanionCache(); ok && calibratedIn >= 2048 {
+			return buildResultWithCap(companionCache, companionCap, outTokens, KiroUsageSourceSessionCompanion, rule.Pattern, 0, float64(companionCache))
+		}
 		shortCache := 0
 		if in.IsMultiTurn && cfg.ShortMultiTurnStrategy == KiroShortMultiTurnPrefixOverlap && in.PrefixMatchedTokens > 0 {
 			shortCache = min(calibratedIn, in.PrefixMatchedTokens)
@@ -570,10 +657,6 @@ func InvertKiroCacheFromMetering(in KiroCacheInversionInput, rawCfg KiroBillingE
 	}
 
 	// Step 1 (§3.3): Zero-cache theoretical maximum credits C_max in upstream billed space:
-	// When Kiro injects hidden IDE system prompt tokens (UpstreamPromptTokens > calibratedIn),
-	// those static IDE prefix tokens ΔP = UpstreamPromptTokens - calibratedIn sit at index 0
-	// and absorb cache hits FIRST; all uncached tokens (effectivePrompt - cUp) belong 100%
-	// to the user's prompt calibratedIn rather than being diluted by calibratedIn/effectivePrompt.
 	effectivePrompt := calibratedIn
 	if in.UpstreamPromptTokens > calibratedIn {
 		effectivePrompt = in.UpstreamPromptTokens
@@ -582,7 +665,6 @@ func InvertKiroCacheFromMetering(in KiroCacheInversionInput, rawCfg KiroBillingE
 	cMax := numeratorMTok / 1e6
 
 	// Step 2 (§3.3): Invert upstream cached tokens cUp and subtract any hidden IDE prefix ΔP:
-	// nHatCache = cUp - (effectivePrompt - calibratedIn) = calibratedIn - missUp
 	cUp := (numeratorMTok - 1e6*creditsVal) / deltaK
 	hiddenIDEPrefix := float64(effectivePrompt - calibratedIn)
 	nHatCache := cUp - hiddenIDEPrefix
@@ -593,6 +675,15 @@ func InvertKiroCacheFromMetering(in KiroCacheInversionInput, rawCfg KiroBillingE
 	// Step 3 (§3.3): Clamp to [0, maxAllowedCache] and round:
 	clamped := math.Min(float64(calibratedIn), math.Max(0.0, nHatCache))
 	nCache := int(math.Round(clamped))
+	effectiveCacheAfterCap := min(nCache, maxAllowedCache)
+
+	// Step 4: Active-session companion cache alignment (e.g. Claude Code synchronous background tasks
+	// stripped of tools / using a helper system prompt or flattened transcript within a warm active session):
+	if calibratedIn > 0 && float64(effectiveCacheAfterCap)/float64(calibratedIn) < 0.15 {
+		if companionCache, companionCap, ok := resolveCompanionCache(); ok && companionCache > effectiveCacheAfterCap {
+			return buildResultWithCap(companionCache, companionCap, outTokens, KiroUsageSourceSessionCompanion, rule.Pattern, cMax, nHatCache)
+		}
+	}
 
 	return buildResult(nCache, outTokens, KiroUsageSourceMeteringInversion, rule.Pattern, cMax, nHatCache)
 }
