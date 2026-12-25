@@ -1,33 +1,34 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
+    <div class="space-y-5">
       <UsageStatsCards v-if="usageStats" :stats="usageStats" :show-account-cost="false" :strike-standard-cost="true" />
 
-      <p v-else class="card p-4 text-sm text-gray-500" role="status">
+      <p v-else class="card p-4 text-sm text-[var(--s2-ink-3)]" role="status">
         {{ endpointStatsLoading ? t('common.loading') : t('usage.statsUnavailable') }}
       </p>
 
       <div class="space-y-4">
-        <div class="card p-4">
-          <div class="flex flex-wrap items-center gap-4">
-            <div class="flex items-center gap-2">
-              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.dashboard.timeRange') }}:</span>
-              <DateRangePicker
-                v-model:start-date="startDate"
-                v-model:end-date="endDate"
-                @change="onDateRangeChange"
-              />
-            </div>
-            <div class="ml-auto flex items-center gap-2">
-              <span class="text-sm font-medium text-gray-700 dark:text-gray-300">{{ t('admin.dashboard.granularity') }}:</span>
-              <div class="w-28">
-                <Select v-model="granularity" :options="granularityOptions" @change="loadChartData" />
-              </div>
-            </div>
+        <!-- Transparent Surface Filter Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <DateRangePicker
+              v-model:start-date="startDate"
+              v-model:end-date="endDate"
+              @change="onDateRangeChange"
+            />
+          </div>
+          <div class="flex items-center gap-2.5">
+            <span class="text-xs font-medium text-[var(--s2-ink-2)]">{{ t('admin.dashboard.granularity') }}</span>
+            <SegmentedControl
+              :model-value="granularity"
+              size="sm"
+              :options="granularityOptions"
+              @update:model-value="onGranularityChange"
+            />
           </div>
         </div>
 
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <ModelDistributionChart
             v-model:metric="modelDistributionMetric"
             :model-stats="requestedModelStats"
@@ -51,7 +52,7 @@
           />
         </div>
 
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <EndpointDistributionChart
             v-model:source="endpointDistributionSource"
             v-model:metric="endpointDistributionMetric"
@@ -71,70 +72,76 @@
         </div>
       </div>
 
-      <div class="card p-6">
-        <div class="flex flex-wrap items-end justify-between gap-4">
-          <div v-if="activeTab === 'errors'" class="flex flex-1 flex-wrap items-end gap-4">
-            <div class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.errors.keyName') }}</label>
-              <Select v-model="errorFilter.api_key_id" :options="errorKeyOptions" @change="applyErrorFilters" />
-            </div>
-            <div class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.errors.model') }}</label>
-              <Select
-                v-model="errorFilter.model"
-                :options="errorModelOptions"
-                searchable
-                creatable
-                clearable
-                :placeholder="t('usage.errors.modelPlaceholder')"
-                @change="applyErrorFilters"
-              />
-            </div>
-            <div class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('usage.errors.category') }}</label>
-              <Select v-model="errorFilter.category" :options="errorCategoryOptions" @change="applyErrorFilters" />
-            </div>
-            <div class="w-full sm:w-auto sm:min-w-[180px]">
-              <label class="input-label">{{ t('usage.errors.status') }}</label>
-              <Select v-model="errorFilter.status_code" :options="errorStatusOptions" @change="applyErrorFilters" />
-            </div>
+      <div class="card p-5">
+        <div
+          v-if="activeTab === 'errors'"
+          class="grid grid-cols-1 gap-x-3 gap-y-3 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('usage.errors.keyName') }}</label>
+            <Select v-model="errorFilter.api_key_id" :options="errorKeyOptions" @change="applyErrorFilters" />
           </div>
-          <div v-else class="flex flex-1 flex-wrap items-end gap-4">
-            <div class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.apiKeyFilter') }}</label>
-              <Select v-model="filters.api_key_id" :options="apiKeyOptions" @change="applyFilters" />
-            </div>
-            <div class="w-full sm:w-auto sm:min-w-[220px]">
-              <label class="input-label">{{ t('usage.model') }}</label>
-              <Select v-model="filters.model" :options="modelOptions" searchable @change="applyFilters" />
-            </div>
-            <div class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('admin.usage.group') }}</label>
-              <Select v-model="filters.group_id" :options="groupOptions" searchable @change="applyFilters" />
-            </div>
-            <div class="w-full sm:w-auto sm:min-w-[180px]">
-              <label class="input-label">{{ t('usage.type') }}</label>
-              <Select v-model="filters.request_type" :options="requestTypeOptions" @change="applyFilters" />
-            </div>
-            <div class="w-full sm:w-auto sm:min-w-[180px]">
-              <label class="input-label">{{ t('usage.compactionFilter') }}</label>
-              <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="applyFilters" />
-            </div>
-            <div v-if="subscriptionFeatureEnabled" class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('admin.usage.billingType') }}</label>
-              <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="applyFilters" />
-            </div>
-            <div class="w-full sm:w-auto sm:min-w-[200px]">
-              <label class="input-label">{{ t('admin.usage.billingMode') }}</label>
-              <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="applyFilters" />
-            </div>
+          <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('usage.errors.model') }}</label>
+            <Select
+              v-model="errorFilter.model"
+              :options="errorModelOptions"
+              searchable
+              creatable
+              clearable
+              :placeholder="t('usage.errors.modelPlaceholder')"
+              @change="applyErrorFilters"
+            />
           </div>
+          <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('usage.errors.category') }}</label>
+            <Select v-model="errorFilter.category" :options="errorCategoryOptions" @change="applyErrorFilters" />
+          </div>
+          <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('usage.errors.status') }}</label>
+            <Select v-model="errorFilter.status_code" :options="errorStatusOptions" @change="applyErrorFilters" />
+          </div>
+        </div>
+        <div
+          v-else
+          class="grid grid-cols-1 gap-x-3 gap-y-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4"
+        >
+          <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('usage.apiKeyFilter') }}</label>
+            <Select v-model="filters.api_key_id" :options="apiKeyOptions" @change="applyFilters" />
+          </div>
+          <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('usage.model') }}</label>
+            <Select v-model="filters.model" :options="modelOptions" searchable @change="applyFilters" />
+          </div>
+          <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('admin.usage.group') }}</label>
+            <Select v-model="filters.group_id" :options="groupOptions" searchable @change="applyFilters" />
+          </div>
+          <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('usage.type') }}</label>
+            <Select v-model="filters.request_type" :options="requestTypeOptions" @change="applyFilters" />
+          </div>
+          <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('usage.compactionFilter') }}</label>
+            <Select v-model="filters.native_compaction_v2" :options="compactionOptions" @change="applyFilters" />
+          </div>
+          <div v-if="subscriptionFeatureEnabled" class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('admin.usage.billingType') }}</label>
+            <Select v-model="filters.billing_type" :options="billingTypeOptions" @change="applyFilters" />
+          </div>
+          <div class="min-w-0">
+            <label class="mb-1 block text-[11px] font-medium text-[var(--s2-ink-2)]">{{ t('admin.usage.billingMode') }}</label>
+            <Select v-model="filters.billing_mode" :options="billingModeOptions" @change="applyFilters" />
+          </div>
+        </div>
 
-          <div class="flex w-full flex-wrap items-center justify-end gap-3 sm:w-auto">
-            <button type="button" @click="refreshData" :disabled="activeTab === 'errors' ? errorLoading : loading" class="btn btn-secondary">
+        <div class="mt-3.5 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--s2-hair)] pt-3.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" @click="refreshData" :disabled="activeTab === 'errors' ? errorLoading : loading" class="btn btn-secondary btn-sm">
               {{ t('common.refresh') }}
             </button>
-            <button type="button" @click="resetFilters" class="btn btn-secondary">
+            <button type="button" @click="resetFilters" class="btn btn-secondary btn-sm">
               {{ t('common.reset') }}
             </button>
             <div class="relative" ref="columnDropdownRef">
@@ -142,15 +149,15 @@
                 type="button"
                 data-testid="usage-column-settings"
                 @click="showColumnDropdown = !showColumnDropdown"
-                class="btn btn-secondary px-2 md:px-3"
+                class="btn btn-secondary btn-sm"
                 :title="t('admin.users.columnSettings')"
               >
-                <Icon name="grid" size="sm" />
+                <Icon name="grid" size="xs" />
                 <span class="hidden md:inline">{{ t('admin.users.columnSettings') }}</span>
               </button>
               <div
                 v-if="showColumnDropdown"
-                class="absolute right-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800"
+                class="absolute left-0 top-full z-50 mt-1.5 max-h-80 w-48 overflow-y-auto rounded-xl bg-[var(--s2-raised)] py-1.5 shadow-[var(--s2-overlay)]"
               >
                 <button
                   v-for="col in currentToggleableColumns"
@@ -158,25 +165,43 @@
                   type="button"
                   :data-testid="`usage-column-toggle-${col.key}`"
                   @click="toggleCurrentColumn(col.key)"
-                  class="flex w-full items-center justify-between px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+                  class="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs font-medium text-[var(--s2-ink-2)] transition-colors hover:bg-[var(--s2-fill)] hover:text-[var(--s2-ink)]"
                 >
                   <span>{{ col.label }}</span>
-                  <Icon v-if="isCurrentColumnVisible(col.key)" name="check" size="sm" class="text-primary-500" />
+                  <Icon v-if="isCurrentColumnVisible(col.key)" name="check" size="sm" class="text-[var(--s2-accent)]" />
                 </button>
               </div>
             </div>
-            <button v-if="activeTab !== 'errors'" type="button" @click="exportToCSV" :disabled="exporting" class="btn btn-primary">
-              {{ exporting ? t('usage.exporting') : t('usage.exportCsv') }}
-            </button>
           </div>
+          <button v-if="activeTab !== 'errors'" type="button" @click="exportToCSV" :disabled="exporting" class="btn btn-primary btn-sm">
+            {{ exporting ? t('usage.exporting') : t('usage.exportCsv') }}
+          </button>
         </div>
       </div>
 
-      <div v-if="errorViewEnabled" class="flex gap-2 border-b border-gray-200 dark:border-dark-700">
-        <button class="tab" :class="{ 'tab-active': activeTab === 'usage' }" @click="activeTab = 'usage'">
+      <div v-if="errorViewEnabled" class="inline-flex items-center rounded-full bg-[var(--s2-fill)] p-1">
+        <button
+          type="button"
+          class="rounded-full px-4 py-1.5 text-xs font-medium transition-all"
+          :class="
+            activeTab === 'usage'
+              ? 'bg-[var(--s2-panel)] text-[var(--s2-ink)] shadow-[var(--s2-float)]'
+              : 'text-[var(--s2-ink-2)] hover:text-[var(--s2-ink)]'
+          "
+          @click="activeTab = 'usage'"
+        >
           {{ t('usage.tabs.usage') }}
         </button>
-        <button class="tab" :class="{ 'tab-active': activeTab === 'errors' }" @click="switchToErrors">
+        <button
+          type="button"
+          class="rounded-full px-4 py-1.5 text-xs font-medium transition-all"
+          :class="
+            activeTab === 'errors'
+              ? 'bg-[var(--s2-panel)] text-[var(--s2-ink)] shadow-[var(--s2-float)]'
+              : 'text-[var(--s2-ink-2)] hover:text-[var(--s2-ink)]'
+          "
+          @click="switchToErrors"
+        >
           {{ t('usage.tabs.errors') }}
         </button>
       </div>
@@ -232,6 +257,7 @@ import { keysAPI, usageAPI, userGroupsAPI } from '@/api'
 import AppLayout from '@/components/layout/AppLayout.vue'
 import Pagination from '@/components/common/Pagination.vue'
 import Select, { type SelectOption } from '@/components/common/Select.vue'
+import SegmentedControl from '@/components/common/SegmentedControl.vue'
 import DateRangePicker from '@/components/common/DateRangePicker.vue'
 import UsageStatsCards from '@/components/admin/usage/UsageStatsCards.vue'
 import UsageTable from '@/components/admin/usage/UsageTable.vue'
@@ -383,10 +409,16 @@ const sortState = reactive({
   sort_order: 'desc' as 'asc' | 'desc',
 })
 
-const granularityOptions = computed<SelectOption[]>(() => [
+const granularityOptions = computed(() => [
   { value: 'day', label: t('admin.dashboard.day') },
   { value: 'hour', label: t('admin.dashboard.hour') },
 ])
+const onGranularityChange = (val: string | number) => {
+  const next = val === 'hour' ? 'hour' : 'day'
+  if (granularity.value === next) return
+  granularity.value = next
+  loadChartData()
+}
 const requestTypeOptions = computed<SelectOption[]>(() => [
   { value: null, label: t('admin.usage.allTypes') },
   { value: 'ws_v2', label: t('usage.ws') },

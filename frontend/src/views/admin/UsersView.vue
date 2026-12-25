@@ -10,14 +10,14 @@
             <div class="relative w-full md:w-64">
               <Icon
                 name="search"
-                size="md"
-                class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                size="sm"
+                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--s2-ink-3)]"
               />
               <input
                 v-model="searchQuery"
                 type="text"
                 :placeholder="t('admin.users.searchUsers')"
-                class="input pl-10"
+                class="input h-9 pl-9"
                 @input="handleSearch"
               />
             </div>
@@ -85,7 +85,7 @@
                   @input="(e) => updateAttributeFilter(Number(attrId), (e.target as HTMLInputElement).value)"
                   @keyup.enter="applyFilter"
                   :placeholder="getAttributeDefinitionName(Number(attrId))"
-                  class="input w-full"
+                  class="input h-9 w-full"
                 />
                 <!-- Number type: number input -->
                 <input
@@ -95,7 +95,7 @@
                   @input="(e) => updateAttributeFilter(Number(attrId), (e.target as HTMLInputElement).value)"
                   @keyup.enter="applyFilter"
                   :placeholder="getAttributeDefinitionName(Number(attrId))"
-                  class="input w-full"
+                  class="input h-9 w-full"
                 />
                 <!-- Select/Multi-select type -->
                 <template v-else-if="['select', 'multi_select'].includes(getAttributeDefinition(Number(attrId))?.type || '')">
@@ -117,7 +117,7 @@
                   @input="(e) => updateAttributeFilter(Number(attrId), (e.target as HTMLInputElement).value)"
                   @keyup.enter="applyFilter"
                   :placeholder="getAttributeDefinitionName(Number(attrId))"
-                  class="input w-full"
+                  class="input h-9 w-full"
                 />
               </div>
             </template>
@@ -149,42 +149,42 @@
                 <!-- Dropdown menu -->
                 <div
                   v-if="showFilterDropdown"
-                  class="absolute left-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800 lg:left-auto lg:right-0"
+                  class="absolute left-0 top-full z-50 mt-1.5 max-h-80 w-48 overflow-y-auto rounded-xl bg-[var(--s2-raised)] py-1.5 shadow-[var(--s2-overlay)] lg:left-auto lg:right-0"
                 >
                   <!-- Built-in filters -->
                   <button
                     v-for="filter in builtInFilters"
                     :key="filter.key"
                     @click="toggleBuiltInFilter(filter.key)"
-                    class="flex w-full items-center justify-between px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+                    class="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs font-medium text-[var(--s2-ink-2)] transition-colors hover:bg-[var(--s2-fill)] hover:text-[var(--s2-ink)]"
                   >
                     <span>{{ filter.name }}</span>
                     <Icon
                       v-if="visibleFilters.has(filter.key)"
                       name="check"
                       size="sm"
-                      class="text-primary-500"
+                      class="text-[var(--s2-accent)]"
                       :stroke-width="2"
                     />
                   </button>
                   <!-- Divider if custom attributes exist -->
                   <div
                     v-if="filterableAttributes.length > 0"
-                    class="my-1 border-t border-gray-100 dark:border-dark-700"
+                    class="my-1 border-t border-[var(--s2-hair)]"
                   ></div>
                   <!-- Custom attribute filters -->
                   <button
                     v-for="attr in filterableAttributes"
                     :key="attr.id"
                     @click="toggleAttributeFilter(attr)"
-                    class="flex w-full items-center justify-between px-4 py-2 text-left text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+                    class="flex w-full items-center justify-between px-3.5 py-2 text-left text-xs font-medium text-[var(--s2-ink-2)] transition-colors hover:bg-[var(--s2-fill)] hover:text-[var(--s2-ink)]"
                   >
                     <span>{{ attr.name }}</span>
                     <Icon
                       v-if="visibleFilters.has(`attr_${attr.id}`)"
                       name="check"
                       size="sm"
-                      class="text-primary-500"
+                      class="text-[var(--s2-accent)]"
                       :stroke-width="2"
                     />
                   </button>
@@ -205,7 +205,7 @@
                 <!-- Dropdown menu -->
                 <div
                   v-if="showColumnDropdown"
-                  class="absolute left-0 top-full z-50 mt-1 max-h-80 w-48 overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg dark:border-dark-600 dark:bg-dark-800 lg:left-auto lg:right-0"
+                  class="absolute left-0 top-full z-50 mt-1.5 max-h-80 w-48 overflow-y-auto rounded-xl bg-[var(--s2-raised)] py-1.5 shadow-[var(--s2-overlay)] lg:left-auto lg:right-0"
                 >
                   <button
                     v-for="col in toggleableColumns"
@@ -213,10 +213,10 @@
                     :disabled="isForcedVisibleColumn(col.key)"
                     @click="toggleColumn(col.key)"
                     :class="[
-                      'flex w-full items-center justify-between px-4 py-2 text-left text-sm',
+                      'flex w-full items-center justify-between px-3.5 py-2 text-left text-xs font-medium transition-colors',
                       isForcedVisibleColumn(col.key)
-                        ? 'cursor-not-allowed text-gray-400 dark:text-gray-500'
-                        : 'text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700'
+                        ? 'cursor-not-allowed text-[var(--s2-ink-3)]'
+                        : 'text-[var(--s2-ink-2)] hover:bg-[var(--s2-fill)] hover:text-[var(--s2-ink)]'
                     ]"
                     :title="isForcedVisibleColumn(col.key) ? t('admin.users.columnAlwaysVisible') : ''"
                   >
@@ -225,7 +225,7 @@
                       v-if="isColumnVisible(col.key)"
                       name="check"
                       size="sm"
-                      :class="isForcedVisibleColumn(col.key) ? 'text-gray-400 dark:text-gray-500' : 'text-primary-500'"
+                      :class="isForcedVisibleColumn(col.key) ? 'text-[var(--s2-ink-3)]' : 'text-[var(--s2-accent)]'"
                       :stroke-width="2"
                     />
                   </button>

@@ -2,7 +2,7 @@
   <AppLayout>
     <TablePageLayout>
       <template #filters>
-        <div class="flex flex-wrap-reverse items-start justify-between gap-3">
+        <div class="space-y-3">
           <AccountTableFilters
             v-model:searchQuery="params.search"
             :filters="params"
@@ -11,6 +11,7 @@
             @change="debouncedReload"
             @update:searchQuery="debouncedReload"
           />
+          <div class="flex flex-wrap items-center justify-end gap-2">
           <AccountTableActions
             :loading="loading"
             @refresh="handleManualRefresh"
@@ -38,25 +39,25 @@
                 </button>
                 <div
                   v-if="showAutoRefreshDropdown"
-                  class="absolute right-0 z-50 mt-2 w-56 origin-top-right rounded-lg border border-gray-200 bg-white shadow-lg dark:border-dark-700 dark:bg-dark-800"
+                  class="absolute right-0 z-50 mt-2 w-56 origin-top-right rounded-xl bg-[var(--s2-raised)] shadow-[var(--s2-overlay)]"
                 >
-                  <div class="p-2">
+                  <div class="p-1.5">
                     <button
                       @click="setAutoRefreshEnabled(!autoRefreshEnabled)"
-                      class="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                      class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-[var(--s2-ink-2)] transition-colors hover:bg-[var(--s2-fill)] hover:text-[var(--s2-ink)]"
                     >
                       <span>{{ t('admin.accounts.enableAutoRefresh') }}</span>
-                      <Icon v-if="autoRefreshEnabled" name="check" size="sm" class="text-primary-500" />
+                      <Icon v-if="autoRefreshEnabled" name="check" size="sm" class="text-[var(--s2-accent)]" />
                     </button>
-                    <div class="my-1 border-t border-gray-100 dark:border-dark-700"></div>
+                    <div class="my-1 border-t border-[var(--s2-hair)]"></div>
                     <button
                       v-for="sec in autoRefreshIntervals"
                       :key="sec"
                       @click="setAutoRefreshInterval(sec)"
-                      class="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                      class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-[var(--s2-ink-2)] transition-colors hover:bg-[var(--s2-fill)] hover:text-[var(--s2-ink)]"
                     >
                       <span>{{ autoRefreshIntervalLabel(sec) }}</span>
-                      <Icon v-if="autoRefreshIntervalSeconds === sec" name="check" size="sm" class="text-primary-500" />
+                      <Icon v-if="autoRefreshIntervalSeconds === sec" name="check" size="sm" class="text-[var(--s2-accent)]" />
                     </button>
                   </div>
                 </div>
@@ -78,7 +79,7 @@
                 <Teleport to="body">
                   <div
                     v-if="showAccountToolsDropdown"
-                    class="fixed z-[9999] origin-top-right overflow-hidden rounded-lg border border-gray-200 bg-white shadow-xl dark:border-dark-700 dark:bg-dark-800"
+                    class="fixed z-[9999] origin-top-right overflow-hidden rounded-xl bg-[var(--s2-raised)] shadow-[var(--s2-overlay)]"
                     :style="accountToolsDropdownStyle"
                     @click.stop
                   >
@@ -148,10 +149,10 @@
                           v-for="col in toggleableColumns"
                           :key="col.key"
                           @click="toggleColumn(col.key)"
-                          class="flex w-full items-center justify-between rounded-md px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
+                          class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-xs font-medium text-[var(--s2-ink-2)] transition-colors hover:bg-[var(--s2-fill)] hover:text-[var(--s2-ink)]"
                         >
                           <span class="truncate">{{ col.label }}</span>
-                          <Icon v-if="isColumnVisible(col.key)" name="check" size="sm" class="text-primary-500" />
+                          <Icon v-if="isColumnVisible(col.key)" name="check" size="sm" class="text-[var(--s2-accent)]" />
                         </button>
                       </div>
                     </div>
@@ -160,6 +161,7 @@
               </div>
             </template>
           </AccountTableActions>
+          </div>
         </div>
         <div
           v-if="hasPendingListSync"

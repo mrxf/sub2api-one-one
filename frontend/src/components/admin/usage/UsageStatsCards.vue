@@ -1,31 +1,40 @@
 <template>
-  <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
-    <div class="card p-4 flex items-center gap-3">
-      <div class="rounded-lg bg-blue-100 p-2 dark:bg-blue-900/30 text-blue-600">
-        <Icon name="document" size="md" />
+  <div class="card p-5">
+    <div class="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-[var(--s2-hair)]">
+      <!-- Total Requests -->
+      <div class="min-w-0 lg:pr-6">
+        <div class="flex items-center gap-1.5 text-xs font-medium text-[var(--s2-ink-2)]">
+          <Icon name="document" size="xs" class="text-[var(--s2-ink-3)]" />
+          <span class="truncate">{{ t('usage.totalRequests') }}</span>
+        </div>
+        <p class="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums text-[var(--s2-ink)]">
+          {{ stats?.total_requests?.toLocaleString() || '0' }}
+        </p>
+        <p class="mt-1 text-xs text-[var(--s2-ink-3)]">
+          {{ t('usage.inSelectedRange') }}
+        </p>
       </div>
-      <div>
-        <p class="text-xs font-medium text-gray-500">{{ t('usage.totalRequests') }}</p>
-        <p class="text-xl font-bold">{{ stats?.total_requests?.toLocaleString() || '0' }}</p>
-        <p class="text-xs text-gray-400">{{ t('usage.inSelectedRange') }}</p>
-      </div>
-    </div>
-    <div class="card p-4 flex items-center gap-3">
-      <div class="rounded-lg bg-amber-100 p-2 dark:bg-amber-900/30 text-amber-600"><svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9" /></svg></div>
-      <div>
-        <p class="text-xs font-medium text-gray-500">{{ t('usage.totalTokens') }}</p>
-        <p class="text-xl font-bold">{{ formatTokens(stats?.total_tokens || 0) }}</p>
-        <p class="flex flex-wrap items-center gap-x-1 text-xs text-gray-500">
+
+      <!-- Total Tokens -->
+      <div class="min-w-0 lg:px-6">
+        <div class="flex items-center gap-1.5 text-xs font-medium text-[var(--s2-ink-2)]">
+          <Icon name="cube" size="xs" class="text-[var(--s2-ink-3)]" />
+          <span class="truncate">{{ t('usage.totalTokens') }}</span>
+        </div>
+        <p class="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums text-[var(--s2-ink)]">
+          {{ formatTokens(stats?.total_tokens || 0) }}
+        </p>
+        <p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] leading-relaxed tabular-nums text-[var(--s2-ink-3)]">
           <span>{{ t('usage.in') }}: {{ formatTokens(stats?.total_input_tokens || 0) }}</span>
-          <span>/</span>
+          <span class="opacity-50">·</span>
           <span>{{ t('usage.out') }}: {{ formatTokens(stats?.total_output_tokens || 0) }}</span>
-          <span>/</span>
+          <span class="opacity-50">·</span>
           <HelpTooltip width-class="w-56">
             <template #trigger>
-              <span class="inline-flex cursor-help items-center gap-0.5">
+              <span class="inline-flex cursor-help items-center gap-0.5 text-[var(--s2-ink-2)] transition-colors hover:text-[var(--s2-ink)]">
                 <span>{{ cacheLabel() }}: {{ formatTokens(stats?.total_cache_tokens || 0) }}</span>
                 <svg
-                  class="h-3.5 w-3.5 text-gray-400"
+                  class="h-3.5 w-3.5 text-[var(--s2-ink-3)]"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -42,46 +51,54 @@
             <span class="mb-2 block font-medium">{{ cacheDetailLabel() }}</span>
             <span class="flex items-center justify-between gap-3 text-gray-300">
               <span>{{ t('usage.cacheCreationTokensLabel') }}</span>
-              <span class="tabular-nums">
+              <span class="font-mono tabular-nums">
                 {{ formatTokens(stats?.total_cache_creation_tokens || 0) }}
               </span>
             </span>
             <span class="mt-1 flex items-center justify-between gap-3 text-gray-300">
               <span>{{ t('usage.cacheReadTokensLabel') }}</span>
-              <span class="tabular-nums">
+              <span class="font-mono tabular-nums">
                 {{ formatTokens(stats?.total_cache_read_tokens || 0) }}
               </span>
             </span>
           </HelpTooltip>
         </p>
       </div>
-    </div>
-    <div class="card p-4 flex items-center gap-3">
-      <div class="rounded-lg bg-green-100 p-2 dark:bg-green-900/30 text-green-600">
-        <Icon name="dollar" size="md" />
-      </div>
-      <div class="min-w-0 flex-1">
-        <p class="text-xs font-medium text-gray-500">{{ t('usage.totalCost') }}</p>
-        <p class="text-xl font-bold text-green-600">
+
+      <!-- Total Cost -->
+      <div class="min-w-0 lg:px-6">
+        <div class="flex items-center gap-1.5 text-xs font-medium text-[var(--s2-ink-2)]">
+          <Icon name="dollar" size="xs" class="text-[var(--s2-ink-3)]" />
+          <span class="truncate">{{ t('usage.totalCost') }}</span>
+        </div>
+        <p class="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums text-[var(--s2-accent)]">
           ${{ (stats?.total_actual_cost || 0).toFixed(4) }}
         </p>
-        <p class="text-xs text-gray-400">
+        <p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-[11px] leading-relaxed tabular-nums text-[var(--s2-ink-3)]">
           <template v-if="showAccountCost && totalAccountCost != null">
-            <span class="text-orange-500">{{ t('usage.accountCost') }} ${{ totalAccountCost.toFixed(4) }}</span>
-            <span> · </span>
+            <span class="font-mono text-amber-600 dark:text-amber-400">{{ t('usage.accountCost') }} ${{ totalAccountCost.toFixed(4) }}</span>
+            <span class="opacity-50">·</span>
           </template>
           <span>
             {{ t('usage.standardCost') }}
-            <span :class="{ 'line-through': strikeStandardCost }">${{ (stats?.total_cost || 0).toFixed(4) }}</span>
+            <span class="font-mono" :class="{ 'line-through': strikeStandardCost }">${{ (stats?.total_cost || 0).toFixed(4) }}</span>
           </span>
         </p>
       </div>
-    </div>
-    <div class="card p-4 flex items-center gap-3">
-      <div class="rounded-lg bg-purple-100 p-2 dark:bg-purple-900/30 text-purple-600">
-        <Icon name="clock" size="md" />
+
+      <!-- Avg Duration -->
+      <div class="min-w-0 lg:pl-6">
+        <div class="flex items-center gap-1.5 text-xs font-medium text-[var(--s2-ink-2)]">
+          <Icon name="clock" size="xs" class="text-[var(--s2-ink-3)]" />
+          <span class="truncate">{{ t('usage.avgDuration') }}</span>
+        </div>
+        <p class="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums text-[var(--s2-ink)]">
+          {{ formatDuration(stats?.average_duration_ms || 0) }}
+        </p>
+        <p class="mt-1 text-xs text-[var(--s2-ink-3)]">
+          {{ t('usage.inSelectedRange') }}
+        </p>
       </div>
-      <div><p class="text-xs font-medium text-gray-500">{{ t('usage.avgDuration') }}</p><p class="text-xl font-bold">{{ formatDuration(stats?.average_duration_ms || 0) }}</p></div>
     </div>
   </div>
 </template>

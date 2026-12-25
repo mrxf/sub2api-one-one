@@ -1,27 +1,25 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
-      <!-- Header with Day Switcher -->
-      <div class="flex items-center justify-end">
-        <div class="flex items-center gap-2">
-          <div class="flex rounded-lg border border-gray-200 dark:border-dark-600">
-            <button
-              v-for="d in DAYS_OPTIONS"
-              :key="d"
-              type="button"
-              class="px-3 py-1.5 text-xs font-medium transition-colors first:rounded-l-lg last:rounded-r-lg"
-              :class="days === d
-                ? 'bg-primary-600 text-white'
-                : 'text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700'"
-              @click="days = d"
-            >
-              {{ d }}{{ t('payment.admin.daySuffix') }}
-            </button>
-          </div>
-          <button @click="loadDashboard" :disabled="loading" class="btn btn-secondary" :title="t('common.refresh')">
-            <Icon name="refresh" size="md" :class="loading ? 'animate-spin' : ''" />
+    <div class="space-y-5">
+      <!-- Transparent Surface Toolbar with Pill Day Switcher -->
+      <div class="flex items-center justify-end gap-2.5">
+        <div class="inline-flex items-center rounded-full bg-[var(--s2-fill)] p-0.5">
+          <button
+            v-for="d in DAYS_OPTIONS"
+            :key="d"
+            type="button"
+            class="rounded-full px-3.5 py-1 text-xs font-medium transition-all"
+            :class="days === d
+              ? 'bg-[var(--s2-panel)] text-[var(--s2-ink)] shadow-[var(--s2-float)]'
+              : 'text-[var(--s2-ink-2)] hover:text-[var(--s2-ink)]'"
+            @click="days = d"
+          >
+            {{ d }}{{ t('payment.admin.daySuffix') }}
           </button>
         </div>
+        <button @click="loadDashboard" :disabled="loading" class="btn btn-secondary btn-sm" :title="t('common.refresh')">
+          <Icon name="refresh" size="sm" :class="loading ? 'animate-spin' : ''" />
+        </button>
       </div>
 
       <!-- Dashboard Content -->
@@ -31,35 +29,64 @@
       <template v-else-if="stats">
         <OrderStatsCards :stats="stats" />
         <DailyRevenueChart :data="stats.daily_series || []" :loading="loading" />
-        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          <div class="card p-4">
-            <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">{{ t('payment.admin.paymentDistribution') }}</h3>
-            <div v-if="!stats.payment_methods?.length" class="flex h-32 items-center justify-center text-sm text-gray-500 dark:text-gray-400">{{ t('payment.admin.noData') }}</div>
-            <div v-else class="space-y-3">
-              <div v-for="method in stats.payment_methods" :key="method.type" class="flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <span :class="['inline-block h-3 w-3 rounded-full', methodColor(method.type)]"></span>
-                  <span class="text-sm text-gray-700 dark:text-gray-300">{{ t('payment.methods.' + method.type, method.type) }}</span>
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <!-- Payment Method Distribution -->
+          <div class="card p-5">
+            <h3 class="mb-4 text-[15px] font-semibold tracking-tight text-[var(--s2-ink)]">
+              {{ t('payment.admin.paymentDistribution') }}
+            </h3>
+            <div v-if="!stats.payment_methods?.length" class="flex h-36 items-center justify-center text-sm text-[var(--s2-ink-3)]">
+              {{ t('payment.admin.noData') }}
+            </div>
+            <div v-else class="divide-y divide-[var(--s2-hair)]">
+              <div
+                v-for="method in stats.payment_methods"
+                :key="method.type"
+                class="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"
+              >
+                <div class="flex items-center gap-2.5">
+                  <span :class="['h-2 w-2 shrink-0 rounded-full', methodColor(method.type)]"></span>
+                  <span class="text-sm font-medium text-[var(--s2-ink)]">{{ t('payment.methods.' + method.type, method.type) }}</span>
                 </div>
-                <div class="space-y-1 text-right">
-                  <span v-for="[currency, amount] in sortedAmounts(method.amount)" :key="currency" class="block text-sm font-medium text-gray-900 dark:text-white">{{ formatMoney(currency, amount) }}</span>
-                  <span class="ml-2 text-xs text-gray-500 dark:text-gray-400">({{ method.count }})</span>
+                <div class="text-right">
+                  <span
+                    v-for="[currency, amount] in sortedAmounts(method.amount)"
+                    :key="currency"
+                    class="block font-mono text-sm font-semibold tabular-nums text-[var(--s2-ink)]"
+                  >
+                    {{ formatMoney(currency, amount) }}
+                  </span>
+                  <span class="font-mono text-[11px] tabular-nums text-[var(--s2-ink-3)]">
+                    {{ method.count }} {{ t('payment.admin.orders') }}
+                  </span>
                 </div>
               </div>
             </div>
           </div>
-          <div class="card p-4">
-            <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">{{ t('payment.admin.topUsers') }}</h3>
-            <div v-if="!hasTopUsers(stats.top_users)" class="flex h-32 items-center justify-center text-sm text-gray-500 dark:text-gray-400">{{ t('payment.admin.noData') }}</div>
-            <div v-else class="space-y-2">
-              <div v-for="[currency, users] in sortedTopUsers(stats.top_users)" :key="currency" class="space-y-2">
-                <p class="text-xs font-semibold text-gray-500 dark:text-gray-400">{{ currency }}</p>
-                <div v-for="(user, idx) in users" :key="user.user_id" class="flex items-center justify-between rounded-lg px-3 py-2 hover:bg-gray-50 dark:hover:bg-dark-700">
-                  <div class="flex items-center gap-3">
-                    <span :class="['flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold', rankClass(idx)]">{{ idx + 1 }}</span>
-                    <span class="text-sm text-gray-700 dark:text-gray-300">{{ user.email }}</span>
+
+          <!-- Top Users Leaderboard -->
+          <div class="card p-5">
+            <h3 class="mb-4 text-[15px] font-semibold tracking-tight text-[var(--s2-ink)]">
+              {{ t('payment.admin.topUsers') }}
+            </h3>
+            <div v-if="!hasTopUsers(stats.top_users)" class="flex h-36 items-center justify-center text-sm text-[var(--s2-ink-3)]">
+              {{ t('payment.admin.noData') }}
+            </div>
+            <div v-else class="space-y-4">
+              <div v-for="[currency, users] in sortedTopUsers(stats.top_users)" :key="currency" class="space-y-1.5">
+                <p class="font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--s2-ink-3)]">{{ currency }}</p>
+                <div class="divide-y divide-[var(--s2-hair)]">
+                  <div
+                    v-for="(user, idx) in users"
+                    :key="user.user_id"
+                    class="flex items-center justify-between gap-3 py-2.5 transition-colors hover:bg-[var(--s2-fill)]/50"
+                  >
+                    <div class="flex min-w-0 items-center gap-3">
+                      <span :class="['flex h-6 w-6 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-semibold', rankClass(idx)]">{{ idx + 1 }}</span>
+                      <span class="truncate text-sm text-[var(--s2-ink)]">{{ user.email }}</span>
+                    </div>
+                    <span class="shrink-0 font-mono text-sm font-semibold tabular-nums text-[var(--s2-ink)]">{{ formatMoney(currency, user.amount) }}</span>
                   </div>
-                  <span class="text-sm font-medium text-gray-900 dark:text-white">{{ formatMoney(currency, user.amount) }}</span>
                 </div>
               </div>
             </div>
@@ -93,18 +120,16 @@ const stats = ref<DashboardStats | null>(null)
 
 function methodColor(type: string): string {
   const c: Record<string, string> = {
-    alipay: 'bg-blue-500', wxpay: 'bg-green-500',
-    alipay_direct: 'bg-blue-400', wxpay_direct: 'bg-green-400',
-    stripe: 'bg-purple-500',
+    alipay: 'bg-[#375EE7]', wxpay: 'bg-[#1F9B6E]',
+    alipay_direct: 'bg-[#087BB4]', wxpay_direct: 'bg-[#1F9B6E]',
+    stripe: 'bg-[#7363B9]',
   }
-  return c[type] || 'bg-gray-400'
+  return c[type] || 'bg-[var(--s2-ink-3)]'
 }
 
 function rankClass(idx: number): string {
-  if (idx === 0) return 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400'
-  if (idx === 1) return 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
-  if (idx === 2) return 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
-  return 'bg-gray-100 text-gray-500 dark:bg-dark-700 dark:text-gray-400'
+  if (idx === 0) return 'bg-[var(--s2-accent-soft)] text-[var(--s2-accent)]'
+  return 'bg-[var(--s2-surface)] text-[var(--s2-ink-2)]'
 }
 
 function sortedAmounts(amounts: CurrencyAmounts): [string, number][] {

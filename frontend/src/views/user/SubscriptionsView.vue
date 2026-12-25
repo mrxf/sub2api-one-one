@@ -1,101 +1,111 @@
 <template>
   <AppLayout>
-    <div class="space-y-6">
+    <div class="space-y-5">
       <!-- Loading State -->
-      <div v-if="loading" class="flex justify-center py-12">
+      <div v-if="loading" class="flex justify-center py-14">
         <div
-          class="h-8 w-8 animate-spin rounded-full border-2 border-primary-500 border-t-transparent"
+          class="h-7 w-7 animate-spin rounded-full border-2 border-[var(--s2-accent)] border-t-transparent"
         ></div>
       </div>
 
       <!-- Empty State -->
-      <div v-else-if="subscriptions.length === 0" class="card p-12 text-center">
+      <div v-else-if="subscriptions.length === 0" class="card p-14 text-center">
         <div
-          class="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-gray-100 dark:bg-dark-700"
+          class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--s2-surface)] text-[var(--s2-ink-3)]"
         >
-          <Icon name="creditCard" size="xl" class="text-gray-400" />
+          <Icon name="creditCard" size="lg" />
         </div>
-        <h3 class="mb-2 text-lg font-semibold text-gray-900 dark:text-white">
+        <h3 class="text-base font-semibold tracking-tight text-[var(--s2-ink)]">
           {{ t('userSubscriptions.noActiveSubscriptions') }}
         </h3>
-        <p class="text-gray-500 dark:text-dark-400">
+        <p class="mx-auto mt-1.5 max-w-sm text-xs leading-relaxed text-[var(--s2-ink-3)]">
           {{ t('userSubscriptions.noActiveSubscriptionsDesc') }}
         </p>
       </div>
 
       <!-- Subscriptions Grid -->
-      <div v-else class="grid gap-6 lg:grid-cols-2">
+      <div v-else class="grid gap-5 lg:grid-cols-2">
         <div
           v-for="subscription in subscriptions"
           :key="subscription.id"
-          class="overflow-hidden rounded-2xl border bg-white dark:bg-dark-800"
-          :class="platformBorderClass(subscription.group?.platform || '')"
+          class="card flex flex-col overflow-hidden"
         >
-          <!-- Header -->
-          <div
-            class="flex items-center justify-between border-b border-gray-100 p-4 dark:border-dark-700"
-          >
-            <div class="flex items-center gap-3">
-              <div :class="['h-1.5 w-1.5 shrink-0 rounded-full', platformAccentDotClass(subscription.group?.platform || '')]" />
-              <div>
-                <div class="flex flex-wrap items-center gap-2">
-                  <h3 class="font-semibold text-gray-900 dark:text-white">
-                    {{ subscription.group?.name || `Group #${subscription.group_id}` }}
-                  </h3>
-                  <span :class="['rounded-md border px-2 py-0.5 text-[11px] font-medium', platformBadgeClass(subscription.group?.platform || '')]">
-                    {{ subscription.group?.platform === 'composite' ? t('payment.planCard.allInOnePass') : platformLabel(subscription.group?.platform || '') }}
-                  </span>
-                  <span
-                    v-if="subscription.group?.hide_usd_quota"
-                    class="rounded-md border border-primary-200 bg-primary-50 px-2 py-0.5 text-[11px] font-medium text-primary-700 dark:border-primary-800/60 dark:bg-primary-900/30 dark:text-primary-300"
-                  >
-                    {{ t('userSubscriptions.managedBadge') }}
-                  </span>
-                </div>
-                <div
-                  v-if="subscription.group?.platform === 'composite'"
-                  class="mt-1.5 flex flex-wrap items-center gap-1"
+          <!-- Card Header -->
+          <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--s2-hair)] px-6 py-5">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span :class="['h-2 w-2 shrink-0 rounded-full', platformAccentDotClass(subscription.group?.platform || '')]" />
+                <h3 class="truncate text-base font-semibold tracking-tight text-[var(--s2-ink)]">
+                  {{ subscription.group?.name || `Group #${subscription.group_id}` }}
+                </h3>
+                <span class="rounded-full bg-[var(--s2-surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--s2-ink-2)]">
+                  {{ subscription.group?.platform === 'composite' ? t('payment.planCard.allInOnePass') : platformLabel(subscription.group?.platform || '') }}
+                </span>
+                <span
+                  v-if="subscription.group?.hide_usd_quota"
+                  class="rounded-full bg-[var(--s2-accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--s2-accent)]"
                 >
-                  <span
-                    v-for="fam in (subscription.included_platforms?.length ? subscription.included_platforms : ['anthropic', 'openai', 'gemini'])"
-                    :key="fam"
-                    class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-semibold"
-                    :class="subPlatformPillClass(fam)"
-                  >
-                    <span class="h-1.5 w-1.5 rounded-full" :class="platformAccentDotClass(fam)"></span>
-                    {{ subPlatformDisplayLabel(fam) }}
-                  </span>
-                </div>
-                <p v-if="subscription.group?.description" class="mt-0.5 text-xs text-gray-500 dark:text-dark-400">
-                  {{ subscription.group.description }}
-                </p>
-                <div
-                  v-if="!subscription.group?.hide_usd_quota"
-                  class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-gray-400 dark:text-gray-500"
+                  {{ t('userSubscriptions.managedBadge') }}
+                </span>
+              </div>
+
+              <!-- Composite Sub-Platforms -->
+              <div
+                v-if="subscription.group?.platform === 'composite'"
+                class="mt-2 flex flex-wrap items-center gap-1.5"
+              >
+                <span
+                  v-for="fam in (subscription.included_platforms?.length ? subscription.included_platforms : ['anthropic', 'openai', 'gemini'])"
+                  :key="fam"
+                  class="inline-flex items-center gap-1.5 rounded-full bg-[var(--s2-surface)] px-2.5 py-0.5 text-[10px] font-medium text-[var(--s2-ink-2)]"
                 >
-                  <span>{{ t('payment.planCard.rate') }}: ×{{ subscription.group?.rate_multiplier ?? 1 }}</span>
-                  <span v-if="subscriptionHasPeakRate(subscription)" class="text-amber-700 dark:text-amber-300">
-                    {{ t('payment.planCard.peakRate') }}: {{ subscriptionPeakRateLabel(subscription) }}
-                  </span>
-                </div>
+                  <span class="h-1.5 w-1.5 rounded-full" :class="platformAccentDotClass(fam)"></span>
+                  {{ subPlatformDisplayLabel(fam) }}
+                </span>
+              </div>
+
+              <p v-if="subscription.group?.description" class="mt-1.5 text-xs leading-relaxed text-[var(--s2-ink-3)]">
+                {{ subscription.group.description }}
+              </p>
+
+              <div
+                v-if="!subscription.group?.hide_usd_quota"
+                class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] tabular-nums text-[var(--s2-ink-3)]"
+              >
+                <span>{{ t('payment.planCard.rate') }} ×{{ subscription.group?.rate_multiplier ?? 1 }}</span>
+                <span v-if="subscriptionHasPeakRate(subscription)" class="text-amber-600 dark:text-amber-400">
+                  {{ t('payment.planCard.peakRate') }} {{ subscriptionPeakRateLabel(subscription) }}
+                </span>
               </div>
             </div>
-            <div class="flex items-center gap-2">
+
+            <div class="flex shrink-0 items-center gap-2">
               <span
                 :class="[
-                  'rounded-full px-2 py-0.5 text-xs font-medium',
+                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium',
                   subscription.status === 'active'
-                    ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                    ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
                     : subscription.status === 'expired'
-                      ? 'bg-gray-100 text-gray-600 dark:bg-dark-700 dark:text-gray-400'
-                      : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300'
+                      ? 'bg-[var(--s2-fill)] text-[var(--s2-ink-3)]'
+                      : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'
                 ]"
               >
+                <span
+                  :class="[
+                    'h-1.5 w-1.5 rounded-full',
+                    subscription.status === 'active'
+                      ? 'bg-emerald-500'
+                      : subscription.status === 'expired'
+                        ? 'bg-[var(--s2-ink-3)]'
+                        : 'bg-rose-500'
+                  ]"
+                />
                 {{ t(`userSubscriptions.status.${subscription.status}`) }}
               </span>
               <button
                 v-if="subscription.status === 'active'"
-                :class="['rounded-lg px-3 py-1.5 text-xs font-semibold text-white transition-colors', platformButtonClass(subscription.group?.platform || '')]"
+                type="button"
+                class="btn btn-primary btn-sm"
                 @click="router.push({ path: '/purchase', query: { tab: 'subscription', group: String(subscription.group_id) } })"
               >
                 {{ t('payment.renewNow') }}
@@ -103,44 +113,41 @@
             </div>
           </div>
 
-          <!-- Usage Progress -->
-          <div class="space-y-4 p-4">
-            <!-- Expiration Info -->
-            <div v-if="subscription.expires_at" class="flex items-center justify-between text-sm">
-              <span class="text-gray-500 dark:text-dark-400">{{
-                t('userSubscriptions.expires')
-              }}</span>
-              <span :class="getExpirationClass(subscription.expires_at)">
+          <!-- Usage Progress & Quotas -->
+          <div class="flex-1 space-y-5 p-6">
+            <!-- Expiration Info Strip -->
+            <div class="flex items-center justify-between rounded-xl bg-[var(--s2-surface)] px-4 py-2.5 text-xs">
+              <span class="font-medium text-[var(--s2-ink-2)]">{{ t('userSubscriptions.expires') }}</span>
+              <span
+                v-if="subscription.expires_at"
+                class="font-mono font-medium tabular-nums"
+                :class="getExpirationClass(subscription.expires_at)"
+              >
                 {{ formatExpirationDate(subscription.expires_at) }}
               </span>
-            </div>
-            <div v-else class="flex items-center justify-between text-sm">
-              <span class="text-gray-500 dark:text-dark-400">{{
-                t('userSubscriptions.expires')
-              }}</span>
-              <span class="text-gray-700 dark:text-gray-300">{{
-                t('userSubscriptions.noExpiration')
-              }}</span>
+              <span v-else class="font-medium text-[var(--s2-ink)]">
+                {{ t('userSubscriptions.noExpiration') }}
+              </span>
             </div>
 
             <!-- 5-Hour Usage -->
-            <div v-if="hasWindowLimit(subscription, 'five_hour')" class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <div v-if="hasWindowLimit(subscription, 'five_hour')" class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-medium text-[var(--s2-ink-2)]">
                   {{ t('userSubscriptions.fiveHour') }}
                 </span>
-                <span class="text-sm tabular-nums text-gray-500 dark:text-dark-400">
+                <span class="font-mono font-medium tabular-nums text-[var(--s2-ink)]">
                   {{ formatWindowLabel(subscription, 'five_hour') }}
                 </span>
               </div>
-              <div class="relative h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
+              <div class="relative h-1.5 overflow-hidden rounded-full bg-[var(--s2-fill)]">
                 <div
                   class="absolute inset-y-0 left-0 rounded-full transition-all duration-300"
                   :class="getWindowBarClass(subscription, 'five_hour')"
                   :style="{ width: getWindowWidth(subscription, 'five_hour') }"
                 ></div>
               </div>
-              <p class="text-xs text-gray-500 dark:text-dark-400">
+              <p class="text-[11px] text-[var(--s2-ink-3)]">
                 <template v-if="subscription.five_hour_window_start">
                   {{
                     t('userSubscriptions.resetIn', {
@@ -155,16 +162,16 @@
             </div>
 
             <!-- Daily Usage -->
-            <div v-if="hasWindowLimit(subscription, 'daily')" class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <div v-if="hasWindowLimit(subscription, 'daily')" class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-medium text-[var(--s2-ink-2)]">
                   {{ t('userSubscriptions.daily') }}
                 </span>
-                <span class="text-sm tabular-nums text-gray-500 dark:text-dark-400">
+                <span class="font-mono font-medium tabular-nums text-[var(--s2-ink)]">
                   {{ formatWindowLabel(subscription, 'daily') }}
                 </span>
               </div>
-              <div class="relative h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
+              <div class="relative h-1.5 overflow-hidden rounded-full bg-[var(--s2-fill)]">
                 <div
                   class="absolute inset-y-0 left-0 rounded-full transition-all duration-300"
                   :class="getWindowBarClass(subscription, 'daily')"
@@ -173,23 +180,23 @@
               </div>
               <p
                 v-if="subscription.daily_window_start"
-                class="text-xs text-gray-500 dark:text-dark-400"
+                class="text-[11px] text-[var(--s2-ink-3)]"
               >
                 {{ formatDailyUsageWindow(subscription) }}
               </p>
             </div>
 
             <!-- Weekly Usage -->
-            <div v-if="hasWindowLimit(subscription, 'weekly')" class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <div v-if="hasWindowLimit(subscription, 'weekly')" class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-medium text-[var(--s2-ink-2)]">
                   {{ t('userSubscriptions.weekly') }}
                 </span>
-                <span class="text-sm tabular-nums text-gray-500 dark:text-dark-400">
+                <span class="font-mono font-medium tabular-nums text-[var(--s2-ink)]">
                   {{ formatWindowLabel(subscription, 'weekly') }}
                 </span>
               </div>
-              <div class="relative h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
+              <div class="relative h-1.5 overflow-hidden rounded-full bg-[var(--s2-fill)]">
                 <div
                   class="absolute inset-y-0 left-0 rounded-full transition-all duration-300"
                   :class="getWindowBarClass(subscription, 'weekly')"
@@ -198,7 +205,7 @@
               </div>
               <p
                 v-if="subscription.weekly_window_start"
-                class="text-xs text-gray-500 dark:text-dark-400"
+                class="text-[11px] text-[var(--s2-ink-3)]"
               >
                 {{
                   t('userSubscriptions.resetIn', {
@@ -209,16 +216,16 @@
             </div>
 
             <!-- Monthly Usage -->
-            <div v-if="hasWindowLimit(subscription, 'monthly')" class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <div v-if="hasWindowLimit(subscription, 'monthly')" class="space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-medium text-[var(--s2-ink-2)]">
                   {{ t('userSubscriptions.monthly') }}
                 </span>
-                <span class="text-sm tabular-nums text-gray-500 dark:text-dark-400">
+                <span class="font-mono font-medium tabular-nums text-[var(--s2-ink)]">
                   {{ formatWindowLabel(subscription, 'monthly') }}
                 </span>
               </div>
-              <div class="relative h-2 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-600">
+              <div class="relative h-1.5 overflow-hidden rounded-full bg-[var(--s2-fill)]">
                 <div
                   class="absolute inset-y-0 left-0 rounded-full transition-all duration-300"
                   :class="getWindowBarClass(subscription, 'monthly')"
@@ -227,7 +234,7 @@
               </div>
               <p
                 v-if="subscription.monthly_window_start"
-                class="text-xs text-gray-500 dark:text-dark-400"
+                class="text-[11px] text-[var(--s2-ink-3)]"
               >
                 {{
                   t('userSubscriptions.resetIn', {
@@ -240,10 +247,10 @@
             <!-- Platform Sub-Quota Protection Progress (Percentage-Only) -->
             <div
               v-if="subscription.platform_sub_quotas && subscription.platform_sub_quotas.length > 0"
-              class="rounded-xl border border-gray-200/80 bg-gray-50/70 p-3 dark:border-dark-700 dark:bg-dark-900/40"
+              class="rounded-xl bg-[var(--s2-surface)] p-4"
             >
-              <div class="mb-2 flex items-center justify-between gap-2">
-                <span class="text-xs font-semibold text-gray-700 dark:text-gray-200">
+              <div class="mb-2.5 flex items-center justify-between gap-2">
+                <span class="text-xs font-semibold text-[var(--s2-ink)]">
                   {{ t('userSubscriptions.platformSubQuotaTitle') }}
                 </span>
               </div>
@@ -254,11 +261,11 @@
                   class="space-y-1.5"
                 >
                   <div class="flex items-center justify-between text-xs">
-                    <span class="inline-flex items-center gap-1.5 font-medium text-gray-700 dark:text-gray-200">
+                    <span class="inline-flex items-center gap-1.5 font-medium text-[var(--s2-ink)]">
                       <span class="h-1.5 w-1.5 rounded-full" :class="platformAccentDotClass(sq.platform)"></span>
                       {{ subPlatformDisplayLabel(sq.platform) }}
                     </span>
-                    <div class="flex items-center gap-2 tabular-nums text-[11px] text-gray-500 dark:text-dark-400">
+                    <div class="flex items-center gap-2.5 font-mono text-[11px] tabular-nums text-[var(--s2-ink-2)]">
                       <span v-if="sq.has_five_hour_limit">
                         5h {{ Math.round(sq.five_hour_usage_percent ?? 0) }}%
                       </span>
@@ -268,14 +275,14 @@
                     </div>
                   </div>
                   <div class="grid grid-cols-2 gap-2">
-                    <div v-if="sq.has_five_hour_limit" class="h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+                    <div v-if="sq.has_five_hour_limit" class="h-1.5 overflow-hidden rounded-full bg-[var(--s2-fill)]">
                       <div
                         class="h-full rounded-full transition-all duration-300"
                         :class="percentBarClass(sq.five_hour_usage_percent ?? 0)"
                         :style="{ width: `${Math.min(100, Math.max(0, sq.five_hour_usage_percent ?? 0))}%` }"
                       ></div>
                     </div>
-                    <div v-if="sq.has_weekly_limit" class="h-1.5 overflow-hidden rounded-full bg-gray-200 dark:bg-dark-700">
+                    <div v-if="sq.has_weekly_limit" class="h-1.5 overflow-hidden rounded-full bg-[var(--s2-fill)]">
                       <div
                         class="h-full rounded-full transition-all duration-300"
                         :class="percentBarClass(sq.weekly_usage_percent ?? 0)"
@@ -285,7 +292,7 @@
                   </div>
                 </div>
               </div>
-              <p class="mt-2 text-[11px] leading-relaxed text-gray-500 dark:text-dark-400">
+              <p class="mt-2.5 text-[11px] leading-relaxed text-[var(--s2-ink-3)]">
                 {{ t('userSubscriptions.platformSubQuotaHint') }}
               </p>
             </div>
@@ -293,26 +300,25 @@
             <!-- Multi-client seamless switching tip for All-in-One composite subscriptions -->
             <div
               v-if="subscription.group?.platform === 'composite'"
-              class="rounded-xl border border-cyan-200/70 bg-cyan-50/50 px-3 py-2 text-[11px] leading-relaxed text-cyan-900 dark:border-cyan-900/50 dark:bg-cyan-950/20 dark:text-cyan-200"
+              class="flex items-start gap-2.5 rounded-xl bg-[var(--s2-surface)] px-4 py-3 text-xs leading-relaxed text-[var(--s2-ink-2)]"
             >
-              {{ t('userSubscriptions.allInOneClientTip') }}
+              <span class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--s2-ai-cyan)]"></span>
+              <span>{{ t('userSubscriptions.allInOneClientTip') }}</span>
             </div>
 
             <!-- No limits configured - Unlimited badge -->
             <div
               v-if="isUnlimitedSubscription(subscription)"
-              class="flex items-center justify-center rounded-xl bg-gradient-to-r from-emerald-50 to-teal-50 py-6 dark:from-emerald-900/20 dark:to-teal-900/20"
+              class="flex items-center justify-center gap-3.5 rounded-xl bg-[var(--s2-surface)] px-5 py-6"
             >
-              <div class="flex items-center gap-3">
-                <span class="text-4xl text-emerald-600 dark:text-emerald-400">∞</span>
-                <div>
-                  <p class="text-sm font-medium text-emerald-700 dark:text-emerald-300">
-                    {{ t('userSubscriptions.unlimited') }}
-                  </p>
-                  <p class="text-xs text-emerald-600/70 dark:text-emerald-400/70">
-                    {{ t('userSubscriptions.unlimitedDesc') }}
-                  </p>
-                </div>
+              <span class="font-mono text-3xl font-light text-[var(--s2-accent)]">∞</span>
+              <div>
+                <p class="text-sm font-semibold text-[var(--s2-ink)]">
+                  {{ t('userSubscriptions.unlimited') }}
+                </p>
+                <p class="mt-0.5 text-xs text-[var(--s2-ink-3)]">
+                  {{ t('userSubscriptions.unlimitedDesc') }}
+                </p>
               </div>
             </div>
           </div>
@@ -333,7 +339,7 @@ import AppLayout from '@/components/layout/AppLayout.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { formatDateTimeToMinute } from '@/utils/format'
 import { hasPeakRate, formatPeakRateWindow, serverTimezoneLabel } from '@/utils/peak-rate'
-import { platformBorderClass, platformBadgeClass, platformButtonClass, platformLabel } from '@/utils/platformColors'
+import { platformLabel } from '@/utils/platformColors'
 import {
   getExpirationDateRelation,
   getRemainingDurationParts,
@@ -360,15 +366,6 @@ function subPlatformDisplayLabel(p: string): string {
     case 'openai': return 'GPT'
     case 'gemini': return 'Gemini'
     default: return platformLabel(p)
-  }
-}
-
-function subPlatformPillClass(p: string): string {
-  switch (p) {
-    case 'anthropic': return 'bg-orange-50 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300'
-    case 'openai': return 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300'
-    case 'gemini': return 'bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300'
-    default: return 'bg-gray-100 text-gray-700 dark:bg-dark-700 dark:text-gray-300'
   }
 }
 
