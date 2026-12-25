@@ -140,11 +140,13 @@ func TestKiroBillingEstimation_SpecBenchmarkVectors(t *testing.T) {
 func TestKiroBillingEstimation_RealProductionOpus55AndLegacyMigration(t *testing.T) {
 	defaultCfg := DefaultKiroBillingEstimationConfig()
 	require.Equal(t, KiroBillingSchemaVersionCurrent, defaultCfg.SchemaVersion)
+	require.True(t, defaultCfg.SessionCompanionCache)
 	require.InDelta(t, 0.85, defaultCfg.MaxCacheHitRatio, 1e-9)
-	require.InDelta(t, 0.15, defaultCfg.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.06, defaultCfg.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.12, defaultCfg.CostAccounting.MaxUSDQuotaPerCredit, 1e-9)
 
 	// 1. Default out-of-the-box config caps MaxCacheHitRatio at 85% and splits uncached prefix
-	// into cache_creation_input_tokens (1.25x) + 2 trailing input_tokens when HasCacheControl=true,
+	// into cache_creation_input_tokens (1.25x) + 2 trailing input_tokens when HasCacheControl=true and nCache > 0,
 	// eliminating "$0.01 giveaway" pricing on Claude Code Opus 5.5 turns (N_in=31127, N_out=240, C=0.22):
 	prodTurn := InvertKiroCacheFromMetering(KiroCacheInversionInput{
 		RawInputTokens:  31127,
@@ -210,24 +212,74 @@ func TestKiroBillingEstimation_RealProductionOpus55AndLegacyMigration(t *testing
 	require.Equal(t, 45575, rawTurn.CacheReadInputTokens)
 	require.Equal(t, 324, rawTurn.UncachedInputTokens)
 
-	// 4. Persisted v0.2.35-v0.2.37 JSON without schema_version auto-upgrades to schema_version=2,
-	// MaxCacheHitRatio=0.85, MinUSDQuotaPerCredit=0.15, and 2026 calibrated Opus+Sonnet rules,
-	// while preserving user-customized MinUSDQuotaPerCredit values (!= 0.04).
+	// 4. Production synchronous companion request (46,810 input, 79 output, 0.76 credits, HasCacheControl=true):
+	//    (a) Cold standalone turn (no active warm session) bills at 1.0x input_tokens (0 cache_creation surcharge)
+	//        and is further bounded by CalculateKiroCreditCeilingUSD (0.76 * 0.12 = $0.0912 vs $0.188820).
+	userCfg := defaultCfg
+	userCfg.MaxCacheHitRatio = 0.95
+	coldSyncTurn := InvertKiroCacheFromMetering(KiroCacheInversionInput{
+		RawInputTokens:       46810,
+		UpstreamPromptTokens: 60460,
+		OutputTokens:         79,
+		BilledOutputTokens:   79,
+		Credits:              0.76,
+		HasMetering:          true,
+		ModelCandidates:      []string{"claude-opus-5-5"},
+		IsMultiTurn:          false,
+		HasCacheControl:      true,
+	}, userCfg)
+	require.Equal(t, 0, coldSyncTurn.CacheReadInputTokens)
+	require.Equal(t, 0, coldSyncTurn.CacheCreationInputTokens)
+	require.Equal(t, 46810, coldSyncTurn.UncachedInputTokens)
+	cappedUSD, ceilingUSD, ceilingTriggered := CalculateKiroCreditCeilingUSD(0.188820, 0.76, 0.12)
+	require.True(t, ceilingTriggered)
+	require.InDelta(t, 0.0912, ceilingUSD, 1e-9)
+	require.InDelta(t, 0.0912, cappedUSD, 1e-9)
+
+	//    (b) Same synchronous helper request inside a warm active session (CompanionCachedTokens=78330, ratio=0.95)
+	//        inherits active-session cache hit ratio (44,470 cached + 2,338 cache_creation + 2 uncached -> ~$0.0222)!
+	warmCompanionTurn := InvertKiroCacheFromMetering(KiroCacheInversionInput{
+		RawInputTokens:        46810,
+		UpstreamPromptTokens:  60460,
+		OutputTokens:          79,
+		BilledOutputTokens:    79,
+		Credits:               0.76,
+		HasMetering:           true,
+		ModelCandidates:       []string{"claude-opus-5-5"},
+		IsMultiTurn:           false,
+		HasCacheControl:       true,
+		AllowSessionCompanion: true,
+		CompanionCachedTokens: 78330,
+		CompanionCachedRatio:  0.95,
+	}, userCfg)
+	require.Equal(t, KiroUsageSourceSessionCompanion, warmCompanionTurn.UsageSource)
+	require.Equal(t, 44470, warmCompanionTurn.CacheReadInputTokens)
+	require.Equal(t, 2338, warmCompanionTurn.CacheCreationInputTokens)
+	require.Equal(t, 2, warmCompanionTurn.UncachedInputTokens)
+
+	// 5. Persisted v0.2.35-v0.2.38 JSON auto-upgrades to schema_version=3:
+	//    - Legacy v0.2.35 JSON (min_usd=0.04, no schema_version) -> min=0.06, max=0.12, session_companion_cache=true.
+	//    - v0.2.38 user-edited JSON (schema_version=2, max_cache_hit_ratio=0.95, min_usd=0.04) preserves 0.95 & 0.04 while adding max=0.12 & session_companion_cache=true.
 	legacyJSON := `{"enabled":true,"min_inversion_input_tokens":10000,"fallback_cache_ratio":0,"tokenizer_scale_factor":1,"short_multi_turn_strategy":"zero","allow_unmapped_prefix_hit":true,"cost_accounting":{"package_cost_rmb":130,"package_credits":10000,"risk_loss_rate":0.15,"min_usd_quota_per_credit":0.04},"model_coefficients":[{"pattern":"claude-opus-4-[56]*","k_miss":6.78,"k_cache":3.57,"k_out":328},{"pattern":"claude-opus-4-[78]*","k_miss":11.09,"k_cache":5.84,"k_out":656},{"pattern":"claude-opus-5*","k_miss":19.64,"k_cache":5.31,"k_out":593}]}`
 	parsed, err := ParseKiroBillingEstimationJSON(legacyJSON, DefaultKiroBillingEstimationConfig())
 	require.NoError(t, err)
 	require.Equal(t, KiroBillingSchemaVersionCurrent, parsed.SchemaVersion)
+	require.True(t, parsed.SessionCompanionCache)
 	require.InDelta(t, 0.85, parsed.MaxCacheHitRatio, 1e-9)
-	require.InDelta(t, 0.15, parsed.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.06, parsed.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.12, parsed.CostAccounting.MaxUSDQuotaPerCredit, 1e-9)
 	require.Len(t, parsed.ModelCoefficients, 6)
 	require.InDelta(t, 12.28, parsed.ModelCoefficients[0].KMiss, 1e-9)
 	require.Equal(t, KiroShortMultiTurnPrefixOverlap, parsed.ShortMultiTurnStrategy)
 
-	customFloorJSON := `{"enabled":true,"min_inversion_input_tokens":10000,"fallback_cache_ratio":0,"tokenizer_scale_factor":1,"cost_accounting":{"package_cost_rmb":130,"package_credits":10000,"risk_loss_rate":0.15,"min_usd_quota_per_credit":0.08},"model_coefficients":[{"pattern":"claude-opus-5-[56]*","k_miss":12.28,"k_cache":3.325,"k_out":221.07}]}`
-	parsedCustom, err := ParseKiroBillingEstimationJSON(customFloorJSON, DefaultKiroBillingEstimationConfig())
+	v0238CustomJSON := `{"schema_version":2,"enabled":true,"min_inversion_input_tokens":10000,"max_cache_hit_ratio":0.95,"fallback_cache_ratio":0,"tokenizer_scale_factor":1,"cost_accounting":{"package_cost_rmb":130,"package_credits":10000,"risk_loss_rate":0.15,"min_usd_quota_per_credit":0.04},"model_coefficients":[{"pattern":"claude-opus-5-[56]*","k_miss":12.28,"k_cache":3.325,"k_out":221.07}]}`
+	parsedV0238Custom, err := ParseKiroBillingEstimationJSON(v0238CustomJSON, DefaultKiroBillingEstimationConfig())
 	require.NoError(t, err)
-	require.InDelta(t, 0.08, parsedCustom.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
-	require.InDelta(t, 0.85, parsedCustom.MaxCacheHitRatio, 1e-9)
+	require.Equal(t, 3, parsedV0238Custom.SchemaVersion)
+	require.True(t, parsedV0238Custom.SessionCompanionCache)
+	require.InDelta(t, 0.95, parsedV0238Custom.MaxCacheHitRatio, 1e-9)
+	require.InDelta(t, 0.04, parsedV0238Custom.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.12, parsedV0238Custom.CostAccounting.MaxUSDQuotaPerCredit, 1e-9)
 }
 
 func TestMatchKiroModelCoefficients_PatternsAndUnmapped(t *testing.T) {

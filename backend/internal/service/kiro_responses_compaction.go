@@ -212,6 +212,7 @@ func addClaudeUsage(a, b ClaudeUsage) ClaudeUsage {
 				merged.UsageSource = b.KiroBillingMeta.UsageSource
 			}
 			merged.FloorGuardTriggered = merged.FloorGuardTriggered || b.KiroBillingMeta.FloorGuardTriggered
+			merged.CeilingGuardTriggered = merged.CeilingGuardTriggered || b.KiroBillingMeta.CeilingGuardTriggered
 			a.KiroBillingMeta = &merged
 		}
 	}

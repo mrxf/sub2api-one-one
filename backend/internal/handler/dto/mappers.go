@@ -876,10 +876,12 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 		inferredCache := meta.InferredCacheTokens
 		inferredRatio := meta.InferredCacheRatio
 		floorTriggered := meta.FloorGuardTriggered
+		ceilingTriggered := meta.CeilingGuardTriggered
 		out.RawInputTokens = &rawIn
 		out.InferredCacheTokens = &inferredCache
 		out.InferredCacheRatio = &inferredRatio
 		out.FloorGuardTriggered = &floorTriggered
+		out.CeilingGuardTriggered = &ceilingTriggered
 		if src := strings.TrimSpace(meta.UsageSource); src != "" {
 			out.UsageSource = &src
 		}

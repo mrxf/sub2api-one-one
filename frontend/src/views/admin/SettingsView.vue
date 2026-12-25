@@ -5471,6 +5471,21 @@
                   <div class="flex items-center justify-between border-t border-gray-200 pt-3 dark:border-dark-600">
                     <div>
                       <label class="text-xs font-medium text-gray-700 dark:text-gray-300">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingSessionCompanionCache") }}
+                      </label>
+                      <p class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingSessionCompanionCacheHint") }}
+                      </p>
+                    </div>
+                    <Toggle
+                      v-model="form.gateway_kiro_billing_estimation.session_companion_cache"
+                      data-testid="kiro-billing-session-companion-cache"
+                    />
+                  </div>
+
+                  <div class="flex items-center justify-between border-t border-gray-200 pt-3 dark:border-dark-600">
+                    <div>
+                      <label class="text-xs font-medium text-gray-700 dark:text-gray-300">
                         {{ t("admin.settings.gatewayForwarding.kiroBillingAllowUnmappedPrefixHit") }}
                       </label>
                       <p class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
@@ -5480,7 +5495,7 @@
                     <Toggle v-model="form.gateway_kiro_billing_estimation.allow_unmapped_prefix_hit" />
                   </div>
 
-                  <!-- 号池成本核算与积分保底锁 -->
+                  <!-- 号池成本核算与积分保底/封顶锁 -->
                   <div class="space-y-3 border-t border-gray-200 pt-3 dark:border-dark-600">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <span class="text-xs font-semibold text-gray-800 dark:text-gray-200">
@@ -5493,7 +5508,7 @@
                         {{ t("admin.settings.gatewayForwarding.kiroBillingEffectiveRmbPerCredit", { price: kiroEffectiveRmbPerCredit }) }}
                       </span>
                     </div>
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-5">
                       <div>
                         <label class="block text-xs text-gray-600 dark:text-gray-400">
                           {{ t("admin.settings.gatewayForwarding.kiroBillingPackageCostRmb") }}
@@ -5542,6 +5557,19 @@
                           step="0.005"
                           class="input mt-1 w-full text-sm"
                           data-testid="kiro-billing-min-usd-per-credit"
+                        />
+                      </div>
+                      <div>
+                        <label class="block text-xs text-gray-600 dark:text-gray-400">
+                          {{ t("admin.settings.gatewayForwarding.kiroBillingMaxUsdPerCredit") }}
+                        </label>
+                        <input
+                          v-model.number="form.gateway_kiro_billing_estimation.cost_accounting.max_usd_quota_per_credit"
+                          type="number"
+                          min="0"
+                          step="0.005"
+                          class="input mt-1 w-full text-sm"
+                          data-testid="kiro-billing-max-usd-per-credit"
                         />
                       </div>
                     </div>

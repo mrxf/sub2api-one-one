@@ -579,7 +579,7 @@ func TestKiroForwardOpus55MultiTurnHiddenThinkingInProGroup(t *testing.T) {
 		KiroCacheEmulationRatio:   0,
 	}
 
-	// Execute Turn 1 (cold with cache_control -> 0 cache_read, uncached prefix billed as cache_creation_input_tokens!)
+	// Execute Turn 1 (cold with cache_control -> 0 cache_read, billed at 1.0x input_tokens without 1.25x cache_creation penalty!)
 	rec1 := httptest.NewRecorder()
 	c1, _ := gin.CreateTestContext(rec1)
 	c1.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(turn1Body))
@@ -590,8 +590,8 @@ func TestKiroForwardOpus55MultiTurnHiddenThinkingInProGroup(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, res1.Usage.KiroBillingMeta)
 	require.Equal(t, 0, res1.Usage.CacheReadInputTokens)
-	require.Greater(t, res1.Usage.CacheCreationInputTokens, 10000)
-	require.Equal(t, 2, res1.Usage.InputTokens)
+	require.Equal(t, 0, res1.Usage.CacheCreationInputTokens)
+	require.Greater(t, res1.Usage.InputTokens, 10000)
 
 	// Execute Turn 2 (warm, C=0.19) -> capped cleanly by default MaxCacheHitRatio=0.85, with remaining
 	// uncached prefix billed as cache_creation_input_tokens + 2 trailing input_tokens!
@@ -611,6 +611,190 @@ func TestKiroForwardOpus55MultiTurnHiddenThinkingInProGroup(t *testing.T) {
 	require.Equal(t, 2, res2.Usage.InputTokens)
 }
 
+func TestKiroSessionCompanionCacheAndCreditCeilingGuard(t *testing.T) {
+	resetGatewayForwardingCacheForTest(t)
+	resetKiroSessionCompanionCacheForTest()
+	t.Cleanup(resetKiroSessionCompanionCacheForTest)
+	gin.SetMode(gin.TestMode)
+
+	// 1. Verify ApplyKiroCreditCeilingGuard caps cold requests proportionally across all CostBreakdown fields:
+	capped, ceilingHit := ApplyKiroCreditCeilingGuard(
+		&CostBreakdown{
+			InputCost:         0.234048,
+			OutputCost:        0.001580,
+			CacheCreationCost: 0,
+			CacheReadCost:     0,
+			TotalCost:         0.235628,
+			ActualCost:        0.235628,
+			BillingMode:       string(BillingModeToken),
+		},
+		0.76,
+		0.12,
+		1.0,
+	)
+	require.True(t, ceilingHit)
+	require.InDelta(t, 0.0912, capped.ActualCost, 1e-9)
+	require.InDelta(t, 0.0912, capped.TotalCost, 1e-9)
+	require.InDelta(t, 0.0912, capped.InputCost+capped.OutputCost, 1e-9)
+
+	// 2. End-to-end active session companion cache alignment + branch ConversationID isolation:
+	sessionMetaUserID := "user_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef_account__session_11111111-2222-3333-4444-555555555555"
+	longSystem := strings.Repeat("You are Claude Code assisting with Go & Vue architecture in Sub2API. ", 350)
+	longTool := strings.Repeat("Inspect workspace files and execute targeted unit tests with JSON arguments. ", 300)
+
+	mainTurnBody, err := json.Marshal(map[string]any{
+		"model":    "claude-opus-5-5",
+		"stream":   true,
+		"metadata": map[string]string{"user_id": sessionMetaUserID},
+		"system": []map[string]any{{
+			"type":          "text",
+			"text":          longSystem,
+			"cache_control": map[string]string{"type": "ephemeral"},
+		}},
+		"tools": []map[string]any{{
+			"name":        "mcp__sub2api__inspect_file",
+			"description": longTool,
+			"input_schema": map[string]any{
+				"type":       "object",
+				"properties": map[string]any{"path": map[string]string{"type": "string"}},
+			},
+		}},
+		"messages": []map[string]any{
+			{"role": "user", "content": strings.Repeat("Analyze Kiro EventStream meteringEvent cache inversion behavior. ", 260)},
+			{"role": "assistant", "content": "Analyzed Kiro EventStream."},
+			{"role": "user", "content": "Now optimize synchronous companion request billing."},
+		},
+	})
+	require.NoError(t, err)
+
+	// Synchronous background helper request (`stream: false`, NO tools, helper system prompt, single user turn, same session):
+	syncCompanionBody, err := json.Marshal(map[string]any{
+		"model":    "claude-opus-5-5",
+		"stream":   false,
+		"metadata": map[string]string{"user_id": sessionMetaUserID},
+		"system": []map[string]any{{
+			"type":          "text",
+			"text":          "Summarize the active coding context concisely for status display.",
+			"cache_control": map[string]string{"type": "ephemeral"},
+		}},
+		"messages": []map[string]any{{
+			"role": "user",
+			"content": []map[string]any{{
+				"type":          "text",
+				"text":          strings.Repeat("Transcript excerpt from the active Claude Code session. ", 360),
+				"cache_control": map[string]string{"type": "ephemeral"},
+			}},
+		}},
+	})
+	require.NoError(t, err)
+
+	account := &Account{
+		ID: 299, Name: "kiro-companion-test", Platform: PlatformKiro, Type: AccountTypeOAuth,
+		Status: StatusActive, Schedulable: true, Concurrency: 2,
+		Credentials: map[string]any{
+			"access_token": "kiro-access-token",
+			"profile_arn":  "arn:aws:codewhisperer:us-east-1:123456789012:profile/OPUS55",
+		},
+	}
+
+	parsedMain, err := ParseGatewayRequest(NewRequestBodyRef(mainTurnBody), domain.PlatformAnthropic)
+	require.NoError(t, err)
+	parsedMain.SessionContext = &SessionContext{APIKeyID: 77}
+
+	parsedSync, err := ParseGatewayRequest(NewRequestBodyRef(syncCompanionBody), domain.PlatformAnthropic)
+	require.NoError(t, err)
+	parsedSync.SessionContext = &SessionContext{APIKeyID: 77}
+
+	// Toolless helper must receive a distinct upstream ConversationID from tool-bearing main turns!
+	mainConvID := stableKiroConversationID(account, parsedMain, mainTurnBody, "claude-opus-5.5", "arn:test")
+	syncConvID := stableKiroConversationID(account, parsedSync, syncCompanionBody, "claude-opus-5.5", "arn:test")
+	require.NotEmpty(t, mainConvID)
+	require.NotEmpty(t, syncConvID)
+	require.NotEqual(t, mainConvID, syncConvID)
+
+	buildStreamResp := func(text string, credits float64) *http.Response {
+		buf := bytes.NewBuffer(nil)
+		_, _ = buf.Write(buildKiroEventStreamFrame(t, "assistantResponseEvent", map[string]any{
+			"assistantResponseEvent": map[string]any{"content": text},
+		}))
+		_, _ = buf.Write(buildKiroEventStreamFrame(t, "meteringEvent", map[string]any{
+			"meteringEvent": map[string]any{"usage": credits},
+		}))
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/vnd.amazon.eventstream"}},
+			Body:       io.NopCloser(buf),
+		}
+	}
+
+	// Queue 1 warm main turn (~92% raw cache hit -> capped at 85%) followed by 4 cold sync companion calls (0% upstream cache):
+	fullMainTokens := estimateKiroFullInputTokensForInversion(context.Background(), anthropictokenizer.AlgorithmOfficial, mainTurnBody)
+	require.GreaterOrEqual(t, fullMainTokens, 10000)
+	mainOutTokens := anthropictokenizer.AlgorithmOfficial.CountTokens("Main turn response.")
+	mainCredits := (12.28*0.08*float64(fullMainTokens) + 3.325*0.92*float64(fullMainTokens) + 221.07*float64(mainOutTokens)) / 1e6
+	upstream := &queuedHTTPUpstream{responses: []*http.Response{
+		buildStreamResp("Main turn response.", mainCredits),
+		buildStreamResp("Sync helper 1", 0.76),
+		buildStreamResp("Sync helper 2", 0.76),
+		buildStreamResp("Sync helper 3", 0.76),
+		buildStreamResp("Sync helper 4 (exceeds allowance)", 0.76),
+	}}
+	svc := &GatewayService{
+		httpUpstream:        upstream,
+		kiroCooldownStore:   &stubKiroCooldownStore{},
+		tlsFPProfileService: &TLSFingerprintProfileService{},
+		cfg:                 &config.Config{Gateway: config.GatewayConfig{MaxLineSize: defaultMaxLineSize}},
+		rateLimitService:    &RateLimitService{},
+	}
+	proGroup := &Group{
+		ID:       303,
+		Name:     "Pro大会员",
+		Platform: PlatformComposite,
+		Status:   StatusActive,
+	}
+	parsedMain.Group = proGroup
+
+	// Step A: Execute warm streaming main turn
+	recMain := httptest.NewRecorder()
+	cMain, _ := gin.CreateTestContext(recMain)
+	cMain.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(mainTurnBody))
+	resMain, err := svc.Forward(context.Background(), cMain, account, parsedMain)
+	require.NoError(t, err)
+	require.NotNil(t, resMain.Usage.KiroBillingMeta)
+	require.Equal(t, kiropkg.KiroUsageSourceMeteringInversion, resMain.Usage.KiroBillingMeta.UsageSource)
+	require.InDelta(t, 0.85, resMain.Usage.KiroBillingMeta.InferredCacheRatio, 0.02)
+
+	// Step B: First 3 synchronous toolless helper calls inherit active-session companion cache!
+	for i := 1; i <= 3; i++ {
+		recSync := httptest.NewRecorder()
+		cSync, _ := gin.CreateTestContext(recSync)
+		cSync.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(syncCompanionBody))
+		pSync, parseErr := ParseGatewayRequest(NewRequestBodyRef(syncCompanionBody), domain.PlatformAnthropic)
+		require.NoError(t, parseErr)
+		pSync.Group = proGroup
+		pSync.SessionContext = &SessionContext{APIKeyID: 77}
+		resSync, fwdErr := svc.Forward(context.Background(), cSync, account, pSync)
+		require.NoError(t, fwdErr)
+		require.NotNil(t, resSync.Usage.KiroBillingMeta)
+		require.Equal(t, kiropkg.KiroUsageSourceSessionCompanion, resSync.Usage.KiroBillingMeta.UsageSource, "helper call %d", i)
+		require.Positive(t, resSync.Usage.CacheReadInputTokens, "helper call %d", i)
+		require.Equal(t, 2, resSync.Usage.InputTokens, "helper call %d", i)
+	}
+
+	// Step C: 4th consecutive cold sync call without a new genuine main-turn hit exhausts allowance -> 0% cache (anti-arbitrage)!
+	recSync4 := httptest.NewRecorder()
+	cSync4, _ := gin.CreateTestContext(recSync4)
+	cSync4.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(syncCompanionBody))
+	pSync4, err := ParseGatewayRequest(NewRequestBodyRef(syncCompanionBody), domain.PlatformAnthropic)
+	require.NoError(t, err)
+	pSync4.Group = proGroup
+	pSync4.SessionContext = &SessionContext{APIKeyID: 77}
+	resSync4, err := svc.Forward(context.Background(), cSync4, account, pSync4)
+	require.NoError(t, err)
+	require.Equal(t, 0, resSync4.Usage.CacheReadInputTokens)
+	require.Equal(t, 0, resSync4.Usage.CacheCreationInputTokens)
+}
+
 func TestSettingServiceKiroBillingEstimationHotReload(t *testing.T) {
 	resetGatewayForwardingCacheForTest(t)
 
@@ -621,11 +805,13 @@ func TestSettingServiceKiroBillingEstimationHotReload(t *testing.T) {
 	// Initial read returns defaults.
 	initial := settingSvc.GetGatewayKiroBillingEstimation(context.Background())
 	require.True(t, initial.Enabled)
+	require.True(t, initial.SessionCompanionCache)
 	require.Equal(t, 10000, initial.MinInversionInputTokens)
 	require.InDelta(t, 0.85, initial.MaxCacheHitRatio, 1e-9)
-	require.InDelta(t, 0.15, initial.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.06, initial.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.12, initial.CostAccounting.MaxUSDQuotaPerCredit, 1e-9)
 
-	// Update settings with custom coefficients and floor guard, verifying instant hot-reload.
+	// Update settings with custom coefficients, floor guard, and ceiling guard, verifying instant hot-reload.
 	allSettings, err := settingSvc.GetAllSettings(context.Background())
 	require.NoError(t, err)
 	allSettings.GatewayKiroBillingEstimation = kiropkg.KiroBillingEstimationConfig{
@@ -637,11 +823,13 @@ func TestSettingServiceKiroBillingEstimationHotReload(t *testing.T) {
 		TokenizerScaleFactor:    1.05,
 		ShortMultiTurnStrategy:  kiropkg.KiroShortMultiTurnPrefixOverlap,
 		AllowUnmappedPrefixHit:  true,
+		SessionCompanionCache:   true,
 		CostAccounting: kiropkg.KiroCostAccountingConfig{
 			PackageCostRMB:       125.0,
 			PackageCredits:       10000.0,
 			RiskLossRate:         0.10,
-			MinUSDQuotaPerCredit: 0.18,
+			MinUSDQuotaPerCredit: 0.08,
+			MaxUSDQuotaPerCredit: 0.16,
 		},
 		ModelCoefficients: []kiropkg.KiroModelCoefficientRule{
 			{Pattern: "claude-opus-4-8*", KMiss: 12.0, KCache: 6.0, KOut: 660.0},
@@ -654,7 +842,8 @@ func TestSettingServiceKiroBillingEstimationHotReload(t *testing.T) {
 	require.InDelta(t, 0.88, reloaded.MaxCacheHitRatio, 1e-9)
 	require.InDelta(t, 0.15, reloaded.FallbackCacheRatio, 1e-9)
 	require.InDelta(t, 1.05, reloaded.TokenizerScaleFactor, 1e-9)
-	require.InDelta(t, 0.18, reloaded.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.08, reloaded.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.16, reloaded.CostAccounting.MaxUSDQuotaPerCredit, 1e-9)
 	require.Len(t, reloaded.ModelCoefficients, 1)
 	require.InDelta(t, 12.0, reloaded.ModelCoefficients[0].KMiss, 1e-9)
 

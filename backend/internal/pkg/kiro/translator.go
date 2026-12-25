@@ -5395,6 +5395,9 @@ func applyKiroDynamicCacheInversion(
 		PrefixMatchedTokens:    requestCtx.CacheInversion.PrefixMatchedTokens,
 		HasPrefixBound:         requestCtx.CacheInversion.HasPrefixBound,
 		HasCacheControl:        requestCtx.CacheInversion.HasCacheControl,
+		AllowSessionCompanion:  requestCtx.CacheInversion.AllowSessionCompanion,
+		CompanionCachedTokens:  requestCtx.CacheInversion.CompanionCachedTokens,
+		CompanionCachedRatio:   requestCtx.CacheInversion.CompanionCachedRatio,
 		HasContextUsage:        hasContextUsage,
 		ContextUsagePercentage: contextUsagePercentage,
 	}, requestCtx.CacheInversion.Config)

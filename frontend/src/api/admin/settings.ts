@@ -87,6 +87,7 @@ export interface KiroCostAccountingConfig {
   package_credits: number;
   risk_loss_rate: number;
   min_usd_quota_per_credit: number;
+  max_usd_quota_per_credit: number;
 }
 
 export interface KiroModelCoefficientRule {
@@ -105,6 +106,7 @@ export interface KiroBillingEstimationConfig {
   tokenizer_scale_factor: number;
   short_multi_turn_strategy?: string;
   allow_unmapped_prefix_hit: boolean;
+  session_companion_cache: boolean;
   cost_accounting: KiroCostAccountingConfig;
   model_coefficients: KiroModelCoefficientRule[];
 }
@@ -122,7 +124,7 @@ export function defaultKiroModelCoefficients(): KiroModelCoefficientRule[] {
 
 export function defaultKiroBillingEstimationConfig(): KiroBillingEstimationConfig {
   return {
-    schema_version: 2,
+    schema_version: 3,
     enabled: true,
     min_inversion_input_tokens: 10000,
     max_cache_hit_ratio: 0.85,
@@ -130,11 +132,13 @@ export function defaultKiroBillingEstimationConfig(): KiroBillingEstimationConfi
     tokenizer_scale_factor: 1.0,
     short_multi_turn_strategy: "prefix_overlap",
     allow_unmapped_prefix_hit: true,
+    session_companion_cache: true,
     cost_accounting: {
       package_cost_rmb: 130.0,
       package_credits: 10000.0,
       risk_loss_rate: 0.15,
-      min_usd_quota_per_credit: 0.15,
+      min_usd_quota_per_credit: 0.06,
+      max_usd_quota_per_credit: 0.12,
     },
     model_coefficients: defaultKiroModelCoefficients(),
   };
@@ -165,10 +169,23 @@ export function normalizeKiroBillingEstimationConfig(
   const maxCacheHitRatio =
     rawMaxCacheRatio <= 0 ? def.max_cache_hit_ratio : Math.min(1, Math.max(0.05, rawMaxCacheRatio));
 
+  const minUsdPerCredit = Math.max(
+    0,
+    finiteOr(cost?.min_usd_quota_per_credit, def.cost_accounting.min_usd_quota_per_credit),
+  );
+  const rawMaxUsdPerCredit = Math.max(
+    0,
+    finiteOr(cost?.max_usd_quota_per_credit, def.cost_accounting.max_usd_quota_per_credit),
+  );
+  const maxUsdPerCredit =
+    minUsdPerCredit > 0 && rawMaxUsdPerCredit > 0 && rawMaxUsdPerCredit < minUsdPerCredit
+      ? minUsdPerCredit
+      : rawMaxUsdPerCredit;
+
   return {
     schema_version: Math.max(
-      2,
-      Math.trunc(finiteOr(input.schema_version, def.schema_version ?? 2)),
+      3,
+      Math.trunc(finiteOr(input.schema_version, def.schema_version ?? 3)),
     ),
     enabled: typeof input.enabled === "boolean" ? input.enabled : def.enabled,
     min_inversion_input_tokens: Math.max(
@@ -190,6 +207,10 @@ export function normalizeKiroBillingEstimationConfig(
       typeof input.allow_unmapped_prefix_hit === "boolean"
         ? input.allow_unmapped_prefix_hit
         : def.allow_unmapped_prefix_hit,
+    session_companion_cache:
+      typeof input.session_companion_cache === "boolean"
+        ? input.session_companion_cache
+        : def.session_companion_cache,
     cost_accounting: {
       package_cost_rmb: Math.max(0, finiteOr(cost?.package_cost_rmb, def.cost_accounting.package_cost_rmb)),
       package_credits: Math.max(0, finiteOr(cost?.package_credits, def.cost_accounting.package_credits)),
@@ -197,10 +218,8 @@ export function normalizeKiroBillingEstimationConfig(
         0.999,
         Math.max(0, finiteOr(cost?.risk_loss_rate, def.cost_accounting.risk_loss_rate)),
       ),
-      min_usd_quota_per_credit: Math.max(
-        0,
-        finiteOr(cost?.min_usd_quota_per_credit, def.cost_accounting.min_usd_quota_per_credit),
-      ),
+      min_usd_quota_per_credit: minUsdPerCredit,
+      max_usd_quota_per_credit: maxUsdPerCredit,
     },
     model_coefficients: rules.length > 0 ? rules : def.model_coefficients,
   };

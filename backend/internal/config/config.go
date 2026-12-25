@@ -121,7 +121,7 @@ type Config struct {
 }
 
 // KiroBillingEstimationConfig configures dynamic cache hit inversion from meteringEvent credits
-// and real cost floor protection for Kiro upstream accounts.
+// and real cost floor/ceiling protection for Kiro upstream accounts.
 type KiroBillingEstimationConfig struct {
 	SchemaVersion           int                                `mapstructure:"schema_version" yaml:"schema_version,omitempty" json:"schema_version,omitempty"`
 	Enabled                 bool                               `mapstructure:"enabled" yaml:"enabled" json:"enabled"`
@@ -131,6 +131,7 @@ type KiroBillingEstimationConfig struct {
 	TokenizerScaleFactor    float64                            `mapstructure:"tokenizer_scale_factor" yaml:"tokenizer_scale_factor" json:"tokenizer_scale_factor"`
 	ShortMultiTurnStrategy  string                             `mapstructure:"short_multi_turn_strategy" yaml:"short_multi_turn_strategy,omitempty" json:"short_multi_turn_strategy,omitempty"`
 	AllowUnmappedPrefixHit  bool                               `mapstructure:"allow_unmapped_prefix_hit" yaml:"allow_unmapped_prefix_hit" json:"allow_unmapped_prefix_hit"`
+	SessionCompanionCache   bool                               `mapstructure:"session_companion_cache" yaml:"session_companion_cache" json:"session_companion_cache"`
 	CostAccounting          kiropkg.KiroCostAccountingConfig   `mapstructure:"cost_accounting" yaml:"cost_accounting" json:"cost_accounting"`
 	ModelCoefficients       []kiropkg.KiroModelCoefficientRule `mapstructure:"model_coefficients" yaml:"model_coefficients" json:"model_coefficients"`
 }
@@ -146,6 +147,7 @@ func (c KiroBillingEstimationConfig) ToKiroPkgConfig() kiropkg.KiroBillingEstima
 		TokenizerScaleFactor:    c.TokenizerScaleFactor,
 		ShortMultiTurnStrategy:  c.ShortMultiTurnStrategy,
 		AllowUnmappedPrefixHit:  c.AllowUnmappedPrefixHit,
+		SessionCompanionCache:   c.SessionCompanionCache,
 		CostAccounting:          c.CostAccounting,
 		ModelCoefficients:       c.ModelCoefficients,
 	}).Normalize()
@@ -162,6 +164,7 @@ func defaultConfigKiroBillingEstimation() KiroBillingEstimationConfig {
 		TokenizerScaleFactor:    d.TokenizerScaleFactor,
 		ShortMultiTurnStrategy:  d.ShortMultiTurnStrategy,
 		AllowUnmappedPrefixHit:  d.AllowUnmappedPrefixHit,
+		SessionCompanionCache:   d.SessionCompanionCache,
 		CostAccounting:          d.CostAccounting,
 		ModelCoefficients:       d.ModelCoefficients,
 	}
@@ -2915,7 +2918,7 @@ func setEnvReachableDefaults() {
 	viper.SetDefault("dingtalk_connect.sync_corp_email_attr_key", "")
 	viper.SetDefault("dingtalk_connect.sync_corp_email_attr_name", "")
 
-	// Kiro dynamic cache inversion & real cost floor guard defaults.
+	// Kiro dynamic cache inversion & real cost floor/ceiling guard defaults.
 	defKiroBilling := kiropkg.DefaultKiroBillingEstimationConfig()
 	viper.SetDefault("kiro_billing_estimation.schema_version", defKiroBilling.SchemaVersion)
 	viper.SetDefault("kiro_billing_estimation.enabled", defKiroBilling.Enabled)
@@ -2925,10 +2928,12 @@ func setEnvReachableDefaults() {
 	viper.SetDefault("kiro_billing_estimation.tokenizer_scale_factor", defKiroBilling.TokenizerScaleFactor)
 	viper.SetDefault("kiro_billing_estimation.short_multi_turn_strategy", defKiroBilling.ShortMultiTurnStrategy)
 	viper.SetDefault("kiro_billing_estimation.allow_unmapped_prefix_hit", defKiroBilling.AllowUnmappedPrefixHit)
+	viper.SetDefault("kiro_billing_estimation.session_companion_cache", defKiroBilling.SessionCompanionCache)
 	viper.SetDefault("kiro_billing_estimation.cost_accounting.package_cost_rmb", defKiroBilling.CostAccounting.PackageCostRMB)
 	viper.SetDefault("kiro_billing_estimation.cost_accounting.package_credits", defKiroBilling.CostAccounting.PackageCredits)
 	viper.SetDefault("kiro_billing_estimation.cost_accounting.risk_loss_rate", defKiroBilling.CostAccounting.RiskLossRate)
 	viper.SetDefault("kiro_billing_estimation.cost_accounting.min_usd_quota_per_credit", defKiroBilling.CostAccounting.MinUSDQuotaPerCredit)
+	viper.SetDefault("kiro_billing_estimation.cost_accounting.max_usd_quota_per_credit", defKiroBilling.CostAccounting.MaxUSDQuotaPerCredit)
 }
 
 func (c *Config) Validate() error {
