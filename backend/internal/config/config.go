@@ -123,21 +123,25 @@ type Config struct {
 // KiroBillingEstimationConfig configures dynamic cache hit inversion from meteringEvent credits
 // and real cost floor protection for Kiro upstream accounts.
 type KiroBillingEstimationConfig struct {
-	Enabled                 bool                                 `mapstructure:"enabled" yaml:"enabled" json:"enabled"`
-	MinInversionInputTokens int                                  `mapstructure:"min_inversion_input_tokens" yaml:"min_inversion_input_tokens" json:"min_inversion_input_tokens"`
-	FallbackCacheRatio      float64                              `mapstructure:"fallback_cache_ratio" yaml:"fallback_cache_ratio" json:"fallback_cache_ratio"`
-	TokenizerScaleFactor    float64                              `mapstructure:"tokenizer_scale_factor" yaml:"tokenizer_scale_factor" json:"tokenizer_scale_factor"`
-	ShortMultiTurnStrategy  string                               `mapstructure:"short_multi_turn_strategy" yaml:"short_multi_turn_strategy,omitempty" json:"short_multi_turn_strategy,omitempty"`
-	AllowUnmappedPrefixHit  bool                                 `mapstructure:"allow_unmapped_prefix_hit" yaml:"allow_unmapped_prefix_hit" json:"allow_unmapped_prefix_hit"`
-	CostAccounting          kiropkg.KiroCostAccountingConfig     `mapstructure:"cost_accounting" yaml:"cost_accounting" json:"cost_accounting"`
-	ModelCoefficients       []kiropkg.KiroModelCoefficientRule   `mapstructure:"model_coefficients" yaml:"model_coefficients" json:"model_coefficients"`
+	SchemaVersion           int                                `mapstructure:"schema_version" yaml:"schema_version,omitempty" json:"schema_version,omitempty"`
+	Enabled                 bool                               `mapstructure:"enabled" yaml:"enabled" json:"enabled"`
+	MinInversionInputTokens int                                `mapstructure:"min_inversion_input_tokens" yaml:"min_inversion_input_tokens" json:"min_inversion_input_tokens"`
+	MaxCacheHitRatio        float64                            `mapstructure:"max_cache_hit_ratio" yaml:"max_cache_hit_ratio" json:"max_cache_hit_ratio"`
+	FallbackCacheRatio      float64                            `mapstructure:"fallback_cache_ratio" yaml:"fallback_cache_ratio" json:"fallback_cache_ratio"`
+	TokenizerScaleFactor    float64                            `mapstructure:"tokenizer_scale_factor" yaml:"tokenizer_scale_factor" json:"tokenizer_scale_factor"`
+	ShortMultiTurnStrategy  string                             `mapstructure:"short_multi_turn_strategy" yaml:"short_multi_turn_strategy,omitempty" json:"short_multi_turn_strategy,omitempty"`
+	AllowUnmappedPrefixHit  bool                               `mapstructure:"allow_unmapped_prefix_hit" yaml:"allow_unmapped_prefix_hit" json:"allow_unmapped_prefix_hit"`
+	CostAccounting          kiropkg.KiroCostAccountingConfig   `mapstructure:"cost_accounting" yaml:"cost_accounting" json:"cost_accounting"`
+	ModelCoefficients       []kiropkg.KiroModelCoefficientRule `mapstructure:"model_coefficients" yaml:"model_coefficients" json:"model_coefficients"`
 }
 
 // ToKiroPkgConfig converts config.KiroBillingEstimationConfig into normalized kiropkg.KiroBillingEstimationConfig.
 func (c KiroBillingEstimationConfig) ToKiroPkgConfig() kiropkg.KiroBillingEstimationConfig {
 	return (kiropkg.KiroBillingEstimationConfig{
+		SchemaVersion:           c.SchemaVersion,
 		Enabled:                 c.Enabled,
 		MinInversionInputTokens: c.MinInversionInputTokens,
+		MaxCacheHitRatio:        c.MaxCacheHitRatio,
 		FallbackCacheRatio:      c.FallbackCacheRatio,
 		TokenizerScaleFactor:    c.TokenizerScaleFactor,
 		ShortMultiTurnStrategy:  c.ShortMultiTurnStrategy,
@@ -150,8 +154,10 @@ func (c KiroBillingEstimationConfig) ToKiroPkgConfig() kiropkg.KiroBillingEstima
 func defaultConfigKiroBillingEstimation() KiroBillingEstimationConfig {
 	d := kiropkg.DefaultKiroBillingEstimationConfig()
 	return KiroBillingEstimationConfig{
+		SchemaVersion:           d.SchemaVersion,
 		Enabled:                 d.Enabled,
 		MinInversionInputTokens: d.MinInversionInputTokens,
+		MaxCacheHitRatio:        d.MaxCacheHitRatio,
 		FallbackCacheRatio:      d.FallbackCacheRatio,
 		TokenizerScaleFactor:    d.TokenizerScaleFactor,
 		ShortMultiTurnStrategy:  d.ShortMultiTurnStrategy,
@@ -2911,8 +2917,10 @@ func setEnvReachableDefaults() {
 
 	// Kiro dynamic cache inversion & real cost floor guard defaults.
 	defKiroBilling := kiropkg.DefaultKiroBillingEstimationConfig()
+	viper.SetDefault("kiro_billing_estimation.schema_version", defKiroBilling.SchemaVersion)
 	viper.SetDefault("kiro_billing_estimation.enabled", defKiroBilling.Enabled)
 	viper.SetDefault("kiro_billing_estimation.min_inversion_input_tokens", defKiroBilling.MinInversionInputTokens)
+	viper.SetDefault("kiro_billing_estimation.max_cache_hit_ratio", defKiroBilling.MaxCacheHitRatio)
 	viper.SetDefault("kiro_billing_estimation.fallback_cache_ratio", defKiroBilling.FallbackCacheRatio)
 	viper.SetDefault("kiro_billing_estimation.tokenizer_scale_factor", defKiroBilling.TokenizerScaleFactor)
 	viper.SetDefault("kiro_billing_estimation.short_multi_turn_strategy", defKiroBilling.ShortMultiTurnStrategy)

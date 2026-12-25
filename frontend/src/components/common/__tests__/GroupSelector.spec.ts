@@ -40,4 +40,28 @@ describe('GroupSelector simple-mode binding policy', () => {
     const wrapper = mountSelector([1, 2])
     expect(wrapper.emitted('update:modelValue')).toEqual([[[1]]])
   })
+
+  it('shows composite groups by default for Kiro and reveals single-platform Anthropic groups when mixedScheduling is enabled', () => {
+    const kiroGroups = [
+      { id: 1, name: 'AnthropicOnly', platform: 'anthropic', status: 'active' },
+      { id: 2, name: 'CompositePro', platform: 'composite', status: 'active' },
+      { id: 3, name: 'KiroPool', platform: 'kiro', status: 'active' }
+    ] as any
+
+    const withoutMixed = mount(GroupSelector, {
+      props: { modelValue: [], groups: kiroGroups, platform: 'kiro', mixedScheduling: false },
+      global: { stubs: { GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' }, Icon: true } }
+    })
+    expect(withoutMixed.text()).toContain('CompositePro')
+    expect(withoutMixed.text()).toContain('KiroPool')
+    expect(withoutMixed.text()).not.toContain('AnthropicOnly')
+
+    const withMixed = mount(GroupSelector, {
+      props: { modelValue: [], groups: kiroGroups, platform: 'kiro', mixedScheduling: true },
+      global: { stubs: { GroupBadge: { props: ['name'], template: '<span>{{ name }}</span>' }, Icon: true } }
+    })
+    expect(withMixed.text()).toContain('CompositePro')
+    expect(withMixed.text()).toContain('KiroPool')
+    expect(withMixed.text()).toContain('AnthropicOnly')
+  })
 })

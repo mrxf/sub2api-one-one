@@ -206,6 +206,9 @@ type KiroBatchImportAccountsRequest struct {
 	MixedScheduling         bool     `json:"mixed_scheduling"`
 	SyncModels              bool     `json:"sync_models"`
 	ConfirmMixedChannelRisk *bool    `json:"confirm_mixed_channel_risk"`
+	PackageCostRMB          *float64 `json:"package_cost_rmb"`
+	PackageCredits          *float64 `json:"package_credits"`
+	RiskLossRate            *float64 `json:"risk_loss_rate"`
 }
 
 type KiroBatchImportItemResult struct {
@@ -227,6 +230,18 @@ func (h *KiroOAuthHandler) ImportAccounts(c *gin.Context) {
 	var req KiroBatchImportAccountsRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "请求无效: "+err.Error())
+		return
+	}
+	if req.PackageCostRMB != nil && *req.PackageCostRMB < 0 {
+		response.BadRequest(c, "package_cost_rmb 必须 >= 0")
+		return
+	}
+	if req.PackageCredits != nil && *req.PackageCredits < 0 {
+		response.BadRequest(c, "package_credits 必须 >= 0")
+		return
+	}
+	if req.RiskLossRate != nil && (*req.RiskLossRate < 0 || *req.RiskLossRate >= 1) {
+		response.BadRequest(c, "risk_loss_rate 必须在 [0, 1) 范围内")
 		return
 	}
 	items, err := h.kiroOAuthService.ParseImportedAccounts(&service.KiroImportTokenInput{
@@ -286,6 +301,15 @@ func (h *KiroOAuthHandler) ImportAccounts(c *gin.Context) {
 		}
 		if req.MixedScheduling {
 			extra["mixed_scheduling"] = true
+		}
+		if req.PackageCostRMB != nil && *req.PackageCostRMB > 0 {
+			extra[service.KiroExtraKeyPackageCostRMB] = *req.PackageCostRMB
+		}
+		if req.PackageCredits != nil && *req.PackageCredits > 0 {
+			extra[service.KiroExtraKeyPackageCredits] = *req.PackageCredits
+		}
+		if req.RiskLossRate != nil {
+			extra[service.KiroExtraKeyRiskLossRate] = *req.RiskLossRate
 		}
 		creds := item.Credentials
 		if len(item.ModelMapping) > 0 {

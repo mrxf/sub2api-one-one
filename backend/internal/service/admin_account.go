@@ -480,6 +480,9 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 			if err := ValidateKiroCreditUnitPriceFromExtra(account.Extra); err != nil {
 				return nil, err
 			}
+			if err := ValidateKiroCostAccountingFromExtra(account.Extra); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if input.ExpiresAt != nil && *input.ExpiresAt > 0 {
@@ -869,6 +872,9 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		NormalizeFixedQuotaWindows(account.Extra)
 		if isKiroDirectModeAccount(account) {
 			if err := ValidateKiroCreditUnitPriceFromExtra(account.Extra); err != nil {
+				return nil, err
+			}
+			if err := ValidateKiroCostAccountingFromExtra(account.Extra); err != nil {
 				return nil, err
 			}
 		}
@@ -1553,6 +1559,14 @@ func (s *adminServiceImpl) BulkUpdateAccounts(ctx context.Context, input *BulkUp
 	// only when platform is known Grok — empty platform still strips password/*).
 	if input.Credentials != nil {
 		input.Credentials = SanitizeStoredCredentials("", input.Credentials)
+	}
+	if len(input.Extra) > 0 {
+		if err := ValidateKiroCreditUnitPriceFromExtra(input.Extra); err != nil {
+			return nil, err
+		}
+		if err := ValidateKiroCostAccountingFromExtra(input.Extra); err != nil {
+			return nil, err
+		}
 	}
 
 	// Prepare bulk updates for columns and JSONB fields.

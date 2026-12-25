@@ -67,6 +67,9 @@ export interface KiroBatchImportAccountsRequest {
   mixed_scheduling?: boolean
   sync_models?: boolean
   confirm_mixed_channel_risk?: boolean
+  package_cost_rmb?: number
+  package_credits?: number
+  risk_loss_rate?: number
 }
 
 export interface KiroBatchImportItemResult {

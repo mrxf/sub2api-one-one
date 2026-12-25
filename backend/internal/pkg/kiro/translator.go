@@ -810,6 +810,7 @@ func ParseNonStreamingEventStreamWithContext(body io.Reader, model string, reque
 	}
 	var outputEstimate KiroOutputEstimate
 	var resolvedUpstreamPrompt, resolvedFullBilledOut int
+	visibleLocalOutput := usage.OutputTokens
 	var contextBaseInput int
 	hasContextBase := false
 	if signals.HasContextUsage && !signals.ProviderInputTokens {
@@ -825,7 +826,7 @@ func ParseNonStreamingEventStreamWithContext(body io.Reader, model string, reque
 			ContextPercent:  signals.ContextUsagePercentage,
 			ProviderOutput:  signals.ProviderOutputTokens,
 			ClientTruncated: len(toolUses) == 0 && stopMatched != "",
-			VisibleLocal:    usage.OutputTokens,
+			VisibleLocal:    visibleLocalOutput,
 		})
 		outputEstimate = est
 		if ok {
@@ -845,6 +846,7 @@ func ParseNonStreamingEventStreamWithContext(body io.Reader, model string, reque
 			signals.ContextUsagePercentage,
 			resolvedUpstreamPrompt,
 			resolvedFullBilledOut,
+			visibleLocalOutput,
 		)
 	} else if hasContextBase {
 		if requestCtx.CacheEmulationUsage != nil && !signals.ProviderCacheTokens {
@@ -1697,6 +1699,7 @@ func StreamEventStreamAsAnthropicWithContext(ctx context.Context, body io.Reader
 						contextUsagePercentage,
 						0,
 						0,
+						partial.OutputTokens,
 					)
 				} else if requestCtx.CacheEmulationUsage != nil && !providerCacheTokens {
 					partial = mergeKiroCacheEmulationUsage(partial, requestCtx.CacheEmulationUsage)
@@ -1780,6 +1783,7 @@ func StreamEventStreamAsAnthropicWithContext(ctx context.Context, body io.Reader
 	}
 	var outputEstimate KiroOutputEstimate
 	var resolvedUpstreamPrompt, resolvedFullBilledOut int
+	visibleLocalOutput := usage.OutputTokens
 	var contextBaseInput int
 	hasContextBase := false
 	if contextTotal != nil && !providerInputTokens {
@@ -1792,7 +1796,7 @@ func StreamEventStreamAsAnthropicWithContext(ctx context.Context, body io.Reader
 			ContextPercent:  contextUsagePercentage,
 			ProviderOutput:  providerOutputTokens,
 			ClientTruncated: stopSequenceMatched != "",
-			VisibleLocal:    usage.OutputTokens,
+			VisibleLocal:    visibleLocalOutput,
 		})
 		outputEstimate = est
 		if ok {
@@ -1812,6 +1816,7 @@ func StreamEventStreamAsAnthropicWithContext(ctx context.Context, body io.Reader
 			contextUsagePercentage,
 			resolvedUpstreamPrompt,
 			resolvedFullBilledOut,
+			visibleLocalOutput,
 		)
 	} else if hasContextBase {
 		if requestCtx.CacheEmulationUsage != nil && !providerCacheTokens {
@@ -5359,6 +5364,7 @@ func applyKiroDynamicCacheInversion(
 	contextUsagePercentage float64,
 	upstreamPromptTokens int,
 	billedOutputTokens int,
+	visibleOutputTokens int,
 ) Usage {
 	if !requestCtx.cacheInversionEnabled() {
 		return base
@@ -5379,6 +5385,7 @@ func applyKiroDynamicCacheInversion(
 	inv := InvertKiroCacheFromMetering(KiroCacheInversionInput{
 		RawInputTokens:         rawInput,
 		OutputTokens:           base.OutputTokens,
+		VisibleOutputTokens:    visibleOutputTokens,
 		BilledOutputTokens:     billedOutputTokens,
 		UpstreamPromptTokens:   upstreamPromptTokens,
 		Credits:                base.KiroCredits,
@@ -5386,17 +5393,21 @@ func applyKiroDynamicCacheInversion(
 		ModelCandidates:        candidates,
 		IsMultiTurn:            requestCtx.CacheInversion.IsMultiTurn,
 		PrefixMatchedTokens:    requestCtx.CacheInversion.PrefixMatchedTokens,
+		HasPrefixBound:         requestCtx.CacheInversion.HasPrefixBound,
+		HasCacheControl:        requestCtx.CacheInversion.HasCacheControl,
 		HasContextUsage:        hasContextUsage,
 		ContextUsagePercentage: contextUsagePercentage,
 	}, requestCtx.CacheInversion.Config)
 
 	base.InputTokens = inv.UncachedInputTokens
+	base.OutputTokens = inv.OutputTokens
 	base.CacheReadInputTokens = inv.CacheReadInputTokens
-	base.CacheCreationInputTokens = 0
+	base.CacheCreationInputTokens = inv.CacheCreationInputTokens
 	base.CacheCreation5mInputTokens = 0
 	base.CacheCreation1hInputTokens = 0
-	base.TotalTokens = base.InputTokens + base.OutputTokens + base.CacheReadInputTokens
+	base.TotalTokens = base.InputTokens + base.OutputTokens + base.CacheReadInputTokens + base.CacheCreationInputTokens
 	meta := inv.AuditMeta
 	base.BillingMeta = &meta
 	return base
 }
+

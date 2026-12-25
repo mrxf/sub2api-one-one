@@ -195,6 +195,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 	if groupPlatform == service.PlatformGemini && selectionSessionHash != "" {
 		selectionSessionHash = "gemini:" + selectionSessionHash
 	}
+	c.Request = c.Request.WithContext(
+		h.gatewayService.PrepareKiroSessionFirewallContext(c.Request.Context(), apiKey.GroupID, selectionSessionHash, 0, body),
+	)
 	// composite 账号池请求状态（B2：generic CC 循环池化）。池激活判定与 generic
 	// 调度器共用同一谓词（ctx 携带候选池且无 resolved 平台）；非池请求 poolDenials
 	// 恒为空、attempt 策略与委派分支不生效，整条路径零变化。
@@ -555,6 +558,7 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			var failoverErr *service.UpstreamFailoverError
 			if errors.As(err, &failoverErr) {
 				if c.Writer.Size() != writerSizeBeforeForward {
+					h.gatewayService.CommitKiroConversationBinding(c.Request.Context(), apiKey.GroupID, selectionSessionHash, account, apiKey.Group)
 					h.handleCCFailoverExhausted(c, failoverErr, true)
 					return
 				}
@@ -569,6 +573,9 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 					failoverClientGone(c)
 					return
 				}
+			}
+			if c.Writer.Size() != writerSizeBeforeForward {
+				h.gatewayService.CommitKiroConversationBinding(c.Request.Context(), apiKey.GroupID, selectionSessionHash, account, apiKey.Group)
 			}
 			upstreamErrorAlreadyCommunicated := compositePoolDelegatedForwardErrorAlreadyCommunicated(c, delegated, writerSizeBeforeForward, err)
 			wroteFallback := false
@@ -591,6 +598,8 @@ func (h *GatewayHandler) ChatCompletions(c *gin.Context) {
 			}
 			return
 		}
+
+		h.gatewayService.CommitKiroConversationBinding(c.Request.Context(), apiKey.GroupID, selectionSessionHash, account, apiKey.Group)
 
 		// 6. Record usage
 		if delegatedResult != nil {

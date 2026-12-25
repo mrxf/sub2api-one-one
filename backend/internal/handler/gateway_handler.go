@@ -413,6 +413,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	} else {
 		reqLog.Info("sticky.no_session_key", zap.String("session_hash", sessionHash))
 	}
+	c.Request = c.Request.WithContext(
+		h.gatewayService.PrepareKiroSessionFirewallContext(c.Request.Context(), apiKey.GroupID, sessionKey, sessionBoundAccountID, body),
+	)
 	// 判断是否真的绑定了粘性会话：有 sessionKey 且已经绑定到某个账号
 	hasBoundSession := sessionKey != "" && sessionBoundAccountID > 0
 
@@ -1355,6 +1358,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				if errors.As(err, &failoverErr) {
 					// 流式内容已写入客户端，无法撤销，禁止 failover 以防止流拼接腐化
 					if c.Writer.Size() != writerSizeBeforeForward {
+						h.gatewayService.CommitKiroConversationBinding(c.Request.Context(), currentAPIKey.GroupID, sessionKey, account, currentAPIKey.Group)
 						h.handleFailoverExhausted(c, failoverErr, account.Platform, true)
 						return
 					}
@@ -1372,6 +1376,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 						failoverClientGone(c)
 						return
 					}
+				}
+				if c.Writer.Size() != writerSizeBeforeForward {
+					h.gatewayService.CommitKiroConversationBinding(c.Request.Context(), currentAPIKey.GroupID, sessionKey, account, currentAPIKey.Group)
 				}
 				upstreamErrorAlreadyCommunicated := compositePoolDelegatedForwardErrorAlreadyCommunicated(c, delegated, writerSizeBeforeForward, err)
 				wroteFallback := false
@@ -1431,7 +1438,8 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				}
 			}
 			_, rawStickyFailed := fs.FailedAccountIDs[sessionBoundAccountID]
-			stickyFailed := rawStickyFailed && currentAPIKey.Group != nil && currentAPIKey.Group.Platform == service.PlatformComposite
+			stickyFailed := rawStickyFailed && currentAPIKey.Group != nil &&
+				(currentAPIKey.Group.Platform == service.PlatformComposite || account.Platform == service.PlatformKiro)
 			if stickyFailed && sessionBoundAccountID > 0 && sessionBoundAccountID != account.ID {
 				failedOverAccountIDs = append(failedOverAccountIDs, sessionBoundAccountID)
 			}
@@ -1444,6 +1452,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 					reqLog.Warn("gateway.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Int("failed_over_account_count", len(failedOverAccountIDs)), zap.Error(bindErr))
 				}
 			}
+			h.gatewayService.CommitKiroConversationBinding(c.Request.Context(), currentAPIKey.GroupID, sessionKey, account, currentAPIKey.Group)
 			if anthropicDigestChain != "" && anthropicPrefixHash != "" && anthropicSessionUUID != "" {
 				_ = h.gatewayService.SaveAnthropicSession(
 					c.Request.Context(),

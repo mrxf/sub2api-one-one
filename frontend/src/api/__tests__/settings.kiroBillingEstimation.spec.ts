@@ -7,15 +7,17 @@ import {
 describe("KiroBillingEstimationConfig helpers", () => {
   it("returns spec defaults when input is undefined or null", () => {
     const def = normalizeKiroBillingEstimationConfig(null);
+    expect(def.schema_version).toBe(2);
     expect(def.enabled).toBe(true);
     expect(def.min_inversion_input_tokens).toBe(10000);
+    expect(def.max_cache_hit_ratio).toBe(0.85);
     expect(def.fallback_cache_ratio).toBe(0);
     expect(def.tokenizer_scale_factor).toBe(1);
     expect(def.cost_accounting).toEqual({
       package_cost_rmb: 130,
       package_credits: 10000,
       risk_loss_rate: 0.15,
-      min_usd_quota_per_credit: 0.04,
+      min_usd_quota_per_credit: 0.15,
     });
     expect(def.short_multi_turn_strategy).toBe("prefix_overlap");
     expect(def.model_coefficients).toHaveLength(6);
@@ -37,6 +39,7 @@ describe("KiroBillingEstimationConfig helpers", () => {
     const normalized = normalizeKiroBillingEstimationConfig({
       enabled: false,
       min_inversion_input_tokens: 8500.9,
+      max_cache_hit_ratio: 1.5,
       fallback_cache_ratio: 1.5,
       tokenizer_scale_factor: 1.08,
       short_multi_turn_strategy: "prefix_overlap",
@@ -54,6 +57,7 @@ describe("KiroBillingEstimationConfig helpers", () => {
 
     expect(normalized.enabled).toBe(false);
     expect(normalized.min_inversion_input_tokens).toBe(8500);
+    expect(normalized.max_cache_hit_ratio).toBe(1);
     expect(normalized.fallback_cache_ratio).toBe(1);
     expect(normalized.tokenizer_scale_factor).toBe(1.08);
     expect(normalized.short_multi_turn_strategy).toBe("prefix_overlap");

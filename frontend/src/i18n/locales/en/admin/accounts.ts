@@ -108,6 +108,21 @@ export default {
       kiroCooldown: 'Kiro Cooldown',
       kiroCreditUnitPriceUsd: 'Credit Unit Price',
       kiroCreditUnitPriceUsdHint: 'Used only to estimate Kiro Credits cost in today stats. 0 hides the estimate.',
+      kiroCostAccountingTitle: 'Purchase Cost Accounting (Optional, Overrides Global Default)',
+      kiroCostAccountingHint:
+        'Accurately computes real RMB cost per request for this account or imported batch. Leave blank to inherit global defaults from Settings → Gateway; when purchase price is set and total credits is left blank, the account\'s synced total credit limit (monthly + bonus) is used automatically.',
+      kiroPackageCostRmb: 'Purchase Cost (RMB)',
+      kiroPackageCostRmbPlaceholder: 'Inherit global default',
+      kiroPackageCredits: 'Account Total Credits',
+      kiroPackageCreditsPlaceholder: 'Auto-read synced total credits',
+      kiroRiskLossRate: 'Risk Loss Reserve (0~0.99)',
+      kiroRiskLossRatePlaceholder: 'Inherit global default',
+      kiroMixedScheduling: 'Mixed Scheduling (Join Anthropic Groups)',
+      kiroMixedSchedulingHint:
+        'Enable to select and join single-platform Anthropic groups alongside Claude accounts. Composite groups work automatically without enabling this. Conversations routed to Kiro are locked one-way to the Kiro pool and never spill back to native Claude accounts.',
+      kiroMixedSchedulingGroupTip:
+        'Currently showing Kiro and Composite groups only. Enable Mixed Scheduling to join single-platform Anthropic groups.',
+      kiroMixedSchedulingEnableNow: 'Enable Mixed Scheduling',
       kiroProfileError: 'Profile Error',
       kiroProfileHint: 'Resolve and save a valid profileArn for this account',
       kiroRuntimeResetsAt: 'Auto resumes at {time}',

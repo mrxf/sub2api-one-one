@@ -188,17 +188,21 @@ func (s *GatewayService) forwardKiroMessages(ctx context.Context, c *gin.Context
 		writerSizeBeforeStream := c.Writer.Size()
 		streamResult, err := s.handleStreamingResponse(ctx, resp, c, account, startTime, originalModel, mappedModel, false)
 		if err != nil {
+			outputStarted := c.Writer.Size() != writerSizeBeforeStream
+			if outputStarted {
+				s.recordKiroConversationServedFromContext(ctx, account)
+			}
 			var sseErr *sseStreamErrorEventError
 			if errors.As(err, &sseErr) {
 				// Kiro 上游异常见 handleKiroStreamErrorEvent。其它 error 事件（转换中断时补的
 				// "stream interrupted"）照旧原样返回，由 handler 补写终止错误。
-				outputStarted := c.Writer.Size() != writerSizeBeforeStream
 				if result, handled, kiroErr := s.handleKiroStreamErrorEvent(ctx, c, account, resp, body, originalModel, mappedModel, upstreamModel, startTime, sseErr.RawData, outputStarted, writeKiroMessagesError); handled {
 					return result, kiroErr
 				}
 			}
 			return nil, err
 		}
+		s.recordKiroConversationServedFromContext(ctx, account)
 		if streamResult.usage == nil {
 			streamResult.usage = &ClaudeUsage{}
 		}
@@ -227,6 +231,7 @@ func (s *GatewayService) forwardKiroMessages(ctx context.Context, c *gin.Context
 		switch {
 		case errors.Is(webSearchErr, errKiroWebSearchFallback):
 		case webSearchErr == nil:
+			s.recordKiroConversationServedFromContext(ctx, account)
 			upstreamModel := resolveKiroUpstreamModel(mappedModel)
 			c.Header("Content-Type", "application/json")
 			claudeReqID := kiropkg.NewClaudeRequestID()
@@ -294,6 +299,7 @@ func (s *GatewayService) forwardKiroMessages(ctx context.Context, c *gin.Context
 		})
 		return nil, err
 	}
+	s.recordKiroConversationServedFromContext(ctx, account)
 	s.recordKiroPromptCache(account, requestCtx, parseResult.OutputEstimate)
 	logKiroOutputEstimate(ctx, account, mappedModel, requestCtx, parseResult.OutputEstimate)
 	logKiroBillingEstimation(ctx, account, mappedModel, originalModel, parseResult.Usage)
@@ -362,6 +368,7 @@ func (s *GatewayService) openKiroAnthropicStreamResponse(ctx context.Context, ac
 				_ = pw.CloseWithError(streamErr)
 				return
 			}
+			s.recordKiroConversationServedFromContext(ctx, account)
 			_ = pw.Close()
 		}()
 		return &http.Response{
@@ -406,6 +413,9 @@ func (s *GatewayService) openKiroAnthropicStreamResponse(ctx context.Context, ac
 		out := &kiroCountingWriter{w: pw}
 		streamResult, streamErr := kiropkg.StreamEventStreamAsAnthropicWithContext(upstreamCtx, resp.Body, out, requestModel, inputTokens, requestCtx)
 		if streamErr != nil {
+			if out.n > 0 {
+				s.recordKiroConversationServedFromContext(ctx, account)
+			}
 			var exc *kiropkg.KiroUpstreamException
 			if errors.As(streamErr, &exc) {
 				// 上游在流里报了失败：以 SSE error 收尾（不计费）。输出开始前，调用方据事件里的
@@ -420,6 +430,7 @@ func (s *GatewayService) openKiroAnthropicStreamResponse(ctx context.Context, ac
 			_ = pw.CloseWithError(streamErr)
 			return
 		}
+		s.recordKiroConversationServedFromContext(ctx, account)
 		if streamResult != nil {
 			s.recordKiroPromptCache(account, requestCtx, streamResult.OutputEstimate)
 			logKiroOutputEstimate(upstreamCtx, account, mappedModel, requestCtx, streamResult.OutputEstimate)
@@ -978,6 +989,7 @@ func (s *GatewayService) buildKiroCacheInversionRequest(
 	if !cfg.Enabled {
 		return nil
 	}
+	cfg.CostAccounting = ResolveKiroAccountCostAccounting(account, cfg.CostAccounting)
 	fullInputTokens := estimateKiroFullInputTokensForInversion(ctx, alg, anthropicBody)
 	prefixMatched := 0
 	if cacheUsage != nil && cacheUsage.CacheReadInputTokens > 0 {
@@ -994,7 +1006,30 @@ func (s *GatewayService) buildKiroCacheInversionRequest(
 		RawInputTokens:      fullInputTokens,
 		IsMultiTurn:         hasKiroHistoricalAssistantTurn(anthropicBody),
 		PrefixMatchedTokens: prefixMatched,
+		HasPrefixBound:      prefixMatched > 0,
+		HasCacheControl:     hasKiroExplicitCacheControl(anthropicBody),
 	}
+}
+
+func hasKiroExplicitCacheControl(anthropicBody []byte) bool {
+	if len(anthropicBody) == 0 || !bytes.Contains(anthropicBody, []byte("cache_control")) {
+		return false
+	}
+	if gjson.GetBytes(anthropicBody, "cache_control.type").Exists() {
+		return true
+	}
+	if len(gjson.GetBytes(anthropicBody, "system.#.cache_control.type").Array()) > 0 {
+		return true
+	}
+	if len(gjson.GetBytes(anthropicBody, "tools.#.cache_control.type").Array()) > 0 {
+		return true
+	}
+	for _, msg := range gjson.GetBytes(anthropicBody, "messages").Array() {
+		if msg.Get("cache_control.type").Exists() || len(msg.Get("content.#.cache_control.type").Array()) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *GatewayService) trackKiroRawPrefixMatchedTokens(

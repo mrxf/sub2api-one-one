@@ -584,7 +584,8 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 			meta.InferredCacheRatio = float64(meta.InferredCacheTokens) / float64(rawIn)
 		}
 		kiroCfg := s.kiroBillingEstimationConfig(ctx)
-		if estRMB, ok := kiropkg.CalculateKiroEstimatedCostRMB(kiroCredits, kiroCfg.CostAccounting); ok {
+		costCfg := ResolveKiroAccountCostAccounting(account, kiroCfg.CostAccounting)
+		if estRMB, ok := kiropkg.CalculateKiroEstimatedCostRMB(kiroCredits, costCfg); ok {
 			meta.EstimatedCostRMB = estRMB
 		}
 		usageLog.KiroBillingMeta = &meta

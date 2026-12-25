@@ -20,6 +20,7 @@ func specBenchmarkCoefficients() []KiroModelCoefficientRule {
 func TestKiroBillingEstimation_SpecBenchmarkVectors(t *testing.T) {
 	cfg := DefaultKiroBillingEstimationConfig()
 	cfg.ModelCoefficients = specBenchmarkCoefficients()
+	cfg.MaxCacheHitRatio = 1.0
 	require.Equal(t, 10000, cfg.MinInversionInputTokens)
 	require.InDelta(t, 0.0, cfg.FallbackCacheRatio, 1e-9)
 
@@ -137,43 +138,96 @@ func TestKiroBillingEstimation_SpecBenchmarkVectors(t *testing.T) {
 }
 
 func TestKiroBillingEstimation_RealProductionOpus55AndLegacyMigration(t *testing.T) {
-	cfg := DefaultKiroBillingEstimationConfig()
+	defaultCfg := DefaultKiroBillingEstimationConfig()
+	require.Equal(t, KiroBillingSchemaVersionCurrent, defaultCfg.SchemaVersion)
+	require.InDelta(t, 0.85, defaultCfg.MaxCacheHitRatio, 1e-9)
+	require.InDelta(t, 0.15, defaultCfg.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
 
-	// Live production Turn N: claude-opus-5-5, N_in=45066, N_out=874, C=0.35 -> ~98.3% cache hit (44,291 / 45,066)
-	turn1 := InvertKiroCacheFromMetering(KiroCacheInversionInput{
-		RawInputTokens:  45066,
-		OutputTokens:    874,
-		Credits:         0.35,
+	// 1. Default out-of-the-box config caps MaxCacheHitRatio at 85% and splits uncached prefix
+	// into cache_creation_input_tokens (1.25x) + 2 trailing input_tokens when HasCacheControl=true,
+	// eliminating "$0.01 giveaway" pricing on Claude Code Opus 5.5 turns (N_in=31127, N_out=240, C=0.22):
+	prodTurn := InvertKiroCacheFromMetering(KiroCacheInversionInput{
+		RawInputTokens:  31127,
+		OutputTokens:    240,
+		Credits:         0.22,
 		HasMetering:     true,
 		ModelCandidates: []string{"claude-opus-5-5"},
 		IsMultiTurn:     true,
-	}, cfg)
-	require.Equal(t, KiroUsageSourceMeteringInversion, turn1.UsageSource)
-	require.Equal(t, 44291, turn1.CacheReadInputTokens)
-	require.Equal(t, 775, turn1.UncachedInputTokens)
-	require.InDelta(t, 0.9828, turn1.AuditMeta.InferredCacheRatio, 1e-3)
+		HasCacheControl: true,
+	}, defaultCfg)
+	require.Equal(t, KiroUsageSourceMeteringInversion, prodTurn.UsageSource)
+	// Raw unclamped: C_max = (12.28*31127 + 221.07*240)/1e6 = 0.4353 -> nHatCache = (0.4353 - 0.22)/8.955 * 1e6 = 24,042 (77.24% < 85%)
+	require.Equal(t, 24042, prodTurn.CacheReadInputTokens)
+	require.Equal(t, 7083, prodTurn.CacheCreationInputTokens)
+	require.Equal(t, 2, prodTurn.UncachedInputTokens)
+	require.Equal(t, 31127, prodTurn.CacheReadInputTokens+prodTurn.CacheCreationInputTokens+prodTurn.UncachedInputTokens)
+	require.InDelta(t, 0.7724, prodTurn.AuditMeta.InferredCacheRatio, 1e-3)
 
-	// Live production Turn N+1: claude-opus-5-5, N_in=45899, N_out=156, C=0.19 -> ~99.3% cache hit (45,575 / 45,899)
-	turn2 := InvertKiroCacheFromMetering(KiroCacheInversionInput{
+	// 2. When Kiro injects 16,843 hidden IDE system prompt tokens (UpstreamPromptTokens=47,970 > RawInputTokens=31,127)
+	// and 5,000 user tokens missed cache (C_up = 42,970), ALL 5,000 uncached tokens belong to the user's prompt
+	// rather than being diluted by 31127/47970:
+	creditsWith5kUserMiss := (12.28*5000.0 + 3.325*42970.0 + 221.07*240.0) / 1e6
+	hiddenPrefixTurn := InvertKiroCacheFromMetering(KiroCacheInversionInput{
+		RawInputTokens:       31127,
+		UpstreamPromptTokens: 47970,
+		OutputTokens:         240,
+		BilledOutputTokens:   240,
+		Credits:              creditsWith5kUserMiss,
+		HasMetering:          true,
+		ModelCandidates:      []string{"claude-opus-5.5"},
+		IsMultiTurn:          true,
+		HasCacheControl:      true,
+	}, defaultCfg)
+	require.Equal(t, 26127, hiddenPrefixTurn.CacheReadInputTokens) // 31,127 - 5,000 = 26,127 (83.94% <= 85%)
+	require.Equal(t, 4998, hiddenPrefixTurn.CacheCreationInputTokens)
+	require.Equal(t, 2, hiddenPrefixTurn.UncachedInputTokens)
+
+	// 3. Ultra-high cache turn (N_in=45899, N_out=156, C=0.19 -> raw ~99.3%) is capped at 85% by defaultCfg,
+	// and reaches 45,575 when MaxCacheHitRatio=1.0:
+	cappedTurn := InvertKiroCacheFromMetering(KiroCacheInversionInput{
 		RawInputTokens:  45899,
 		OutputTokens:    156,
 		Credits:         0.19,
 		HasMetering:     true,
 		ModelCandidates: []string{"claude-opus-5.5"},
 		IsMultiTurn:     true,
-	}, cfg)
-	require.Equal(t, KiroUsageSourceMeteringInversion, turn2.UsageSource)
-	require.Equal(t, 45575, turn2.CacheReadInputTokens)
-	require.Equal(t, 324, turn2.UncachedInputTokens)
-	require.InDelta(t, 0.9929, turn2.AuditMeta.InferredCacheRatio, 1e-3)
+		HasCacheControl: true,
+	}, defaultCfg)
+	require.Equal(t, 39014, cappedTurn.CacheReadInputTokens) // round(45899 * 0.85)
+	require.Equal(t, 6883, cappedTurn.CacheCreationInputTokens)
+	require.Equal(t, 2, cappedTurn.UncachedInputTokens)
 
-	// Persisted unmodified v0.2.35 JSON auto-upgrades to 2026 calibrated Opus+Sonnet rules
+	unclampedCfg := defaultCfg
+	unclampedCfg.MaxCacheHitRatio = 1.0
+	rawTurn := InvertKiroCacheFromMetering(KiroCacheInversionInput{
+		RawInputTokens:  45899,
+		OutputTokens:    156,
+		Credits:         0.19,
+		HasMetering:     true,
+		ModelCandidates: []string{"claude-opus-5.5"},
+		IsMultiTurn:     true,
+	}, unclampedCfg)
+	require.Equal(t, 45575, rawTurn.CacheReadInputTokens)
+	require.Equal(t, 324, rawTurn.UncachedInputTokens)
+
+	// 4. Persisted v0.2.35-v0.2.37 JSON without schema_version auto-upgrades to schema_version=2,
+	// MaxCacheHitRatio=0.85, MinUSDQuotaPerCredit=0.15, and 2026 calibrated Opus+Sonnet rules,
+	// while preserving user-customized MinUSDQuotaPerCredit values (!= 0.04).
 	legacyJSON := `{"enabled":true,"min_inversion_input_tokens":10000,"fallback_cache_ratio":0,"tokenizer_scale_factor":1,"short_multi_turn_strategy":"zero","allow_unmapped_prefix_hit":true,"cost_accounting":{"package_cost_rmb":130,"package_credits":10000,"risk_loss_rate":0.15,"min_usd_quota_per_credit":0.04},"model_coefficients":[{"pattern":"claude-opus-4-[56]*","k_miss":6.78,"k_cache":3.57,"k_out":328},{"pattern":"claude-opus-4-[78]*","k_miss":11.09,"k_cache":5.84,"k_out":656},{"pattern":"claude-opus-5*","k_miss":19.64,"k_cache":5.31,"k_out":593}]}`
 	parsed, err := ParseKiroBillingEstimationJSON(legacyJSON, DefaultKiroBillingEstimationConfig())
 	require.NoError(t, err)
+	require.Equal(t, KiroBillingSchemaVersionCurrent, parsed.SchemaVersion)
+	require.InDelta(t, 0.85, parsed.MaxCacheHitRatio, 1e-9)
+	require.InDelta(t, 0.15, parsed.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
 	require.Len(t, parsed.ModelCoefficients, 6)
 	require.InDelta(t, 12.28, parsed.ModelCoefficients[0].KMiss, 1e-9)
 	require.Equal(t, KiroShortMultiTurnPrefixOverlap, parsed.ShortMultiTurnStrategy)
+
+	customFloorJSON := `{"enabled":true,"min_inversion_input_tokens":10000,"fallback_cache_ratio":0,"tokenizer_scale_factor":1,"cost_accounting":{"package_cost_rmb":130,"package_credits":10000,"risk_loss_rate":0.15,"min_usd_quota_per_credit":0.08},"model_coefficients":[{"pattern":"claude-opus-5-[56]*","k_miss":12.28,"k_cache":3.325,"k_out":221.07}]}`
+	parsedCustom, err := ParseKiroBillingEstimationJSON(customFloorJSON, DefaultKiroBillingEstimationConfig())
+	require.NoError(t, err)
+	require.InDelta(t, 0.08, parsedCustom.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.85, parsedCustom.MaxCacheHitRatio, 1e-9)
 }
 
 func TestMatchKiroModelCoefficients_PatternsAndUnmapped(t *testing.T) {
@@ -254,6 +308,7 @@ func TestKiroBillingEstimation_ScaleFactorContextDiagnosticAndUnmappedFallback(t
 func TestKiroBillingEstimation_StreamingAndNonStreamingEventStreamLifecycle(t *testing.T) {
 	cfg := DefaultKiroBillingEstimationConfig()
 	cfg.ModelCoefficients = specBenchmarkCoefficients()
+	cfg.MaxCacheHitRatio = 1.0
 
 	buildMeteringFrames := func(t *testing.T) *bytes.Buffer {
 		t.Helper()

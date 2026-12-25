@@ -259,6 +259,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	if len(accounts) == 0 {
 		return nil, ErrNoAvailableAccounts
 	}
+	rememberAccountPlatforms(accounts)
 	ctx = s.withWindowCostPrefetch(ctx, accounts)
 	ctx = s.withRPMPrefetch(ctx, accounts)
 
@@ -266,6 +267,11 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	accountByID := make(map[int64]*Account, len(accounts))
 	for i := range accounts {
 		accountByID[accounts[i].ID] = &accounts[i]
+	}
+	kiroLocked := s.resolveKiroConversationLock(ctx, groupID, sessionHash, stickyAccountID, accountByID)
+	stickyIsKiro := stickyAccountID > 0 && s.resolveAccountPlatformByID(ctx, stickyAccountID, accountByID) == PlatformKiro
+	isBlockedByKiroFirewall := func(account *Account) bool {
+		return kiroLocked && account != nil && account.Platform == PlatformAnthropic
 	}
 	isExcluded := func(accountID int64) bool {
 		if excludedIDs == nil {
@@ -323,6 +329,10 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 				} else {
 					filteredUnsched++
 				}
+				continue
+			}
+			if isBlockedByKiroFirewall(account) {
+				filteredPlatform++
 				continue
 			}
 			if !s.isGatewayAccountProfitEligible(ctx, account) {
@@ -384,9 +394,13 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 				if containsInt64(routingAccountIDs, stickyAccountID) && !isExcluded(stickyAccountID) {
 					// 粘性账号在路由列表中，优先使用
 					if stickyAccount, ok := accountByID[stickyAccountID]; ok {
+						if isBlockedByKiroFirewall(stickyAccount) {
+							_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+						}
 						var stickyCacheMissReason string
 
-						gatePass := s.isAccountSchedulableForSelection(stickyAccount) &&
+						gatePass := !isBlockedByKiroFirewall(stickyAccount) &&
+							s.isAccountSchedulableForSelection(stickyAccount) &&
 							s.isGatewayAccountProfitEligible(ctx, stickyAccount) &&
 							s.gatewaySchedulingPlatformMatchesAccount(ctx, stickyAccount, platform, useMixed) &&
 							(requestedModel == "" || s.gatewaySchedulingModelSupported(ctx, stickyAccount, requestedModel)) &&
@@ -560,7 +574,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			account, ok := accountByID[accountID]
 			if ok {
 				// 检查账户是否需要清理粘性会话绑定
-				clearSticky := shouldClearStickySession(account, requestedModel)
+				clearSticky := shouldClearStickySession(account, requestedModel) || isBlockedByKiroFirewall(account)
 				if clearSticky {
 					slog.Debug("sticky.layer1_5_no_routing_clear",
 						"account_id", accountID,
@@ -573,7 +587,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 				// 注意：不再检查 isAccountInGroup，因为 accountByID 已经从按分组过滤的
 				// accounts 列表构建，账号一定在分组内。而 scheduler snapshot 缓存
 				// 反序列化后 AccountGroups 字段为空，导致 isAccountInGroup 永远返回 false。
-				platformOK := s.gatewaySchedulingPlatformMatchesAccount(ctx, account, platform, useMixed)
+				platformOK := !isBlockedByKiroFirewall(account) && s.gatewaySchedulingPlatformMatchesAccount(ctx, account, platform, useMixed)
 				profitOK := s.isGatewayAccountProfitEligible(ctx, account)
 				modelSupported := requestedModel == "" || s.gatewaySchedulingModelSupported(ctx, account, requestedModel)
 				channelOK := !isChannelRestricted(account)
@@ -697,6 +711,9 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 		if isExcluded(acc.ID) {
 			continue
 		}
+		if isBlockedByKiroFirewall(acc) {
+			continue
+		}
 		// Scheduler snapshots can be temporarily stale (bucket rebuild is throttled);
 		// re-check schedulability here so recently rate-limited/overloaded accounts
 		// are not selected again before the bucket is rebuilt.
@@ -760,7 +777,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 
 	loadMap, err := s.concurrencyService.GetAccountsLoadBatch(ctx, accountLoads)
 	if err != nil {
-		if result, ok, legacyErr := s.tryAcquireByLegacyOrder(ctx, candidates, groupID, group, sessionHash, preferOAuth, preserveHealthySticky); legacyErr != nil {
+		if result, ok, legacyErr := s.tryAcquireByLegacyOrder(ctx, candidates, groupID, group, sessionHash, preferOAuth, preserveHealthySticky, stickyIsKiro); legacyErr != nil {
 			return nil, legacyErr
 		} else if ok {
 			return result, nil
@@ -804,7 +821,8 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 				if !s.checkAndRegisterSession(ctx, selected.account, sessionHash) {
 					result.ReleaseFunc() // 释放槽位，继续尝试下一个账号
 				} else {
-					if !preserveHealthySticky && sessionHash != "" && s.cache != nil {
+					shouldBindSticky := !preserveHealthySticky || (selected.account.Platform == PlatformKiro && !stickyIsKiro)
+					if shouldBindSticky && sessionHash != "" && s.cache != nil {
 						_ = s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, selected.account.ID)
 					}
 					return s.newSelectionResult(ctx, groupID, selected.account, true, result.ReleaseFunc, nil)
@@ -845,7 +863,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	return nil, ErrNoAvailableAccounts
 }
 
-func (s *GatewayService) tryAcquireByLegacyOrder(ctx context.Context, candidates []*Account, groupID *int64, group *Group, sessionHash string, preferOAuth bool, preserveHealthySticky bool) (*AccountSelectionResult, bool, error) {
+func (s *GatewayService) tryAcquireByLegacyOrder(ctx context.Context, candidates []*Account, groupID *int64, group *Group, sessionHash string, preferOAuth bool, preserveHealthySticky bool, stickyIsKiro bool) (*AccountSelectionResult, bool, error) {
 	ordered := append([]*Account(nil), candidates...)
 	sortAccountsByPriorityAndLastUsed(ordered, preferOAuth)
 	if ranks := buildPlatformTrafficRanksForAccounts(ordered, group, sessionHash); ranks != nil {
@@ -862,7 +880,8 @@ func (s *GatewayService) tryAcquireByLegacyOrder(ctx context.Context, candidates
 				result.ReleaseFunc() // 释放槽位，继续尝试下一个账号
 				continue
 			}
-			if !preserveHealthySticky && sessionHash != "" && s.cache != nil {
+			shouldBindSticky := !preserveHealthySticky || (acc.Platform == PlatformKiro && !stickyIsKiro)
+			if shouldBindSticky && sessionHash != "" && s.cache != nil {
 				_ = s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, acc.ID)
 			}
 			selection, err := s.newSelectionResult(ctx, groupID, acc, true, result.ReleaseFunc, nil)
@@ -2346,6 +2365,18 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 		schedGroup, _ = s.groupRepo.GetByIDLite(ctx, *groupID)
 	}
 
+	var stickyAccountID int64
+	if sessionHash != "" && s.cache != nil {
+		if id, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash); err == nil {
+			stickyAccountID = id
+		}
+	}
+	kiroLocked := s.resolveKiroConversationLock(ctx, groupID, sessionHash, stickyAccountID, nil)
+	stickyIsKiro := stickyAccountID > 0 && s.resolveAccountPlatformByID(ctx, stickyAccountID, nil) == PlatformKiro
+	isBlockedByKiroFirewall := func(acc *Account) bool {
+		return kiroLocked && acc != nil && acc.Platform == PlatformAnthropic
+	}
+
 	var accounts []Account
 	accountsLoaded := false
 
@@ -2358,23 +2389,22 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 				derefGroupID(groupID), requestedModel, platform, shortSessionHash(sessionHash), routingAccountIDs)
 		}
 		// 1) Sticky session only applies if the bound account is within the routing set.
-		if sessionHash != "" && s.cache != nil {
-			accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
-			if err == nil && accountID > 0 && containsInt64(routingAccountIDs, accountID) {
-				if _, excluded := excludedIDs[accountID]; !excluded {
-					account, err := s.getSchedulableAccount(ctx, accountID)
-					// 检查账号分组归属和平台匹配（确保粘性会话不会跨分组或跨平台）
-					if err == nil {
-						clearSticky := shouldClearStickySession(account, requestedModel)
-						if clearSticky {
-							_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+		if sessionHash != "" && s.cache != nil && stickyAccountID > 0 && containsInt64(routingAccountIDs, stickyAccountID) {
+			accountID := stickyAccountID
+			if _, excluded := excludedIDs[accountID]; !excluded {
+				account, err := s.getSchedulableAccount(ctx, accountID)
+				// 检查账号分组归属和平台匹配（确保粘性会话不会跨分组或跨平台）
+				if err == nil {
+					rememberAccountPlatform(account.ID, account.Platform)
+					clearSticky := shouldClearStickySession(account, requestedModel) || isBlockedByKiroFirewall(account)
+					if clearSticky {
+						_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+					}
+					if !clearSticky && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && s.gatewaySchedulingPlatformMatchesAccount(ctx, account, platform, false) && (requestedModel == "" || s.gatewaySchedulingModelSupported(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) && !s.isStickyAccountUpstreamRestricted(ctx, groupID, account, requestedModel) {
+						if s.debugModelRoutingEnabled() {
+							logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] legacy routed sticky hit: group_id=%v model=%s session=%s account=%d", derefGroupID(groupID), requestedModel, shortSessionHash(sessionHash), accountID)
 						}
-						if !clearSticky && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && s.gatewaySchedulingPlatformMatchesAccount(ctx, account, platform, false) && (requestedModel == "" || s.gatewaySchedulingModelSupported(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) && !s.isStickyAccountUpstreamRestricted(ctx, groupID, account, requestedModel) {
-							if s.debugModelRoutingEnabled() {
-								logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] legacy routed sticky hit: group_id=%v model=%s session=%s account=%d", derefGroupID(groupID), requestedModel, shortSessionHash(sessionHash), accountID)
-							}
-							return account, nil
-						}
+						return account, nil
 					}
 				}
 			}
@@ -2390,6 +2420,7 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 		if err != nil {
 			return nil, fmt.Errorf("query accounts failed: %w", err)
 		}
+		rememberAccountPlatforms(accounts)
 		accountsLoaded = true
 
 		// 提前预取窗口费用+RPM 计数，确保 routing 段内的调度检查调用能命中缓存
@@ -2410,6 +2441,9 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 				continue
 			}
 			if _, excluded := excludedIDs[acc.ID]; excluded {
+				continue
+			}
+			if isBlockedByKiroFirewall(acc) {
 				continue
 			}
 			// Scheduler snapshots can be temporarily stale; re-check schedulability here to
@@ -2481,24 +2515,23 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 
 	// 1. 查询粘性会话
 	preserveHealthySticky := false
-	if sessionHash != "" && s.cache != nil {
-		accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
-		if err == nil && accountID > 0 {
-			if _, excluded := excludedIDs[accountID]; !excluded {
-				account, err := s.getSchedulableAccount(ctx, accountID)
-				// 检查账号分组归属和平台匹配（确保粘性会话不会跨分组或跨平台）
-				if err == nil {
-					clearSticky := shouldClearStickySession(account, requestedModel)
-					if clearSticky {
-						_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+	if sessionHash != "" && s.cache != nil && stickyAccountID > 0 {
+		accountID := stickyAccountID
+		if _, excluded := excludedIDs[accountID]; !excluded {
+			account, err := s.getSchedulableAccount(ctx, accountID)
+			// 检查账号分组归属和平台匹配（确保粘性会话不会跨分组或跨平台）
+			if err == nil {
+				rememberAccountPlatform(account.ID, account.Platform)
+				clearSticky := shouldClearStickySession(account, requestedModel) || isBlockedByKiroFirewall(account)
+				if clearSticky {
+					_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+				}
+				gateOK := !clearSticky && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && s.gatewaySchedulingPlatformMatchesAccount(ctx, account, platform, false) && (requestedModel == "" || s.gatewaySchedulingModelSupported(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account)
+				if gateOK {
+					if s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
+						return account, nil
 					}
-					gateOK := !clearSticky && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && s.gatewaySchedulingPlatformMatchesAccount(ctx, account, platform, false) && (requestedModel == "" || s.gatewaySchedulingModelSupported(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account)
-					if gateOK {
-						if s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
-							return account, nil
-						}
-						preserveHealthySticky = true
-					}
+					preserveHealthySticky = true
 				}
 			}
 		}
@@ -2515,6 +2548,7 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 		if err != nil {
 			return nil, fmt.Errorf("query accounts failed: %w", err)
 		}
+		rememberAccountPlatforms(accounts)
 	}
 
 	// 批量预取窗口费用+RPM 计数，避免逐个账号查询（N+1）
@@ -2529,6 +2563,9 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 	for i := range accounts {
 		acc := &accounts[i]
 		if _, excluded := excludedIDs[acc.ID]; excluded {
+			continue
+		}
+		if isBlockedByKiroFirewall(acc) {
 			continue
 		}
 		// Scheduler snapshots can be temporarily stale; re-check schedulability here to
@@ -2579,8 +2616,9 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 		return nil, ErrNoAvailableAccounts
 	}
 
-	// 4. 建立粘性绑定（若原粘性账号仅因临时窗口/RPM 饱和被溢出，则保留原健康绑定）
-	if !preserveHealthySticky && sessionHash != "" && s.cache != nil {
+	// 4. 建立粘性绑定（若原粘性账号仅因临时窗口/RPM 饱和被溢出，则保留原健康绑定；但跨入 Kiro 时必须改绑以防回流）
+	shouldBindSticky := !preserveHealthySticky || (selected.Platform == PlatformKiro && !stickyIsKiro)
+	if shouldBindSticky && sessionHash != "" && s.cache != nil {
 		if err := s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, selected.ID); err != nil {
 			logger.LegacyPrintf("service.gateway", "set session account failed: session=%s account_id=%d err=%v", sessionHash, selected.ID, err)
 		}
@@ -2590,7 +2628,7 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 }
 
 // selectAccountWithMixedScheduling 选择账户（支持混合调度）
-// 查询原生平台账户 + 启用 mixed_scheduling 的 antigravity 账户
+// 查询原生平台账户 + 启用 mixed_scheduling 的 antigravity / kiro 账户
 func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, groupID *int64, sessionHash string, requestedModel string, excludedIDs map[int64]struct{}, nativePlatform string) (*Account, error) {
 	preferOAuth := nativePlatform == PlatformGemini
 	routingAccountIDs := s.routingAccountIDsForRequest(ctx, groupID, requestedModel, nativePlatform)
@@ -2599,6 +2637,18 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 	var schedGroup *Group
 	if groupID != nil && s.groupRepo != nil {
 		schedGroup, _ = s.groupRepo.GetByIDLite(ctx, *groupID)
+	}
+
+	var stickyAccountID int64
+	if sessionHash != "" && s.cache != nil {
+		if id, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash); err == nil {
+			stickyAccountID = id
+		}
+	}
+	kiroLocked := s.resolveKiroConversationLock(ctx, groupID, sessionHash, stickyAccountID, nil)
+	stickyIsKiro := stickyAccountID > 0 && s.resolveAccountPlatformByID(ctx, stickyAccountID, nil) == PlatformKiro
+	isBlockedByKiroFirewall := func(acc *Account) bool {
+		return kiroLocked && acc != nil && acc.Platform == PlatformAnthropic
 	}
 
 	var accounts []Account
@@ -2611,24 +2661,23 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 				derefGroupID(groupID), requestedModel, nativePlatform, shortSessionHash(sessionHash), routingAccountIDs)
 		}
 		// 1) Sticky session only applies if the bound account is within the routing set.
-		if sessionHash != "" && s.cache != nil {
-			accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
-			if err == nil && accountID > 0 && containsInt64(routingAccountIDs, accountID) {
-				if _, excluded := excludedIDs[accountID]; !excluded {
-					account, err := s.getSchedulableAccount(ctx, accountID)
-					// 检查账号分组归属和有效性：原生平台直接匹配，antigravity 需要启用混合调度
-					if err == nil {
-						clearSticky := shouldClearStickySession(account, requestedModel)
-						if clearSticky {
-							_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
-						}
-						if !clearSticky && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
-							if account.Platform == nativePlatform || isMixedSchedulingAccountForPlatform(account, nativePlatform) {
-								if s.debugModelRoutingEnabled() {
-									logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] legacy mixed routed sticky hit: group_id=%v model=%s session=%s account=%d", derefGroupID(groupID), requestedModel, shortSessionHash(sessionHash), accountID)
-								}
-								return account, nil
+		if sessionHash != "" && s.cache != nil && stickyAccountID > 0 && containsInt64(routingAccountIDs, stickyAccountID) {
+			accountID := stickyAccountID
+			if _, excluded := excludedIDs[accountID]; !excluded {
+				account, err := s.getSchedulableAccount(ctx, accountID)
+				// 检查账号分组归属和有效性：原生平台直接匹配，antigravity / kiro 需要启用混合调度
+				if err == nil {
+					rememberAccountPlatform(account.ID, account.Platform)
+					clearSticky := shouldClearStickySession(account, requestedModel) || isBlockedByKiroFirewall(account)
+					if clearSticky {
+						_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+					}
+					if !clearSticky && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
+						if account.Platform == nativePlatform || isMixedSchedulingAccountForPlatform(account, nativePlatform) {
+							if s.debugModelRoutingEnabled() {
+								logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] legacy mixed routed sticky hit: group_id=%v model=%s session=%s account=%d", derefGroupID(groupID), requestedModel, shortSessionHash(sessionHash), accountID)
 							}
+							return account, nil
 						}
 					}
 				}
@@ -2641,6 +2690,7 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 		if err != nil {
 			return nil, fmt.Errorf("query accounts failed: %w", err)
 		}
+		rememberAccountPlatforms(accounts)
 		accountsLoaded = true
 
 		// 提前预取窗口费用+RPM 计数，确保 routing 段内的调度检查调用能命中缓存
@@ -2661,6 +2711,9 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 				continue
 			}
 			if _, excluded := excludedIDs[acc.ID]; excluded {
+				continue
+			}
+			if isBlockedByKiroFirewall(acc) {
 				continue
 			}
 			// Scheduler snapshots can be temporarily stale; re-check schedulability here to
@@ -2736,25 +2789,24 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 
 	// 1. 查询粘性会话
 	preserveHealthySticky := false
-	if sessionHash != "" && s.cache != nil {
-		accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
-		if err == nil && accountID > 0 {
-			if _, excluded := excludedIDs[accountID]; !excluded {
-				account, err := s.getSchedulableAccount(ctx, accountID)
-				// 检查账号分组归属和有效性：原生平台直接匹配，antigravity / kiro 需要启用混合调度
-				if err == nil {
-					clearSticky := shouldClearStickySession(account, requestedModel)
-					if clearSticky {
-						_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+	if sessionHash != "" && s.cache != nil && stickyAccountID > 0 {
+		accountID := stickyAccountID
+		if _, excluded := excludedIDs[accountID]; !excluded {
+			account, err := s.getSchedulableAccount(ctx, accountID)
+			// 检查账号分组归属和有效性：原生平台直接匹配，antigravity / kiro 需要启用混合调度
+			if err == nil {
+				rememberAccountPlatform(account.ID, account.Platform)
+				clearSticky := shouldClearStickySession(account, requestedModel) || isBlockedByKiroFirewall(account)
+				if clearSticky {
+					_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
+				}
+				platformMatch := account.Platform == nativePlatform || isMixedSchedulingAccountForPlatform(account, nativePlatform)
+				gateOK := !clearSticky && platformMatch && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && !s.isStickyAccountUpstreamRestricted(ctx, groupID, account, requestedModel)
+				if gateOK {
+					if s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
+						return account, nil
 					}
-					platformMatch := account.Platform == nativePlatform || isMixedSchedulingAccountForPlatform(account, nativePlatform)
-					gateOK := !clearSticky && platformMatch && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && !s.isStickyAccountUpstreamRestricted(ctx, groupID, account, requestedModel)
-					if gateOK {
-						if s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
-							return account, nil
-						}
-						preserveHealthySticky = true
-					}
+					preserveHealthySticky = true
 				}
 			}
 		}
@@ -2767,6 +2819,7 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 		if err != nil {
 			return nil, fmt.Errorf("query accounts failed: %w", err)
 		}
+		rememberAccountPlatforms(accounts)
 	}
 
 	// 批量预取窗口费用+RPM 计数，避免逐个账号查询（N+1）
@@ -2780,6 +2833,9 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 	for i := range accounts {
 		acc := &accounts[i]
 		if _, excluded := excludedIDs[acc.ID]; excluded {
+			continue
+		}
+		if isBlockedByKiroFirewall(acc) {
 			continue
 		}
 		// Scheduler snapshots can be temporarily stale; re-check schedulability here to
@@ -2834,8 +2890,9 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 		return nil, ErrNoAvailableAccounts
 	}
 
-	// 4. 建立粘性绑定（若原粘性账号仅因临时窗口/RPM 饱和被溢出，则保留原健康绑定）
-	if !preserveHealthySticky && sessionHash != "" && s.cache != nil {
+	// 4. 建立粘性绑定（若原粘性账号仅因临时窗口/RPM 饱和被溢出，则保留原健康绑定；但跨入 Kiro 时必须改绑以防回流）
+	shouldBindSticky := !preserveHealthySticky || (selected.Platform == PlatformKiro && !stickyIsKiro)
+	if shouldBindSticky && sessionHash != "" && s.cache != nil {
 		if err := s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, selected.ID); err != nil {
 			logger.LegacyPrintf("service.gateway", "set session account failed: session=%s account_id=%d err=%v", sessionHash, selected.ID, err)
 		}

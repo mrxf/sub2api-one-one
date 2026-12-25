@@ -194,8 +194,12 @@ func TestClaudeKiroZeroWeightStandbyFailoverAndHealthyStickySpillover(t *testing
 
 	// 2. Hold Claude's single concurrency slot busy on mockConcurrencyCache, then send a
 	// concurrent request on an existing Claude-pinned session ("pinned-claude"): because
-	// StickySessionMaxWaiting=0, it spills over to Kiro standby for that single overflow
-	// call WITHOUT overwriting the healthy sticky binding in cache!
+	// StickySessionMaxWaiting=0, it spills over to Kiro standby, AND under the one-way
+	// anti-ban firewall, rebinds sticky session permanently to Kiro so Kiro-contaminated
+	// history never boomerangs back onto the native Claude OAuth account!
+	globalKiroSessionOrigins.reset()
+	globalAccountPlatformCache.reset()
+
 	held, err := svc.SelectAccountWithLoadAwareness(context.Background(), &groupID, "pinned-claude", "claude-sonnet-4-5-20250929", nil, "", 0)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), held.Account.ID)
@@ -213,9 +217,9 @@ func TestClaudeKiroZeroWeightStandbyFailoverAndHealthyStickySpillover(t *testing
 	if overflow.ReleaseFunc != nil {
 		overflow.ReleaseFunc()
 	}
-	require.Equal(t, int64(1), cache.sessionBindings["pinned-claude"], "healthy sticky binding must NOT be overwritten by temporary spillover")
+	require.Equal(t, int64(2), cache.sessionBindings["pinned-claude"], "cross-platform Claude->Kiro spillover must rebind sticky session one-way to Kiro")
 
-	// Release held slot -> next turn of "pinned-claude" returns right back to Claude Account 1!
+	// Release held Claude slot -> next turn of "pinned-claude" stays locked on Kiro Account 2 (no boomerang to Claude)!
 	if held.ReleaseFunc != nil {
 		held.ReleaseFunc()
 	}
@@ -224,20 +228,25 @@ func TestClaudeKiroZeroWeightStandbyFailoverAndHealthyStickySpillover(t *testing
 
 	resumed, err := svc.SelectAccountWithLoadAwareness(context.Background(), &groupID, "pinned-claude", "claude-sonnet-4-5-20250929", nil, "", 0)
 	require.NoError(t, err)
-	require.Equal(t, int64(1), resumed.Account.ID)
+	require.Equal(t, int64(2), resumed.Account.ID, "once spilled into Kiro, session must remain on Kiro even after Claude recovers")
 	if resumed.ReleaseFunc != nil {
 		resumed.ReleaseFunc()
 	}
 
-	// 3. When Claude fails upstream (excludedIDs contains 1), failover selects Kiro standby
-	// AND updates sticky binding because the primary was explicitly excluded as failed.
-	failoverRes, err := svc.SelectAccountWithLoadAwareness(context.Background(), &groupID, "pinned-claude", "claude-sonnet-4-5-20250929", map[int64]struct{}{1: {}}, "", 0)
+	// 3. A brand-new session ("fresh-after-recovery") still picks 100%-weight Claude primary.
+	freshAfterRecovery, err := svc.SelectAccountWithLoadAwareness(context.Background(), &groupID, "fresh-after-recovery", "claude-sonnet-4-5-20250929", nil, "", 0)
+	require.NoError(t, err)
+	require.Equal(t, int64(1), freshAfterRecovery.Account.ID)
+	if freshAfterRecovery.ReleaseFunc != nil {
+		freshAfterRecovery.ReleaseFunc()
+	}
+	failoverRes, err := svc.SelectAccountWithLoadAwareness(context.Background(), &groupID, "fresh-after-recovery", "claude-sonnet-4-5-20250929", map[int64]struct{}{1: {}}, "", 0)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), failoverRes.Account.ID)
 	if failoverRes.ReleaseFunc != nil {
 		failoverRes.ReleaseFunc()
 	}
-	require.Equal(t, int64(2), cache.sessionBindings["pinned-claude"])
+	require.Equal(t, int64(2), cache.sessionBindings["fresh-after-recovery"])
 }
 
 func TestTier3DigestChainAffinityAndCompositePoolKiroClaims(t *testing.T) {

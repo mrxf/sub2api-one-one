@@ -209,6 +209,8 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 	if groupPlatform == service.PlatformGemini && selectionSessionHash != "" {
 		selectionSessionHash = "gemini:" + selectionSessionHash
 	}
+	requestCtx = h.gatewayService.PrepareKiroSessionFirewallContext(requestCtx, apiKey.GroupID, selectionSessionHash, 0, body)
+	c.Request = c.Request.WithContext(requestCtx)
 	// 记录下游归属，供 Gemini Responses previous_response_id 租户隔离及池委派 OpenAI 续链复用。
 	service.SetOpenAIHTTPResponseOwner(c, subject.UserID, apiKey.ID)
 
@@ -607,6 +609,7 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			if errors.As(err, &failoverErr) {
 				// Can't failover if streaming content already sent
 				if c.Writer.Size() != writerSizeBeforeForward {
+					h.gatewayService.CommitKiroConversationBinding(requestCtx, apiKey.GroupID, selectionSessionHash, account, apiKey.Group)
 					h.handleResponsesFailoverExhausted(c, failoverErr, true)
 					return
 				}
@@ -621,6 +624,9 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 					failoverClientGone(c)
 					return
 				}
+			}
+			if c.Writer.Size() != writerSizeBeforeForward {
+				h.gatewayService.CommitKiroConversationBinding(requestCtx, apiKey.GroupID, selectionSessionHash, account, apiKey.Group)
 			}
 			upstreamErrorAlreadyCommunicated := compositePoolDelegatedForwardErrorAlreadyCommunicated(c, delegated, writerSizeBeforeForward, err)
 			wroteFallback := false
@@ -645,6 +651,8 @@ func (h *GatewayHandler) Responses(c *gin.Context) {
 			}
 			return
 		}
+
+		h.gatewayService.CommitKiroConversationBinding(requestCtx, apiKey.GroupID, selectionSessionHash, account, apiKey.Group)
 
 		// 6. Record usage
 		if delegatedResult != nil {

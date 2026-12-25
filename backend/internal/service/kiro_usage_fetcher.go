@@ -227,6 +227,7 @@ func (s *AccountUsageService) shouldRetryKiroUsageWithRefresh(err error) bool {
 }
 
 func (s *AccountUsageService) storeKiroUsageSnapshot(accountID int64, usage *UsageInfo) {
+	rememberKiroAccountSyncedCredits(accountID, usage)
 	if s == nil || s.cache == nil || accountID <= 0 || usage == nil {
 		return
 	}

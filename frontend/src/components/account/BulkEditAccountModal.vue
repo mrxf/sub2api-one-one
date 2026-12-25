@@ -1477,6 +1477,143 @@
         </div>
       </div>
 
+      <!-- Kiro Mixed Scheduling -->
+      <div
+        v-if="allKiroAccounts"
+        class="border-t border-gray-200 pt-4 dark:border-dark-600"
+      >
+        <div class="mb-3 flex items-center justify-between gap-4">
+          <div class="flex-1">
+            <label
+              id="bulk-edit-kiro-mixed-scheduling-label"
+              class="input-label mb-0"
+              for="bulk-edit-kiro-mixed-scheduling-enabled"
+            >
+              {{ t('admin.accounts.kiroMixedScheduling') }}
+            </label>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.accounts.kiroMixedSchedulingHint') }}
+            </p>
+          </div>
+          <input
+            v-model="enableKiroMixedScheduling"
+            id="bulk-edit-kiro-mixed-scheduling-enabled"
+            type="checkbox"
+            aria-controls="bulk-edit-kiro-mixed-scheduling-body"
+            class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+          />
+        </div>
+        <div
+          id="bulk-edit-kiro-mixed-scheduling-body"
+          :class="!enableKiroMixedScheduling && 'pointer-events-none opacity-50'"
+          role="group"
+          aria-labelledby="bulk-edit-kiro-mixed-scheduling-label"
+        >
+          <button
+            type="button"
+            data-testid="bulk-edit-kiro-mixed-scheduling-toggle"
+            role="switch"
+            :disabled="!enableKiroMixedScheduling"
+            :aria-checked="kiroMixedSchedulingEnabled"
+            :class="[
+              'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
+              kiroMixedSchedulingEnabled ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+            ]"
+            @click="kiroMixedSchedulingEnabled = !kiroMixedSchedulingEnabled"
+          >
+            <span
+              :class="[
+                'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
+                kiroMixedSchedulingEnabled ? 'translate-x-5' : 'translate-x-0'
+              ]"
+            />
+          </button>
+        </div>
+      </div>
+
+      <!-- Kiro Purchase Cost Accounting -->
+      <div
+        v-if="allKiroAccounts"
+        class="border-t border-gray-200 pt-4 dark:border-dark-600"
+      >
+        <div class="mb-3 flex items-center justify-between gap-4">
+          <div class="flex-1">
+            <label
+              id="bulk-edit-kiro-cost-accounting-label"
+              class="input-label mb-0"
+              for="bulk-edit-kiro-cost-accounting-enabled"
+            >
+              {{ t('admin.accounts.kiroCostAccountingTitle') }}
+            </label>
+            <p class="mt-1 text-xs text-gray-500 dark:text-gray-400">
+              {{ t('admin.accounts.kiroCostAccountingHint') }}
+            </p>
+          </div>
+          <input
+            v-model="enableKiroCostAccounting"
+            id="bulk-edit-kiro-cost-accounting-enabled"
+            type="checkbox"
+            aria-controls="bulk-edit-kiro-cost-accounting-body"
+            data-testid="bulk-edit-kiro-cost-accounting-checkbox"
+            class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+          />
+        </div>
+        <div
+          id="bulk-edit-kiro-cost-accounting-body"
+          :class="!enableKiroCostAccounting && 'pointer-events-none opacity-50'"
+          role="group"
+          aria-labelledby="bulk-edit-kiro-cost-accounting-label"
+          class="grid grid-cols-1 gap-3 sm:grid-cols-3"
+        >
+          <div>
+            <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+              {{ t('admin.accounts.kiroPackageCostRmb') }}
+            </label>
+            <input
+              v-model="bulkKiroPackageCostRmbInput"
+              type="number"
+              min="0"
+              step="0.01"
+              :disabled="!enableKiroCostAccounting"
+              class="input mt-1 text-sm"
+              :placeholder="t('admin.accounts.kiroPackageCostRmbPlaceholder')"
+              data-testid="bulk-kiro-package-cost-rmb"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+              {{ t('admin.accounts.kiroPackageCredits') }}
+            </label>
+            <input
+              v-model="bulkKiroPackageCreditsInput"
+              type="number"
+              min="0"
+              step="1"
+              :disabled="!enableKiroCostAccounting"
+              class="input mt-1 text-sm"
+              :placeholder="t('admin.accounts.kiroPackageCreditsPlaceholder')"
+              data-testid="bulk-kiro-package-credits"
+            />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+              {{ t('admin.accounts.kiroRiskLossRate') }}
+            </label>
+            <input
+              v-model="bulkKiroRiskLossRateInput"
+              type="number"
+              min="0"
+              max="0.99"
+              step="0.01"
+              :disabled="!enableKiroCostAccounting"
+              class="input mt-1 text-sm"
+              :placeholder="t('admin.accounts.kiroRiskLossRatePlaceholder')"
+              data-testid="bulk-kiro-risk-loss-rate"
+            />
+          </div>
+        </div>
+      </div>
+
       <!-- Groups -->
       <div class="border-t border-gray-200 pt-4 dark:border-dark-600">
         <div class="mb-3 flex items-center justify-between">
@@ -1759,6 +1896,13 @@ const allAnthropicOAuthOrSetupToken = computed(() => {
   )
 })
 
+const allKiroAccounts = computed(() => {
+  return (
+    targetSelectedPlatforms.value.length === 1 &&
+    targetSelectedPlatforms.value[0] === 'kiro'
+  )
+})
+
 const filteredPresets = computed(() => {
   if (targetSelectedPlatforms.value.length === 0) return []
 
@@ -1815,6 +1959,8 @@ const enableCodexCLIOnlyAppServer = ref(false)
 const enableOpenAICompactMode = ref(false)
 const enableOpenAICompactModelMapping = ref(false)
 const enableRpmLimit = ref(false)
+const enableKiroMixedScheduling = ref(false)
+const enableKiroCostAccounting = ref(false)
 const enableDedicatedSale = ref(false)
 const bulkDedicatedSaleState = ref<DedicatedSaleFormState>(createDefaultDedicatedSaleFormState())
 
@@ -1870,6 +2016,24 @@ const rpmLimitEnabled = ref(false)
 const bulkBaseRpm = ref<number | null>(null)
 const bulkRpmStrategy = ref<'tiered' | 'sticky_exempt'>('tiered')
 const bulkRpmStickyBuffer = ref<number | null>(null)
+const kiroMixedSchedulingEnabled = ref(false)
+const bulkKiroPackageCostRmbInput = ref('')
+const bulkKiroPackageCreditsInput = ref('')
+const bulkKiroRiskLossRateInput = ref('')
+
+const parseOptionalPositiveKiroNumber = (raw: string | number | null | undefined): number | null => {
+  const trimmed = String(raw ?? '').trim()
+  if (!trimmed) return null
+  const num = Number(trimmed)
+  return Number.isFinite(num) && num > 0 ? num : null
+}
+
+const parseOptionalKiroRiskLossRate = (raw: string | number | null | undefined): number | null => {
+  const trimmed = String(raw ?? '').trim()
+  if (!trimmed) return null
+  const num = Number(trimmed)
+  return Number.isFinite(num) && num >= 0 && num < 1 ? num : null
+}
 const userMsgQueueMode = ref<string | null>(null)
 const umqModeOptions = computed(() => [
   { value: '', label: t('admin.accounts.quotaControl.rpmLimit.umqModeOff') },
@@ -2312,6 +2476,20 @@ const buildUpdatePayload = (): Record<string, unknown> | null => {
     updates.extra = extra
   }
 
+  if (enableKiroMixedScheduling.value && allKiroAccounts.value) {
+    const extra = ensureExtra()
+    extra.mixed_scheduling = kiroMixedSchedulingEnabled.value
+    updates.extra = extra
+  }
+
+  if (enableKiroCostAccounting.value && allKiroAccounts.value) {
+    const extra = ensureExtra()
+    extra.kiro_package_cost_rmb = parseOptionalPositiveKiroNumber(bulkKiroPackageCostRmbInput.value)
+    extra.kiro_package_credits = parseOptionalPositiveKiroNumber(bulkKiroPackageCreditsInput.value)
+    extra.kiro_risk_loss_rate = parseOptionalKiroRiskLossRate(bulkKiroRiskLossRateInput.value)
+    updates.extra = extra
+  }
+
   // UMQ mode（独立于 RPM 保存）
   if (userMsgQueueMode.value !== null) {
     const umqExtra = ensureExtra()
@@ -2410,6 +2588,8 @@ const handleSubmit = async () => {
     enableOpenAICompactMode.value ||
     enableOpenAICompactModelMapping.value ||
     enableRpmLimit.value ||
+    (enableKiroMixedScheduling.value && allKiroAccounts.value) ||
+    (enableKiroCostAccounting.value && allKiroAccounts.value) ||
     enableDedicatedSale.value ||
     userMsgQueueMode.value !== null
 
@@ -2575,6 +2755,8 @@ watch(
       enableOpenAICompactMode.value = false
       enableOpenAICompactModelMapping.value = false
       enableRpmLimit.value = false
+      enableKiroMixedScheduling.value = false
+      enableKiroCostAccounting.value = false
       enableDedicatedSale.value = false
 
       // Reset all values
@@ -2612,6 +2794,10 @@ watch(
       bulkBaseRpm.value = null
       bulkRpmStrategy.value = 'tiered'
       bulkRpmStickyBuffer.value = null
+      kiroMixedSchedulingEnabled.value = false
+      bulkKiroPackageCostRmbInput.value = ''
+      bulkKiroPackageCreditsInput.value = ''
+      bulkKiroRiskLossRateInput.value = ''
       userMsgQueueMode.value = null
       bulkDedicatedSaleState.value = createDefaultDedicatedSaleFormState()
 

@@ -488,7 +488,11 @@ func TestKiroForwardOpus55MultiTurnHiddenThinkingInProGroup(t *testing.T) {
 		raw, err := json.Marshal(map[string]any{
 			"model":  "claude-opus-5-5",
 			"stream": true,
-			"system": longSystem,
+			"system": []map[string]any{{
+				"type":          "text",
+				"text":          longSystem,
+				"cache_control": map[string]string{"type": "ephemeral"},
+			}},
 			"tools": []map[string]any{{
 				"name":        "mcp__sub2api__inspect_file",
 				"description": longTool,
@@ -575,7 +579,7 @@ func TestKiroForwardOpus55MultiTurnHiddenThinkingInProGroup(t *testing.T) {
 		KiroCacheEmulationRatio:   0,
 	}
 
-	// Execute Turn 1 (cold)
+	// Execute Turn 1 (cold with cache_control -> 0 cache_read, uncached prefix billed as cache_creation_input_tokens!)
 	rec1 := httptest.NewRecorder()
 	c1, _ := gin.CreateTestContext(rec1)
 	c1.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(turn1Body))
@@ -586,8 +590,11 @@ func TestKiroForwardOpus55MultiTurnHiddenThinkingInProGroup(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, res1.Usage.KiroBillingMeta)
 	require.Equal(t, 0, res1.Usage.CacheReadInputTokens)
+	require.Greater(t, res1.Usage.CacheCreationInputTokens, 10000)
+	require.Equal(t, 2, res1.Usage.InputTokens)
 
-	// Execute Turn 2 (warm, C=0.19) -> MUST report >95% inferred cache hit!
+	// Execute Turn 2 (warm, C=0.19) -> capped cleanly by default MaxCacheHitRatio=0.85, with remaining
+	// uncached prefix billed as cache_creation_input_tokens + 2 trailing input_tokens!
 	rec2 := httptest.NewRecorder()
 	c2, _ := gin.CreateTestContext(rec2)
 	c2.Request = httptest.NewRequest(http.MethodPost, "/v1/messages", bytes.NewReader(turn2Body))
@@ -598,8 +605,10 @@ func TestKiroForwardOpus55MultiTurnHiddenThinkingInProGroup(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, res2.Usage.KiroBillingMeta)
 	require.Equal(t, kiropkg.KiroUsageSourceMeteringInversion, res2.Usage.KiroBillingMeta.UsageSource)
-	require.Greater(t, res2.Usage.KiroBillingMeta.InferredCacheRatio, 0.95)
+	require.InDelta(t, 0.85, res2.Usage.KiroBillingMeta.InferredCacheRatio, 0.02)
 	require.Positive(t, res2.Usage.CacheReadInputTokens)
+	require.Positive(t, res2.Usage.CacheCreationInputTokens)
+	require.Equal(t, 2, res2.Usage.InputTokens)
 }
 
 func TestSettingServiceKiroBillingEstimationHotReload(t *testing.T) {
@@ -613,14 +622,17 @@ func TestSettingServiceKiroBillingEstimationHotReload(t *testing.T) {
 	initial := settingSvc.GetGatewayKiroBillingEstimation(context.Background())
 	require.True(t, initial.Enabled)
 	require.Equal(t, 10000, initial.MinInversionInputTokens)
-	require.InDelta(t, 0.04, initial.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.85, initial.MaxCacheHitRatio, 1e-9)
+	require.InDelta(t, 0.15, initial.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
 
 	// Update settings with custom coefficients and floor guard, verifying instant hot-reload.
 	allSettings, err := settingSvc.GetAllSettings(context.Background())
 	require.NoError(t, err)
 	allSettings.GatewayKiroBillingEstimation = kiropkg.KiroBillingEstimationConfig{
+		SchemaVersion:           kiropkg.KiroBillingSchemaVersionCurrent,
 		Enabled:                 true,
 		MinInversionInputTokens: 8000,
+		MaxCacheHitRatio:        0.88,
 		FallbackCacheRatio:      0.15,
 		TokenizerScaleFactor:    1.05,
 		ShortMultiTurnStrategy:  kiropkg.KiroShortMultiTurnPrefixOverlap,
@@ -629,7 +641,7 @@ func TestSettingServiceKiroBillingEstimationHotReload(t *testing.T) {
 			PackageCostRMB:       125.0,
 			PackageCredits:       10000.0,
 			RiskLossRate:         0.10,
-			MinUSDQuotaPerCredit: 0.045,
+			MinUSDQuotaPerCredit: 0.18,
 		},
 		ModelCoefficients: []kiropkg.KiroModelCoefficientRule{
 			{Pattern: "claude-opus-4-8*", KMiss: 12.0, KCache: 6.0, KOut: 660.0},
@@ -639,9 +651,10 @@ func TestSettingServiceKiroBillingEstimationHotReload(t *testing.T) {
 
 	reloaded := settingSvc.GetGatewayKiroBillingEstimation(context.Background())
 	require.Equal(t, 8000, reloaded.MinInversionInputTokens)
+	require.InDelta(t, 0.88, reloaded.MaxCacheHitRatio, 1e-9)
 	require.InDelta(t, 0.15, reloaded.FallbackCacheRatio, 1e-9)
 	require.InDelta(t, 1.05, reloaded.TokenizerScaleFactor, 1e-9)
-	require.InDelta(t, 0.045, reloaded.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
+	require.InDelta(t, 0.18, reloaded.CostAccounting.MinUSDQuotaPerCredit, 1e-9)
 	require.Len(t, reloaded.ModelCoefficients, 1)
 	require.InDelta(t, 12.0, reloaded.ModelCoefficients[0].KMiss, 1e-9)
 
@@ -652,3 +665,105 @@ func TestSettingServiceKiroBillingEstimationHotReload(t *testing.T) {
 	err = settingSvc.UpdateSettings(context.Background(), allSettings)
 	require.Error(t, err)
 }
+
+func TestResolveKiroAccountCostAccountingAndValidation(t *testing.T) {
+	resetGatewayForwardingCacheForTest(t)
+
+	globalCost := kiropkg.KiroCostAccountingConfig{
+		PackageCostRMB:       130.0,
+		PackageCredits:       10000.0,
+		RiskLossRate:         0.15,
+		MinUSDQuotaPerCredit: 0.15,
+	}
+
+	// 1. Account without purchase overrides keeps global cost paired with global credits (even if 550 synced credits exist).
+	rememberKiroAccountSyncedCredits(9101, &UsageInfo{
+		KiroCredit: &KiroCreditProgress{UsageLimit: 50},
+		KiroBonus:  &KiroCreditProgress{UsageLimit: 500},
+	})
+	accInherit := &Account{ID: 9101, Platform: PlatformKiro, Extra: map[string]any{}}
+	resInherit := ResolveKiroAccountCostAccounting(accInherit, globalCost)
+	require.InDelta(t, 130.0, resInherit.PackageCostRMB, 1e-9)
+	require.InDelta(t, 10000.0, resInherit.PackageCredits, 1e-9)
+	require.InDelta(t, 0.15, resInherit.RiskLossRate, 1e-9)
+
+	// 2. Account with kiro_package_cost_rmb=15 and unset credits auto-uses synced 550 credits!
+	accTrialSynced := &Account{
+		ID:       9101,
+		Platform: PlatformKiro,
+		Extra:    map[string]any{KiroExtraKeyPackageCostRMB: 15.0},
+	}
+	resTrialSynced := ResolveKiroAccountCostAccounting(accTrialSynced, globalCost)
+	require.InDelta(t, 15.0, resTrialSynced.PackageCostRMB, 1e-9)
+	require.InDelta(t, 550.0, resTrialSynced.PackageCredits, 1e-9)
+	require.InDelta(t, 0.15, resTrialSynced.RiskLossRate, 1e-9)
+
+	// 3. Freshly JSON-imported account (before first live usage poll) auto-extracts 550 credits from imported_usage_data!
+	importedUsageJSON := json.RawMessage(`{"usageBreakdownList":[{"resourceType":"CREDIT","usageLimitWithPrecision":50,"freeTrialInfo":{"freeTrialStatus":"ACTIVE","usageLimitWithPrecision":500}}]}`)
+	accImported := &Account{
+		ID:       9102,
+		Platform: PlatformKiro,
+		Extra: map[string]any{
+			KiroExtraKeyPackageCostRMB: 18.5,
+			"imported_usage_data":      importedUsageJSON,
+		},
+	}
+	resImported := ResolveKiroAccountCostAccounting(accImported, globalCost)
+	require.InDelta(t, 18.5, resImported.PackageCostRMB, 1e-9)
+	require.InDelta(t, 550.0, resImported.PackageCredits, 1e-9)
+
+	// 4. Explicit cost + explicit credits + explicit 0% risk loss rate override!
+	accExplicitZeroLoss := &Account{
+		ID:       9103,
+		Platform: PlatformKiro,
+		Extra: map[string]any{
+			KiroExtraKeyPackageCostRMB: 68.0,
+			KiroExtraKeyPackageCredits: 2000.0,
+			KiroExtraKeyRiskLossRate:   0.0,
+		},
+	}
+	resExplicit := ResolveKiroAccountCostAccounting(accExplicitZeroLoss, globalCost)
+	require.InDelta(t, 68.0, resExplicit.PackageCostRMB, 1e-9)
+	require.InDelta(t, 2000.0, resExplicit.PackageCredits, 1e-9)
+	require.InDelta(t, 0.0, resExplicit.RiskLossRate, 1e-9)
+
+	// Verify buildRecordUsageLog reflects per-account RMB cost (2.0 credits * 68 / 2000 = ¥0.068).
+	svc := &GatewayService{}
+	logEntry := svc.buildRecordUsageLog(
+		context.Background(),
+		&recordUsageCoreInput{},
+		&ForwardResult{
+			RequestID: "req_per_account_cost",
+			Model:     "claude-opus-5-5",
+			Usage:     ClaudeUsage{InputTokens: 100, OutputTokens: 50, KiroCredits: 2.0},
+		},
+		&APIKey{ID: 1},
+		&User{ID: 1},
+		accExplicitZeroLoss,
+		nil,
+		"claude-opus-5-5",
+		1.0, 1.0, 1.0,
+		BillingTypeBalance,
+		false,
+		&CostBreakdown{TotalCost: 0.30, ActualCost: 0.30},
+	)
+	require.NotNil(t, logEntry.KiroBillingMeta)
+	require.NotNil(t, logEntry.KiroBillingMeta.EstimatedCostRMB)
+	require.InDelta(t, 2.0*(68.0/2000.0), *logEntry.KiroBillingMeta.EstimatedCostRMB, 1e-9)
+
+	// 5. Validation checks
+	validClear := map[string]any{
+		KiroExtraKeyPackageCostRMB: "",
+		KiroExtraKeyPackageCredits: nil,
+		KiroExtraKeyRiskLossRate:   "",
+	}
+	require.NoError(t, ValidateKiroCostAccountingFromExtra(validClear))
+	require.Nil(t, validClear[KiroExtraKeyPackageCostRMB])
+	require.Nil(t, validClear[KiroExtraKeyRiskLossRate])
+
+	require.Error(t, ValidateKiroCostAccountingFromExtra(map[string]any{KiroExtraKeyPackageCostRMB: -1}))
+	require.Error(t, ValidateKiroCostAccountingFromExtra(map[string]any{KiroExtraKeyPackageCredits: -100}))
+	require.Error(t, ValidateKiroCostAccountingFromExtra(map[string]any{KiroExtraKeyRiskLossRate: 1.0}))
+	require.Error(t, ValidateKiroCostAccountingFromExtra(map[string]any{KiroExtraKeyRiskLossRate: -0.1}))
+}
+

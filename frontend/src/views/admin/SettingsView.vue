@@ -5398,7 +5398,7 @@
                   v-if="form.gateway_kiro_billing_estimation.enabled"
                   class="space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-4 dark:border-dark-600 dark:bg-dark-800/60"
                 >
-                  <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-4">
                     <div>
                       <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
                         {{ t("admin.settings.gatewayForwarding.kiroBillingMinInversionTokens") }}
@@ -5413,6 +5413,23 @@
                       />
                       <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
                         {{ t("admin.settings.gatewayForwarding.kiroBillingMinInversionTokensHint") }}
+                      </p>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingMaxCacheHitRatio") }}
+                      </label>
+                      <input
+                        v-model.number="form.gateway_kiro_billing_estimation.max_cache_hit_ratio"
+                        type="number"
+                        min="0.05"
+                        max="1"
+                        step="0.01"
+                        class="input mt-1 w-full text-sm"
+                        data-testid="kiro-billing-max-cache-hit-ratio"
+                      />
+                      <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingMaxCacheHitRatioHint") }}
                       </p>
                     </div>
                     <div>

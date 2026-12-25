@@ -106,6 +106,21 @@ export default {
       kiroCooldown: 'Kiro 冷却中',
       kiroCreditUnitPriceUsd: '每积分单价',
       kiroCreditUnitPriceUsdHint: '仅用于 Kiro 今日统计的 Credits 金额估算，0 表示不显示估算金额',
+      kiroCostAccountingTitle: '采购成本核算（可选，覆盖全局默认）',
+      kiroCostAccountingHint:
+        '用于精准计算该账号（或本批导入账号）每次请求的真实人民币折算成本。留空则自动继承「系统设置 → 网关」中的全局默认成本；仅填采购价且留空总积分时，将自动按账号同步的实际总额度积分（月度额度 + 赠送额度）计算。',
+      kiroPackageCostRmb: '单号采购价 (RMB)',
+      kiroPackageCostRmbPlaceholder: '留空继承全局默认',
+      kiroPackageCredits: '账号总积分',
+      kiroPackageCreditsPlaceholder: '留空自动读取账号总额度',
+      kiroRiskLossRate: '损耗预留率 (0~0.99)',
+      kiroRiskLossRatePlaceholder: '留空继承全局默认',
+      kiroMixedScheduling: '混合调度（允许加入 Anthropic 单平台分组）',
+      kiroMixedSchedulingHint:
+        '开启后可在下方分组列表中勾选 Anthropic 单平台分组与 Claude 账号协同调度；若使用 Composite 复合分组则天然互通，无需开启此项。已进入 Kiro 的对话将单向锁定在 Kiro 号池，绝不回流至 Claude 原生账号。',
+      kiroMixedSchedulingGroupTip:
+        '当前仅显示 Kiro 与 Composite 复合分组；如需将该账号加入 Anthropic 单平台分组，请开启混合调度。',
+      kiroMixedSchedulingEnableNow: '立即开启混合调度',
       kiroProfileError: 'Profile 配置异常',
       kiroProfileHint: '请重新解析或保存可用的 profileArn',
       kiroRuntimeResetsAt: '预计 {time} 自动恢复',

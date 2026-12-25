@@ -1361,6 +1361,9 @@ export interface Account {
     model_rate_limits?: Record<string, { rate_limited_at: string; rate_limit_reset_at: string }>
     antigravity_credits_overages?: Record<string, { activated_at: string; active_until: string }>
     kiro_credit_unit_price_usd?: number
+    kiro_package_cost_rmb?: number | null
+    kiro_package_credits?: number | null
+    kiro_risk_loss_rate?: number | null
     upstream_billing_probe_enabled?: boolean
     upstream_billing_group_sync_enabled?: boolean
     upstream_billing_rate_sync_enabled?: boolean

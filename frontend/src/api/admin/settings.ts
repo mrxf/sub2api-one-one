@@ -97,8 +97,10 @@ export interface KiroModelCoefficientRule {
 }
 
 export interface KiroBillingEstimationConfig {
+  schema_version?: number;
   enabled: boolean;
   min_inversion_input_tokens: number;
+  max_cache_hit_ratio: number;
   fallback_cache_ratio: number;
   tokenizer_scale_factor: number;
   short_multi_turn_strategy?: string;
@@ -120,8 +122,10 @@ export function defaultKiroModelCoefficients(): KiroModelCoefficientRule[] {
 
 export function defaultKiroBillingEstimationConfig(): KiroBillingEstimationConfig {
   return {
+    schema_version: 2,
     enabled: true,
     min_inversion_input_tokens: 10000,
+    max_cache_hit_ratio: 0.85,
     fallback_cache_ratio: 0.0,
     tokenizer_scale_factor: 1.0,
     short_multi_turn_strategy: "prefix_overlap",
@@ -130,7 +134,7 @@ export function defaultKiroBillingEstimationConfig(): KiroBillingEstimationConfi
       package_cost_rmb: 130.0,
       package_credits: 10000.0,
       risk_loss_rate: 0.15,
-      min_usd_quota_per_credit: 0.04,
+      min_usd_quota_per_credit: 0.15,
     },
     model_coefficients: defaultKiroModelCoefficients(),
   };
@@ -157,12 +161,21 @@ export function normalizeKiroBillingEstimationConfig(
         }))
     : def.model_coefficients;
 
+  const rawMaxCacheRatio = finiteOr(input.max_cache_hit_ratio, def.max_cache_hit_ratio);
+  const maxCacheHitRatio =
+    rawMaxCacheRatio <= 0 ? def.max_cache_hit_ratio : Math.min(1, Math.max(0.05, rawMaxCacheRatio));
+
   return {
+    schema_version: Math.max(
+      2,
+      Math.trunc(finiteOr(input.schema_version, def.schema_version ?? 2)),
+    ),
     enabled: typeof input.enabled === "boolean" ? input.enabled : def.enabled,
     min_inversion_input_tokens: Math.max(
       0,
       Math.trunc(finiteOr(input.min_inversion_input_tokens, def.min_inversion_input_tokens)),
     ),
+    max_cache_hit_ratio: maxCacheHitRatio,
     fallback_cache_ratio: Math.min(
       1,
       Math.max(0, finiteOr(input.fallback_cache_ratio, def.fallback_cache_ratio)),

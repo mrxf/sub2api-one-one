@@ -2358,4 +2358,75 @@ describe('EditAccountModal ollama_cloud regressions', () => {
     })
     wrapper.unmount()
   })
+
+  it('surfaces Kiro mixed-scheduling switch card and quick-enable tip and persists extra.mixed_scheduling', async () => {
+    const account = {
+      ...buildAccount(),
+      platform: 'kiro',
+      type: 'oauth',
+      credentials: {
+        refresh_token: 'rt-kiro'
+      },
+      extra: {}
+    } as any
+    updateAccountMock.mockReset()
+    checkMixedChannelRiskMock.mockReset()
+    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
+    updateAccountMock.mockResolvedValue(account)
+
+    const wrapper = mountModal(account)
+    const toggle = wrapper.get('[data-testid="edit-kiro-mixed-scheduling-toggle"]')
+    expect(toggle.attributes('aria-checked')).toBe('false')
+    expect(wrapper.find('[data-testid="edit-kiro-quick-enable-mixed-scheduling"]').exists()).toBe(true)
+
+    await wrapper.get('[data-testid="edit-kiro-quick-enable-mixed-scheduling"]').trigger('click')
+    expect(toggle.attributes('aria-checked')).toBe('true')
+    expect(wrapper.find('[data-testid="edit-kiro-quick-enable-mixed-scheduling"]').exists()).toBe(false)
+
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(updateAccountMock).toHaveBeenCalledTimes(1)
+    expect(updateAccountMock.mock.calls[0]?.[1]?.extra?.mixed_scheduling).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('persists and clears Kiro per-account purchase cost accounting overrides in extra', async () => {
+    const account = {
+      ...buildAccount(),
+      platform: 'kiro',
+      type: 'oauth',
+      credentials: {
+        refresh_token: 'rt-kiro'
+      },
+      extra: {
+        kiro_package_credits: 1000
+      }
+    } as any
+    updateAccountMock.mockReset()
+    checkMixedChannelRiskMock.mockReset()
+    checkMixedChannelRiskMock.mockResolvedValue({ has_risk: false })
+    updateAccountMock.mockResolvedValue(account)
+
+    const wrapper = mountModal(account)
+    const costInput = wrapper.get('[data-testid="edit-kiro-package-cost-rmb"]')
+    const creditsInput = wrapper.get('[data-testid="edit-kiro-package-credits"]')
+    const riskInput = wrapper.get('[data-testid="edit-kiro-risk-loss-rate"]')
+    expect((creditsInput.element as HTMLInputElement).value).toBe('1000')
+
+    await costInput.setValue('15')
+    await creditsInput.setValue('') // clear credits -> auto-read synced account limit
+    await riskInput.setValue('0') // explicit 0% loss rate override
+
+    await wrapper.get('form#edit-account-form').trigger('submit.prevent')
+    await flushPromises()
+
+    expect(updateAccountMock).toHaveBeenCalledTimes(1)
+    const savedExtra = updateAccountMock.mock.calls[0]?.[1]?.extra
+    expect(savedExtra?.kiro_package_cost_rmb).toBe(15)
+    expect(savedExtra?.kiro_package_credits).toBeUndefined()
+    expect(savedExtra?.kiro_risk_loss_rate).toBe(0)
+    wrapper.unmount()
+  })
 })
+

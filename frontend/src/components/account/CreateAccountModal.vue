@@ -1587,18 +1587,103 @@
         </div>
       </div>
 
-      <div v-if="form.platform === 'kiro' && (accountCategory === 'oauth-based' || accountCategory === 'apikey')" class="space-y-2">
-        <label class="input-label">{{ t('admin.accounts.kiroCreditUnitPriceUsd') }}</label>
-        <input
-          v-model.number="kiroCreditUnitPriceUsd"
-          type="number"
-          min="0"
-          step="0.001"
-          class="input"
-          placeholder="0"
-          data-testid="kiro-credit-unit-price-usd"
-        />
-        <p class="input-hint">{{ t('admin.accounts.kiroCreditUnitPriceUsdHint') }}</p>
+      <div v-if="form.platform === 'kiro'" class="space-y-4">
+        <div v-if="accountCategory === 'oauth-based' || accountCategory === 'apikey'" class="space-y-4">
+          <div class="space-y-2">
+            <label class="input-label">{{ t('admin.accounts.kiroCreditUnitPriceUsd') }}</label>
+            <input
+              v-model.number="kiroCreditUnitPriceUsd"
+              type="number"
+              min="0"
+              step="0.001"
+              class="input"
+              placeholder="0"
+              data-testid="kiro-credit-unit-price-usd"
+            />
+            <p class="input-hint">{{ t('admin.accounts.kiroCreditUnitPriceUsdHint') }}</p>
+          </div>
+
+          <div class="rounded-lg border border-amber-200/80 bg-amber-50/40 p-4 dark:border-amber-800/40 dark:bg-amber-900/10">
+            <label class="input-label mb-1">{{ t('admin.accounts.kiroCostAccountingTitle') }}</label>
+            <p class="mb-3 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+              {{ t('admin.accounts.kiroCostAccountingHint') }}
+            </p>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                  {{ t('admin.accounts.kiroPackageCostRmb') }}
+                </label>
+                <input
+                  v-model="kiroPackageCostRmbInput"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  class="input mt-1 text-sm"
+                  :placeholder="t('admin.accounts.kiroPackageCostRmbPlaceholder')"
+                  data-testid="create-kiro-package-cost-rmb"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                  {{ t('admin.accounts.kiroPackageCredits') }}
+                </label>
+                <input
+                  v-model="kiroPackageCreditsInput"
+                  type="number"
+                  min="0"
+                  step="1"
+                  class="input mt-1 text-sm"
+                  :placeholder="t('admin.accounts.kiroPackageCreditsPlaceholder')"
+                  data-testid="create-kiro-package-credits"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                  {{ t('admin.accounts.kiroRiskLossRate') }}
+                </label>
+                <input
+                  v-model="kiroRiskLossRateInput"
+                  type="number"
+                  min="0"
+                  max="0.99"
+                  step="0.01"
+                  class="input mt-1 text-sm"
+                  :placeholder="t('admin.accounts.kiroRiskLossRatePlaceholder')"
+                  data-testid="create-kiro-risk-loss-rate"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-lg border border-violet-200 bg-violet-50/50 p-4 dark:border-violet-800/50 dark:bg-violet-900/15">
+          <div class="flex items-start justify-between gap-4">
+            <div>
+              <label class="input-label mb-0">{{ t('admin.accounts.kiroMixedScheduling') }}</label>
+              <p class="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+                {{ t('admin.accounts.kiroMixedSchedulingHint') }}
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              :aria-checked="mixedScheduling"
+              data-testid="create-kiro-mixed-scheduling-toggle"
+              @click="mixedScheduling = !mixedScheduling"
+              :class="[
+                'relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2',
+                mixedScheduling ? 'bg-primary-600' : 'bg-gray-200 dark:bg-dark-600'
+              ]"
+            >
+              <span
+                :class="[
+                  'pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out',
+                  mixedScheduling ? 'translate-x-5' : 'translate-x-0'
+                ]"
+              />
+            </button>
+          </div>
+        </div>
       </div>
 
       <div v-if="form.platform === 'kiro' && accountCategory === 'apikey'" class="space-y-4">
@@ -4515,8 +4600,8 @@
       </div>
 
       <div class="border-t border-gray-200 pt-4 dark:border-dark-600">
-        <!-- Mixed Scheduling (for antigravity and kiro accounts) -->
-        <div v-if="form.platform === 'antigravity' || form.platform === 'kiro'" class="flex items-center gap-2">
+        <!-- Mixed Scheduling (for antigravity accounts; Kiro has its own dedicated switch card above) -->
+        <div v-if="form.platform === 'antigravity'" class="flex items-center gap-2">
           <label class="flex cursor-pointer items-center gap-2">
             <input
               type="checkbox"
@@ -4561,6 +4646,20 @@
         </div>
 
         <!-- Group Selection - 仅标准模式显示 -->
+        <div
+          v-if="form.platform === 'kiro' && !mixedScheduling"
+          class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-violet-200 bg-violet-50/60 px-3 py-2 text-xs text-violet-800 dark:border-violet-800/50 dark:bg-violet-900/20 dark:text-violet-200"
+        >
+          <span>{{ t('admin.accounts.kiroMixedSchedulingGroupTip') }}</span>
+          <button
+            type="button"
+            class="font-medium text-violet-700 underline hover:text-violet-900 dark:text-violet-300 dark:hover:text-violet-100"
+            data-testid="create-kiro-quick-enable-mixed-scheduling"
+            @click="mixedScheduling = true"
+          >
+            {{ t('admin.accounts.kiroMixedSchedulingEnableNow') }}
+          </button>
+        </div>
         <GroupSelector
           v-model="form.group_ids"
           :groups="groups"
@@ -5885,6 +5984,23 @@ const buildCreateKiroMapping = (direct: boolean) =>
     direct ? { kiroDirect: true, kiroUpstreamIDs: kiroUpstreamIDs.value } : undefined
   )
 const kiroCreditUnitPriceUsd = ref(0)
+const kiroPackageCostRmbInput = ref('')
+const kiroPackageCreditsInput = ref('')
+const kiroRiskLossRateInput = ref('')
+
+const parseOptionalPositiveKiroNumber = (raw: string | number | null | undefined): number | undefined => {
+  const trimmed = String(raw ?? '').trim()
+  if (!trimmed) return undefined
+  const num = Number(trimmed)
+  return Number.isFinite(num) && num > 0 ? num : undefined
+}
+
+const parseOptionalKiroRiskLossRate = (raw: string | number | null | undefined): number | undefined => {
+  const trimmed = String(raw ?? '').trim()
+  if (!trimmed) return undefined
+  const num = Number(trimmed)
+  return Number.isFinite(num) && num >= 0 && num < 1 ? num : undefined
+}
 const kiroPresetMappings = computed(() => getPresetMappingsByPlatform('kiro'))
 const bedrockPresets = computed(() => getPresetMappingsByPlatform('bedrock'))
 
@@ -6883,6 +6999,9 @@ const resetForm = () => {
   kiroImportPreviewAccounts.value = []
   kiroImportProvider.value = 'Auto'
   kiroCreditUnitPriceUsd.value = 0
+  kiroPackageCostRmbInput.value = ''
+  kiroPackageCreditsInput.value = ''
+  kiroRiskLossRateInput.value = ''
   kiroUpstreamIDs.value = {}
   mixedScheduling.value = false
   poolModeEnabled.value = false
@@ -7696,6 +7815,19 @@ const createAccountAndFinish = async (
     if (accountCategory.value !== 'apikey-relay') {
       const unitPrice = Number(kiroCreditUnitPriceUsd.value ?? 0)
       kiroExtra.kiro_credit_unit_price_usd = Number.isFinite(unitPrice) ? unitPrice : 0
+
+      const costRmb = parseOptionalPositiveKiroNumber(kiroPackageCostRmbInput.value)
+      if (costRmb !== undefined) {
+        kiroExtra.kiro_package_cost_rmb = costRmb
+      }
+      const pkgCredits = parseOptionalPositiveKiroNumber(kiroPackageCreditsInput.value)
+      if (pkgCredits !== undefined) {
+        kiroExtra.kiro_package_credits = pkgCredits
+      }
+      const riskLoss = parseOptionalKiroRiskLossRate(kiroRiskLossRateInput.value)
+      if (riskLoss !== undefined) {
+        kiroExtra.kiro_risk_loss_rate = riskLoss
+      }
     }
     finalExtra = kiroExtra
   }
@@ -8855,7 +8987,10 @@ const handleKiroImport = async () => {
         rate_multiplier: form.rate_multiplier,
         mixed_scheduling: mixedScheduling.value,
         sync_models: kiroSyncModelsOnImport.value,
-        confirm_mixed_channel_risk: antigravityMixedChannelConfirmed.value ? true : undefined
+        confirm_mixed_channel_risk: antigravityMixedChannelConfirmed.value ? true : undefined,
+        package_cost_rmb: parseOptionalPositiveKiroNumber(kiroPackageCostRmbInput.value),
+        package_credits: parseOptionalPositiveKiroNumber(kiroPackageCreditsInput.value),
+        risk_loss_rate: parseOptionalKiroRiskLossRate(kiroRiskLossRateInput.value)
       })
       if (!result) return
 

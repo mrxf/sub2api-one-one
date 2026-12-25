@@ -1808,7 +1808,8 @@ func (s *GatewayService) buildRecordUsageLog(
 		if result.Usage.KiroCredits > 0 {
 			meta.UpstreamCredits = result.Usage.KiroCredits
 			cfg := s.kiroBillingEstimationConfig(ctx)
-			if estRMB, ok := kiropkg.CalculateKiroEstimatedCostRMB(result.Usage.KiroCredits, cfg.CostAccounting); ok {
+			costCfg := ResolveKiroAccountCostAccounting(account, cfg.CostAccounting)
+			if estRMB, ok := kiropkg.CalculateKiroEstimatedCostRMB(result.Usage.KiroCredits, costCfg); ok {
 				meta.EstimatedCostRMB = estRMB
 			}
 		}
