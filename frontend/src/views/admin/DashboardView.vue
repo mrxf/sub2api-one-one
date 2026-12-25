@@ -165,48 +165,48 @@
 
         <!-- Quick Actions -->
         <div class="card p-5">
-          <div class="mb-3.5 flex items-center justify-between">
+          <div class="mb-2.5 flex items-center justify-between">
             <h2 class="text-[15px] font-semibold tracking-tight text-[var(--s2-ink)]">
               {{ t('admin.dashboard.quickActions') }}
             </h2>
           </div>
-          <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div class="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             <button
               v-if="canUseBatchImage"
               type="button"
-              class="group flex items-center gap-3.5 rounded-xl bg-[var(--s2-surface)] p-3.5 text-left transition-colors hover:bg-[var(--s2-fill)]"
+              class="group flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-left transition-all duration-150 hover:bg-[var(--s2-surface)] active:scale-[0.995]"
               @click="router.push('/batch-image')"
             >
-              <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--s2-panel)] text-[var(--s2-accent)] shadow-[var(--s2-float)]">
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--s2-surface)] text-[var(--s2-ink-2)] transition-all duration-150 group-hover:bg-[var(--s2-panel)] group-hover:text-[var(--s2-accent)] group-hover:shadow-[var(--s2-float)]">
                 <Icon name="sparkles" size="sm" :stroke-width="1.8" />
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium text-[var(--s2-ink)]">
+                <span class="block text-[13.5px] font-medium text-[var(--s2-ink)] transition-colors group-hover:text-[var(--s2-accent)]">
                   {{ t('admin.dashboard.batchImage') }}
                 </span>
-                <span class="block truncate text-xs text-[var(--s2-ink-3)]">
+                <span class="mt-0.5 block truncate text-xs text-[var(--s2-ink-3)]">
                   {{ t('admin.dashboard.batchImageDesc') }}
                 </span>
               </span>
-              <Icon name="chevronRight" size="sm" class="text-[var(--s2-ink-3)] transition-all group-hover:translate-x-0.5 group-hover:text-[var(--s2-accent)]" />
+              <Icon name="chevronRight" size="sm" class="shrink-0 text-[var(--s2-ink-3)]/70 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--s2-accent)]" />
             </button>
             <button
               type="button"
-              class="group flex items-center gap-3.5 rounded-xl bg-[var(--s2-surface)] p-3.5 text-left transition-colors hover:bg-[var(--s2-fill)]"
+              class="group flex items-center gap-3.5 rounded-xl px-3 py-2.5 text-left transition-all duration-150 hover:bg-[var(--s2-surface)] active:scale-[0.995]"
               @click="router.push('/admin/groups')"
             >
-              <span class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--s2-panel)] text-[var(--s2-accent)] shadow-[var(--s2-float)]">
+              <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--s2-surface)] text-[var(--s2-ink-2)] transition-all duration-150 group-hover:bg-[var(--s2-panel)] group-hover:text-[var(--s2-accent)] group-hover:shadow-[var(--s2-float)]">
                 <Icon name="grid" size="sm" :stroke-width="1.8" />
               </span>
               <span class="min-w-0 flex-1">
-                <span class="block text-sm font-medium text-[var(--s2-ink)]">
+                <span class="block text-[13.5px] font-medium text-[var(--s2-ink)] transition-colors group-hover:text-[var(--s2-accent)]">
                   {{ t('admin.dashboard.groupPricing') }}
                 </span>
-                <span class="block truncate text-xs text-[var(--s2-ink-3)]">
+                <span class="mt-0.5 block truncate text-xs text-[var(--s2-ink-3)]">
                   {{ t('admin.dashboard.groupPricingDesc') }}
                 </span>
               </span>
-              <Icon name="chevronRight" size="sm" class="text-[var(--s2-ink-3)] transition-all group-hover:translate-x-0.5 group-hover:text-[var(--s2-accent)]" />
+              <Icon name="chevronRight" size="sm" class="shrink-0 text-[var(--s2-ink-3)]/70 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--s2-accent)]" />
             </button>
           </div>
         </div>

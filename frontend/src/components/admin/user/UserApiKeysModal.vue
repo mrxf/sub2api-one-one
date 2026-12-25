@@ -54,25 +54,25 @@
     <div
       v-if="groupSelectorKeyId !== null && dropdownPosition"
       ref="dropdownRef"
-      class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-64 overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-black/5 duration-200 dark:bg-dark-800 dark:ring-white/10"
+      class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-72 overflow-hidden rounded-2xl bg-[var(--s2-raised)] shadow-[var(--s2-overlay)] duration-200"
       :style="{ top: dropdownPosition.top + 'px', left: dropdownPosition.left + 'px' }"
     >
-      <div class="max-h-64 overflow-y-auto p-1.5">
+      <div class="max-h-64 space-y-0.5 overflow-y-auto p-1.5">
         <!-- Unbind option -->
         <button
           @click="changeGroup(selectedKeyForGroup!, null)"
           :class="[
-            'flex w-full items-center rounded-lg px-3 py-2 text-sm transition-colors',
+            'flex w-full items-center rounded-xl px-3 py-2 text-xs font-medium transition-colors',
             !selectedKeyForGroup?.group_id
-              ? 'bg-primary-50 dark:bg-primary-900/20'
-              : 'hover:bg-gray-100 dark:hover:bg-dark-700'
+              ? 'bg-[var(--s2-accent-soft)] text-[var(--s2-accent)]'
+              : 'text-[var(--s2-ink-2)] hover:bg-[var(--s2-fill)]'
           ]"
         >
-          <span class="text-gray-500 italic">{{ t('admin.users.none') }}</span>
+          <span class="italic">{{ t('admin.users.none') }}</span>
           <svg
             v-if="!selectedKeyForGroup?.group_id"
-            class="ml-auto h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400"
-            fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"
+            class="ml-auto h-4 w-4 shrink-0 text-[var(--s2-accent)]"
+            fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2.2"
           ><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>
         </button>
         <!-- Group options -->
@@ -81,10 +81,10 @@
           :key="group.id"
           @click="changeGroup(selectedKeyForGroup!, group.id)"
           :class="[
-            'flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors',
+            'flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-sm transition-colors',
             selectedKeyForGroup?.group_id === group.id
-              ? 'bg-primary-50 dark:bg-primary-900/20'
-              : 'hover:bg-gray-100 dark:hover:bg-dark-700'
+              ? 'bg-[var(--s2-accent-soft)]'
+              : 'hover:bg-[var(--s2-fill)]'
           ]"
         >
           <GroupOptionItem

@@ -183,7 +183,7 @@
               <button
                 :ref="(el) => setGroupButtonRef(row.id, el)"
                 @click="(row.dedicated_account_id || row.dedicated_pool_mode) ? editKey(row) : openGroupSelector(row)"
-                class="-mx-2 -my-1 flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1 transition-all duration-200 hover:bg-gray-100 dark:hover:bg-dark-700"
+                class="-mx-2 -my-1 inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-2 py-1 transition-all duration-150 hover:bg-[var(--s2-fill)]"
                 :title="(row.dedicated_account_id || row.dedicated_pool_mode) ? t('dedicatedAccounts.keys.clickToEditDedicated') : t('keys.clickToChangeGroup')"
               >
                 <GroupBadge
@@ -198,12 +198,11 @@
                   :peak-end="row.group.peak_end"
                   :peak-rate-multiplier="row.group.peak_rate_multiplier"
                 />
-                <span v-else class="text-sm text-gray-400 dark:text-dark-500">{{
-                  t('keys.noGroup')
-                }}</span>
-                <span class="text-xs text-gray-500 dark:text-gray-400">{{ t('keys.selectGroup') }}</span>
+                <span v-else class="inline-flex items-center gap-1.5 rounded-md bg-[var(--s2-fill)] px-2 py-0.5 text-xs font-medium text-[var(--s2-ink-2)]">
+                  {{ t('keys.selectGroup') }}
+                </span>
                 <svg
-                  class="h-3.5 w-3.5 text-gray-400 opacity-60 transition-opacity group-hover/dropdown:opacity-100"
+                  class="h-3.5 w-3.5 shrink-0 text-[var(--s2-ink-3)] opacity-55 transition-all duration-150 group-hover/dropdown:text-[var(--s2-ink)] group-hover/dropdown:opacity-100"
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"
@@ -1290,7 +1289,7 @@
       <div
         v-if="groupSelectorKeyId !== null && dropdownPosition"
         ref="dropdownRef"
-        class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-max max-w-[calc(100vw-16px)] overflow-hidden rounded-xl bg-white shadow-lg ring-1 ring-black/5 duration-200 sm:min-w-[380px] dark:bg-dark-800 dark:ring-white/10"
+        class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-max max-w-[calc(100vw-16px)] overflow-hidden rounded-2xl bg-[var(--s2-raised)] shadow-[var(--s2-overlay)] duration-200 sm:min-w-[360px]"
         style="pointer-events: auto !important;"
         :style="{
           top: dropdownPosition.top !== undefined ? dropdownPosition.top + 'px' : undefined,
@@ -1299,33 +1298,32 @@
         }"
       >
         <!-- Search box -->
-        <div class="border-b border-gray-100 p-2 dark:border-dark-700">
+        <div class="p-2.5 pb-1.5">
           <div class="relative">
-            <svg class="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+            <svg class="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--s2-ink-3)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
             </svg>
             <input
               v-model="groupSearchQuery"
               type="text"
-              class="w-full rounded-lg border border-gray-200 bg-gray-50 py-1.5 pl-8 pr-3 text-sm text-gray-900 placeholder-gray-400 outline-none focus:border-primary-300 focus:ring-1 focus:ring-primary-300 dark:border-dark-600 dark:bg-dark-700 dark:text-white dark:placeholder-gray-500 dark:focus:border-primary-600 dark:focus:ring-primary-600"
+              class="h-9 w-full rounded-xl border border-transparent bg-[var(--s2-fill)] pl-8 pr-3 text-xs text-[var(--s2-ink)] placeholder-[var(--s2-ink-3)] outline-none transition-all focus:border-[var(--s2-accent)]/35 focus:bg-[var(--s2-selected)] focus:ring-2 focus:ring-[var(--s2-accent)]/15"
               :placeholder="t('keys.searchGroup')"
               @click.stop
             />
           </div>
         </div>
         <!-- Group list -->
-        <div class="max-h-80 overflow-y-auto p-1.5">
+        <div class="max-h-80 space-y-0.5 overflow-y-auto p-1.5 pt-1">
           <button
             v-for="option in filteredGroupOptions"
             :key="option.value ?? 'null'"
             @click="changeGroup(selectedKeyForGroup!, option.value)"
             :class="[
-              'flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-sm transition-colors',
-              'border-b border-gray-100 last:border-0 dark:border-dark-700',
+              'flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left text-sm transition-colors',
               selectedKeyForGroup?.group_id === option.value ||
               (!selectedKeyForGroup?.group_id && option.value === null)
-                ? 'bg-primary-50 dark:bg-primary-900/20'
-                : 'hover:bg-gray-100 dark:hover:bg-dark-700'
+                ? 'bg-[var(--s2-accent-soft)]'
+                : 'hover:bg-[var(--s2-fill)]'
             ]"
             :title="option.description || undefined"
           >
@@ -1347,7 +1345,7 @@
             />
           </button>
           <!-- Empty state when search has no results -->
-          <div v-if="filteredGroupOptions.length === 0" class="py-4 text-center text-sm text-gray-400 dark:text-gray-500">
+          <div v-if="filteredGroupOptions.length === 0" class="py-6 text-center text-xs text-[var(--s2-ink-3)]">
             {{ t('keys.noGroupFound') }}
           </div>
         </div>
@@ -1360,7 +1358,7 @@
         v-if="ccsDropdownKeyId !== null && ccsDropdownPosition"
         ref="ccsDropdownRef"
         role="menu"
-        class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-64 max-w-[calc(100vw-16px)] overflow-hidden rounded-xl bg-white p-1.5 shadow-lg ring-1 ring-black/5 duration-200 dark:bg-dark-800 dark:ring-white/10"
+        class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-64 max-w-[calc(100vw-16px)] overflow-hidden rounded-2xl bg-[var(--s2-raised)] p-1.5 shadow-[var(--s2-overlay)] duration-200"
         style="pointer-events: auto !important;"
         :style="{
           top: ccsDropdownPosition.top !== undefined ? ccsDropdownPosition.top + 'px' : undefined,
@@ -1368,7 +1366,7 @@
           left: ccsDropdownPosition.left + 'px'
         }"
       >
-        <div class="px-2.5 py-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
+        <div class="px-2.5 py-1.5 text-[11px] font-medium text-[var(--s2-ink-3)]">
           {{ t('keys.ccsClientSelect.title') }}
         </div>
         <button
@@ -1377,14 +1375,14 @@
           type="button"
           role="menuitem"
           @click="handleCompositeCcsSelect(option.clientType)"
-          class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-primary-50 dark:hover:bg-primary-900/20"
+          class="group flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-[var(--s2-fill)]"
         >
-          <Icon :name="option.icon" size="sm" class="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400" />
+          <Icon :name="option.icon" size="sm" class="mt-0.5 shrink-0 text-[var(--s2-ink-3)] transition-colors group-hover:text-[var(--s2-accent)]" />
           <div class="min-w-0 flex-1">
-            <div class="text-sm font-medium text-gray-900 dark:text-white">
+            <div class="text-xs font-medium text-[var(--s2-ink)]">
               {{ t(`keys.ccsClientSelect.${option.label}`) }}
             </div>
-            <div class="text-xs text-gray-500 dark:text-gray-400">
+            <div class="mt-0.5 text-[11px] text-[var(--s2-ink-3)]">
               {{ t(`keys.ccsClientSelect.${option.label}Desc`) }}
             </div>
           </div>

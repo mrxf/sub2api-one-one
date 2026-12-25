@@ -1,85 +1,100 @@
 <template>
   <div class="card p-5">
-    <h2 class="mb-3 text-[15px] font-semibold tracking-tight text-[var(--s2-ink)]">
+    <h2 class="mb-2 text-[15px] font-semibold tracking-tight text-[var(--s2-ink)]">
       {{ t('dashboard.quickActions') }}
     </h2>
-    <div class="space-y-2">
-      <button
-        type="button"
-        @click="router.push('/keys')"
-        class="group flex w-full items-center gap-3.5 rounded-xl bg-[var(--s2-surface)] px-3.5 py-3 text-left transition-all hover:bg-[var(--s2-fill)] active:scale-[0.99]"
-      >
-        <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--s2-panel)] text-[var(--s2-accent)] shadow-xs transition-transform group-hover:scale-105">
-          <Icon name="key" size="md" />
-        </div>
-        <div class="min-w-0 flex-1">
-          <p class="text-sm font-medium text-[var(--s2-ink)]">{{ t('dashboard.createApiKey') }}</p>
-          <p class="text-xs text-[var(--s2-ink-3)]">{{ t('dashboard.generateNewKey') }}</p>
-        </div>
-        <Icon
-          name="chevronRight"
-          size="sm"
-          class="text-[var(--s2-ink-3)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--s2-ink)]"
-        />
-      </button>
+    <div class="divide-y divide-[var(--s2-hair)]">
+      <div class="py-1 first:pt-0 last:pb-0">
+        <button
+          type="button"
+          @click="router.push('/keys')"
+          class="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3.5 rounded-xl px-2.5 py-2.5 text-left transition-all duration-150 hover:bg-[var(--s2-surface)] active:scale-[0.995]"
+        >
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--s2-surface)] text-[var(--s2-ink-2)] transition-all duration-150 group-hover:bg-[var(--s2-panel)] group-hover:text-[var(--s2-accent)] group-hover:shadow-[var(--s2-float)]">
+            <Icon name="key" size="sm" />
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-[13.5px] font-medium text-[var(--s2-ink)] transition-colors group-hover:text-[var(--s2-accent)]">
+              {{ t('dashboard.createApiKey') }}
+            </p>
+            <p class="mt-0.5 truncate text-xs text-[var(--s2-ink-3)]">{{ t('dashboard.generateNewKey') }}</p>
+          </div>
+          <Icon
+            name="chevronRight"
+            size="sm"
+            class="shrink-0 text-[var(--s2-ink-3)]/70 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--s2-accent)]"
+          />
+        </button>
+      </div>
 
-      <button
-        type="button"
-        @click="router.push('/usage')"
-        class="group flex w-full items-center gap-3.5 rounded-xl bg-[var(--s2-surface)] px-3.5 py-3 text-left transition-all hover:bg-[var(--s2-fill)] active:scale-[0.99]"
-      >
-        <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--s2-panel)] text-[var(--s2-ai-cyan)] shadow-xs transition-transform group-hover:scale-105">
-          <Icon name="chart" size="md" />
-        </div>
-        <div class="min-w-0 flex-1">
-          <p class="text-sm font-medium text-[var(--s2-ink)]">{{ t('dashboard.viewUsage') }}</p>
-          <p class="text-xs text-[var(--s2-ink-3)]">{{ t('dashboard.checkDetailedLogs') }}</p>
-        </div>
-        <Icon
-          name="chevronRight"
-          size="sm"
-          class="text-[var(--s2-ink-3)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--s2-ink)]"
-        />
-      </button>
+      <div class="py-1 first:pt-0 last:pb-0">
+        <button
+          type="button"
+          @click="router.push('/usage')"
+          class="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3.5 rounded-xl px-2.5 py-2.5 text-left transition-all duration-150 hover:bg-[var(--s2-surface)] active:scale-[0.995]"
+        >
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--s2-surface)] text-[var(--s2-ink-2)] transition-all duration-150 group-hover:bg-[var(--s2-panel)] group-hover:text-[var(--s2-accent)] group-hover:shadow-[var(--s2-float)]">
+            <Icon name="chart" size="sm" />
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-[13.5px] font-medium text-[var(--s2-ink)] transition-colors group-hover:text-[var(--s2-accent)]">
+              {{ t('dashboard.viewUsage') }}
+            </p>
+            <p class="mt-0.5 truncate text-xs text-[var(--s2-ink-3)]">{{ t('dashboard.checkDetailedLogs') }}</p>
+          </div>
+          <Icon
+            name="chevronRight"
+            size="sm"
+            class="shrink-0 text-[var(--s2-ink-3)]/70 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--s2-accent)]"
+          />
+        </button>
+      </div>
 
-      <button
-        v-if="canUseBatchImage"
-        type="button"
-        @click="router.push('/batch-image')"
-        class="group flex w-full items-center gap-3.5 rounded-xl bg-[var(--s2-surface)] px-3.5 py-3 text-left transition-all hover:bg-[var(--s2-fill)] active:scale-[0.99]"
-      >
-        <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--s2-panel)] text-[var(--s2-ai-violet)] shadow-xs transition-transform group-hover:scale-105">
-          <Icon name="sparkles" size="md" />
-        </div>
-        <div class="min-w-0 flex-1">
-          <p class="text-sm font-medium text-[var(--s2-ink)]">{{ t('dashboard.batchImageAgent') }}</p>
-          <p class="text-xs text-[var(--s2-ink-3)]">{{ t('dashboard.batchImageAgentDesc') }}</p>
-        </div>
-        <Icon
-          name="chevronRight"
-          size="sm"
-          class="text-[var(--s2-ink-3)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--s2-ink)]"
-        />
-      </button>
+      <div v-if="canUseBatchImage" class="py-1 first:pt-0 last:pb-0">
+        <button
+          type="button"
+          @click="router.push('/batch-image')"
+          class="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3.5 rounded-xl px-2.5 py-2.5 text-left transition-all duration-150 hover:bg-[var(--s2-surface)] active:scale-[0.995]"
+        >
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--s2-surface)] text-[var(--s2-ink-2)] transition-all duration-150 group-hover:bg-[var(--s2-panel)] group-hover:text-[var(--s2-accent)] group-hover:shadow-[var(--s2-float)]">
+            <Icon name="sparkles" size="sm" />
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-[13.5px] font-medium text-[var(--s2-ink)] transition-colors group-hover:text-[var(--s2-accent)]">
+              {{ t('dashboard.batchImageAgent') }}
+            </p>
+            <p class="mt-0.5 truncate text-xs text-[var(--s2-ink-3)]">{{ t('dashboard.batchImageAgentDesc') }}</p>
+          </div>
+          <Icon
+            name="chevronRight"
+            size="sm"
+            class="shrink-0 text-[var(--s2-ink-3)]/70 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--s2-accent)]"
+          />
+        </button>
+      </div>
 
-      <button
-        type="button"
-        @click="router.push('/redeem')"
-        class="group flex w-full items-center gap-3.5 rounded-xl bg-[var(--s2-surface)] px-3.5 py-3 text-left transition-all hover:bg-[var(--s2-fill)] active:scale-[0.99]"
-      >
-        <div class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--s2-panel)] text-[var(--s2-ink-2)] shadow-xs transition-transform group-hover:scale-105">
-          <Icon name="gift" size="md" />
-        </div>
-        <div class="min-w-0 flex-1">
-          <p class="text-sm font-medium text-[var(--s2-ink)]">{{ t('dashboard.redeemCode') }}</p>
-          <p class="text-xs text-[var(--s2-ink-3)]">{{ t('dashboard.addBalanceWithCode') }}</p>
-        </div>
-        <Icon
-          name="chevronRight"
-          size="sm"
-          class="text-[var(--s2-ink-3)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--s2-ink)]"
-        />
-      </button>
+      <div class="py-1 first:pt-0 last:pb-0">
+        <button
+          type="button"
+          @click="router.push('/redeem')"
+          class="group -mx-2 flex w-[calc(100%+1rem)] items-center gap-3.5 rounded-xl px-2.5 py-2.5 text-left transition-all duration-150 hover:bg-[var(--s2-surface)] active:scale-[0.995]"
+        >
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--s2-surface)] text-[var(--s2-ink-2)] transition-all duration-150 group-hover:bg-[var(--s2-panel)] group-hover:text-[var(--s2-accent)] group-hover:shadow-[var(--s2-float)]">
+            <Icon name="gift" size="sm" />
+          </div>
+          <div class="min-w-0 flex-1">
+            <p class="text-[13.5px] font-medium text-[var(--s2-ink)] transition-colors group-hover:text-[var(--s2-accent)]">
+              {{ t('dashboard.redeemCode') }}
+            </p>
+            <p class="mt-0.5 truncate text-xs text-[var(--s2-ink-3)]">{{ t('dashboard.addBalanceWithCode') }}</p>
+          </div>
+          <Icon
+            name="chevronRight"
+            size="sm"
+            class="shrink-0 text-[var(--s2-ink-3)]/70 transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-[var(--s2-accent)]"
+          />
+        </button>
+      </div>
     </div>
   </div>
 </template>

@@ -5,7 +5,7 @@
       class="flex min-w-0 flex-1 flex-col items-start"
       :title="description || undefined"
     >
-      <!-- Row 1: platform badge (name bold) -->
+      <!-- Row 1: platform icon + clean neutral ink group name -->
       <GroupBadge
         :name="name"
         :platform="platform"
@@ -13,23 +13,25 @@
         :show-rate="false"
         class="groupOptionItemBadge"
       />
-      <!-- Row 2: description with top spacing -->
+      <!-- Row 2: description with clean muted spacing -->
       <span
         v-if="description"
-        class="mt-1.5 w-full whitespace-pre-line [overflow-wrap:anywhere] text-left text-xs leading-relaxed text-gray-500 dark:text-gray-400 line-clamp-3"
+        class="mt-1 w-full whitespace-pre-line [overflow-wrap:anywhere] text-left text-xs leading-relaxed text-[var(--s2-ink-3)] line-clamp-3"
       >
         {{ description }}
       </span>
     </div>
 
-    <!-- Right: rate pill + checkmark (vertically centered to first row) -->
+    <!-- Right: restrained neutral rate chip + checkmark -->
     <div class="flex shrink-0 items-center gap-2 pt-0.5">
       <div class="flex shrink-0 flex-col items-end gap-1">
-        <!-- Rate pill (platform color) -->
-        <span v-if="rateMultiplier !== undefined" :class="['inline-flex items-center whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold', ratePillClass]">
+        <span
+          v-if="rateMultiplier !== undefined"
+          class="inline-flex items-center whitespace-nowrap rounded-full bg-[var(--s2-fill)] px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-[var(--s2-ink-2)]"
+        >
           <template v-if="hasCustomRate">
             <span class="mr-1 line-through opacity-50">{{ rateMultiplier }}x</span>
-            <span class="font-bold">{{ userRateMultiplier }}x</span>
+            <span class="font-semibold text-[var(--s2-accent)]">{{ userRateMultiplier }}x</span>
           </template>
           <template v-else>
             {{ rateMultiplier }}x {{ t('admin.groups.rateLabel') }}
@@ -37,7 +39,7 @@
         </span>
         <span
           v-if="hasPeakRate"
-          class="inline-flex items-center whitespace-nowrap rounded-full bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-700 dark:bg-amber-900/20 dark:text-amber-300"
+          class="inline-flex items-center whitespace-nowrap rounded-full bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] font-medium tabular-nums text-amber-600 dark:text-amber-400"
           :title="peakRateTitle"
         >
           {{ peakRateText }}
@@ -46,11 +48,11 @@
       <!-- Checkmark -->
       <svg
         v-if="showCheckmark && selected"
-        class="h-4 w-4 shrink-0 text-primary-600 dark:text-primary-400"
+        class="h-4 w-4 shrink-0 text-[var(--s2-accent)]"
         fill="none"
         stroke="currentColor"
         viewBox="0 0 24 24"
-        stroke-width="2"
+        stroke-width="2.2"
       >
         <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
       </svg>
@@ -122,27 +124,21 @@ const peakRateText = computed(() => {
 const peakRateTitle = computed(() => {
   return t('common.peakRateTooltip', { window: peakRateText.value })
 })
-
-// Rate pill color matches platform badge color
-const ratePillClass = computed(() => {
-  switch (props.platform) {
-    case 'anthropic':
-      return 'bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400'
-    case 'openai':
-      return 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
-    case 'gemini':
-      return 'bg-sky-50 text-sky-700 dark:bg-sky-900/20 dark:text-sky-400'
-    case 'kiro':
-      return 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400'
-    default: // antigravity and others
-      return 'bg-violet-50 text-violet-700 dark:bg-violet-900/20 dark:text-violet-400'
-  }
-})
 </script>
 
 <style scoped>
-/* Bold the group name inside GroupBadge when used in dropdown option */
+/* Render GroupBadge as a clean borderless platform-icon + ink label inside dropdown menus */
+.groupOptionItemBadge {
+  background: transparent !important;
+  border-color: transparent !important;
+  padding: 0 !important;
+  color: var(--s2-ink) !important;
+  font-size: 13px !important;
+  line-height: 1.35 !important;
+  gap: 8px !important;
+}
 .groupOptionItemBadge :deep(span.truncate) {
-  font-weight: 600;
+  font-weight: 500;
+  color: var(--s2-ink);
 }
 </style>
