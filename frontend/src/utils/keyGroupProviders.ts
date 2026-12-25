@@ -1,8 +1,9 @@
 import type { GroupPlatform } from '@/types'
 
-export type KeyGroupProvider = 'anthropic' | 'openai' | 'domestic' | 'other'
+export type KeyGroupProvider = 'anthropic' | 'openai' | 'composite' | 'domestic' | 'other'
 
-export const KEY_GROUP_PROVIDERS = ['anthropic', 'openai', 'domestic', 'other'] as const
+// Temporarily hide 'domestic' while keeping its mapping intact for easy restoration.
+export const KEY_GROUP_PROVIDERS = ['anthropic', 'openai', 'composite', 'other'] as const
 
 // Classify by the configured upstream platform, never by a group's display name.
 const PROVIDER_BY_PLATFORM: Record<GroupPlatform, KeyGroupProvider> = {
@@ -16,7 +17,7 @@ const PROVIDER_BY_PLATFORM: Record<GroupPlatform, KeyGroupProvider> = {
   grok: 'other',
   antigravity: 'other',
   kiro: 'other',
-  composite: 'other',
+  composite: 'composite',
   opencode_go: 'other',
   typesafe: 'other',
   command_code: 'other',
@@ -32,6 +33,7 @@ export function getKeyGroupProvider(platform: GroupPlatform): KeyGroupProvider {
 export const KEY_GROUP_PROVIDER_ICONS: Record<KeyGroupProvider, GroupPlatform[]> = {
   anthropic: ['anthropic'],
   openai: ['openai'],
+  composite: ['composite'],
   domestic: ['deepseek', 'kimi'],
   other: ['gemini', 'grok']
 }

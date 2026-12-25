@@ -120,14 +120,16 @@ export default {
     providers: {
       anthropic: 'Anthropic',
       openai: 'OpenAI',
+      composite: 'Membership',
       domestic: 'Chinese AI',
       other: 'Other'
     },
     providerHints: {
       anthropic: 'Choose an available Anthropic / Claude group',
       openai: 'Choose an available OpenAI / GPT group',
+      composite: 'Includes all-in-one membership groups',
       domestic: 'Includes DeepSeek, Kimi, Zhipu GLM and MiniMax',
-      other: 'Includes Gemini, Grok, Antigravity, OpenCode and mixed groups'
+      other: 'Includes Gemini, Grok, Antigravity, OpenCode and other groups'
     },
     selectGroup: 'Select a group',
     statusLabel: 'Status',

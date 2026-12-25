@@ -348,6 +348,63 @@ describe('user KeysView column settings', () => {
   })
 
   it.each([
+    { choice: 'claudeCode', app: 'claude', webSocket: undefined },
+    { choice: 'codexHttp', app: 'codex', webSocket: false },
+    { choice: 'codexWebSocket', app: 'codex', webSocket: true },
+    { choice: 'geminiCli', app: 'gemini', webSocket: undefined },
+  ])('imports a composite key to CC Switch from the dropdown after choosing $choice', async ({ choice, app, webSocket }) => {
+    listKeys.mockResolvedValueOnce({
+      items: [{ ...createApiKey(), group_id: 1, group: { id: 1, name: 'Pro VIP', platform: 'composite' } }],
+      total: 1,
+      page: 1,
+      page_size: 20,
+      pages: 1,
+    })
+    const wrapper = await mountView()
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+
+    try {
+      const importButton = getButtonByText(wrapper, 'keys.importToCcSwitch')
+      await importButton.trigger('click')
+      expect(wrapper.find('[role="dialog"]').exists()).toBe(false)
+      expect(wrapper.find('[role="menu"]').exists()).toBe(true)
+
+      // Clicking trigger again toggles the dropdown closed without importing
+      await importButton.trigger('click')
+      expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+      expect(open).not.toHaveBeenCalled()
+
+      // Re-open and pick the client option
+      await importButton.trigger('click')
+      const menuItems = wrapper.findAll('[role="menuitem"]')
+      expect(menuItems).toHaveLength(4)
+      const targetItem = menuItems.find((item) => item.text().includes(`keys.ccsClientSelect.${choice}`))
+      expect(targetItem).toBeDefined()
+      await targetItem!.trigger('click')
+
+      expect(wrapper.find('[role="menu"]').exists()).toBe(false)
+      expect(open).toHaveBeenCalledTimes(1)
+      expect(open).toHaveBeenCalledWith(expect.stringMatching(/^ccswitch:\/\/v1\/import\?/), '_self')
+      const params = new URL(open.mock.calls[0][0] as string).searchParams
+      expect(params.get('app')).toBe(app)
+      expect(params.get('endpoint')).toBe(window.location.origin)
+
+      if (webSocket === undefined) {
+        expect(params.has('config')).toBe(false)
+      } else {
+        const { config } = JSON.parse(atob(params.get('config') || '')) as { config: string }
+        const [, provider] = config.split('[model_providers.sub2api]\n')
+        expect(provider).toContain(`\nsupports_websockets = ${webSocket}\n`)
+        expect(provider).toContain(`base_url = "${window.location.origin}"`)
+        expect(provider).toContain('experimental_bearer_token = "sk-test-key"')
+      }
+    } finally {
+      open.mockRestore()
+      wrapper.unmount()
+    }
+  })
+
+  it.each([
     { initialStatus: 'quota_exhausted', status: 'active', formStatus: 'active' },
     { initialStatus: 'inactive', status: 'inactive', formStatus: 'inactive' },
     { initialStatus: 'active', status: 'active', formStatus: 'inactive' },
@@ -636,13 +693,14 @@ describe('user KeysView column settings', () => {
     it('classifies all configured platforms and retains the complete table filter', async () => {
       const wrapper = await openCreate()
       expect(wrapper.findAll('input[name="key-provider"]')).toHaveLength(4)
+      expect(wrapper.find('input[name="key-provider"][value="domestic"]').exists()).toBe(false)
       expect(optionIds(wrapper)).toEqual([1])
       await chooseProvider(wrapper, 'openai')
       expect(optionIds(wrapper)).toEqual([2])
-      await chooseProvider(wrapper, 'domestic')
-      expect(optionIds(wrapper)).toEqual([3, 4, 5, 6])
+      await chooseProvider(wrapper, 'composite')
+      expect(optionIds(wrapper)).toEqual([10])
       await chooseProvider(wrapper, 'other')
-      expect(optionIds(wrapper)).toEqual([7, 8, 9, 10, 11, 12])
+      expect(optionIds(wrapper)).toEqual([7, 8, 9, 11, 12])
       expect(wrapper.findAllComponents({ name: 'Select' })[0].props('options')).toHaveLength(14)
     })
 
@@ -650,26 +708,26 @@ describe('user KeysView column settings', () => {
       const wrapper = await openCreate()
       await wrapper.get('[data-tour="key-form-name"]').setValue('My key')
       await groupSelect(wrapper).vm.$emit('update:modelValue', 1)
-      await chooseProvider(wrapper, 'domestic')
+      await chooseProvider(wrapper, 'composite')
       expect(groupSelect(wrapper).props('modelValue')).toBeNull()
       await wrapper.get('#key-form').trigger('submit')
       expect(keysAPI.create).not.toHaveBeenCalled()
       expect(showError).toHaveBeenCalledWith('keys.groupRequired')
 
-      await groupSelect(wrapper).vm.$emit('update:modelValue', 5)
-      vi.mocked(keysAPI.create).mockResolvedValue({ ...createApiKey(), group_id: 5 })
+      await groupSelect(wrapper).vm.$emit('update:modelValue', 10)
+      vi.mocked(keysAPI.create).mockResolvedValue({ ...createApiKey(), group_id: 10 })
       await wrapper.get('#key-form').trigger('submit')
       await flushPromises()
       expect(keysAPI.create).toHaveBeenCalledOnce()
-      expect(vi.mocked(keysAPI.create).mock.calls[0].slice(0, 2)).toEqual(['My key', 5])
+      expect(vi.mocked(keysAPI.create).mock.calls[0].slice(0, 2)).toEqual(['My key', 10])
     })
 
     it('defaults to a provider with available groups and disables empty categories', async () => {
-      getAvailableGroups.mockResolvedValue([availableGroups[5]])
+      getAvailableGroups.mockResolvedValue([availableGroups[9]])
       const wrapper = await openCreate()
-      expect(wrapper.get<HTMLInputElement>('input[value="domestic"]').element.checked).toBe(true)
+      expect(wrapper.get<HTMLInputElement>('input[value="composite"]').element.checked).toBe(true)
       expect(wrapper.get<HTMLInputElement>('input[value="anthropic"]').element.disabled).toBe(true)
-      expect(optionIds(wrapper)).toEqual([6])
+      expect(optionIds(wrapper)).toEqual([10])
     })
 
     it('shows the empty state when no groups are available', async () => {
@@ -692,8 +750,8 @@ describe('user KeysView column settings', () => {
 
     it('resets provider and group when reopening create, and preserves edit options', async () => {
       const wrapper = await openCreate()
-      await chooseProvider(wrapper, 'domestic')
-      await groupSelect(wrapper).vm.$emit('update:modelValue', 5)
+      await chooseProvider(wrapper, 'composite')
+      await groupSelect(wrapper).vm.$emit('update:modelValue', 10)
       await wrapper.get('[data-test="close-dialog"]').trigger('click')
       await wrapper.get('[data-tour="keys-create-btn"]').trigger('click')
       expect(optionIds(wrapper)).toEqual([1])

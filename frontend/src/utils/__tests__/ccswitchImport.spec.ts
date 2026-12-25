@@ -130,6 +130,33 @@ describe('ccswitchImport utils', () => {
     expect(params.has('model')).toBe(false)
     expect(params.has('config')).toBe(false)
   })
+
+  it.each([
+    { clientType: 'claude' as const, app: 'claude', hasModel: false, webSocket: undefined },
+    { clientType: 'gemini' as const, app: 'gemini', hasModel: false, webSocket: undefined },
+    { clientType: 'codex-http' as const, app: 'codex', hasModel: true, webSocket: false },
+    { clientType: 'codex-websocket' as const, app: 'codex', hasModel: true, webSocket: true }
+  ])('resolves composite imports for clientType $clientType', ({ clientType, app, hasModel, webSocket }) => {
+    const params = paramsFromDeeplink(
+      buildCcSwitchImportDeeplink({
+        ...baseInput,
+        platform: 'composite',
+        clientType
+      })
+    )
+
+    expect(params.get('app')).toBe(app)
+    expect(params.get('endpoint')).toBe(baseInput.baseUrl)
+    if (hasModel) {
+      expect(params.get('model')).toBe(OPENAI_CC_SWITCH_CODEX_MODEL)
+      const payload = JSON.parse(atob(params.get('config') || '')) as { config: string }
+      expect(payload.config).toContain(`supports_websockets = ${webSocket}\n`)
+      expect(payload.config).toContain(`base_url = "${baseInput.baseUrl}"`)
+    } else {
+      expect(params.has('model')).toBe(false)
+      expect(params.has('config')).toBe(false)
+    }
+  })
 })
 
 describe('CC Switch usage script', () => {

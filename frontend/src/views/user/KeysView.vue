@@ -438,11 +438,26 @@
               <!-- Import to CC Switch Button -->
               <button
                 v-if="!publicSettings?.hide_ccs_import_button"
-                @click="importToCcswitch(row)"
-                class="flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400"
+                :ref="(el) => setCcsButtonRef(row.id, el)"
+                @click.stop="importToCcswitch(row)"
+                :aria-haspopup="row.group?.platform === 'composite' ? 'menu' : undefined"
+                :aria-expanded="row.group?.platform === 'composite' ? ccsDropdownKeyId === row.id : undefined"
+                :class="[
+                  'flex flex-col items-center gap-0.5 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-blue-50 hover:text-blue-600 dark:hover:bg-blue-900/20 dark:hover:text-blue-400',
+                  row.group?.platform === 'composite' ? 'ccs-dropdown-trigger' : '',
+                  ccsDropdownKeyId === row.id ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/20 dark:text-blue-400' : ''
+                ]"
               >
                 <Icon name="upload" size="sm" />
-                <span class="text-xs">{{ t('keys.importToCcSwitch') }}</span>
+                <span class="inline-flex items-center gap-0.5 text-xs">
+                  {{ t('keys.importToCcSwitch') }}
+                  <Icon
+                    v-if="row.group?.platform === 'composite'"
+                    name="chevronDown"
+                    size="xs"
+                    :class="['transition-transform duration-150', ccsDropdownKeyId === row.id ? 'rotate-180' : '']"
+                  />
+                </span>
               </button>
               <!-- Toggle Status Button -->
               <button
@@ -1338,6 +1353,44 @@
         </div>
       </div>
     </Teleport>
+
+    <!-- Composite CC Switch Client Dropdown (Teleported to body to avoid overflow clipping) -->
+    <Teleport to="body">
+      <div
+        v-if="ccsDropdownKeyId !== null && ccsDropdownPosition"
+        ref="ccsDropdownRef"
+        role="menu"
+        class="animate-in fade-in slide-in-from-top-2 fixed z-[100000020] w-64 max-w-[calc(100vw-16px)] overflow-hidden rounded-xl bg-white p-1.5 shadow-lg ring-1 ring-black/5 duration-200 dark:bg-dark-800 dark:ring-white/10"
+        style="pointer-events: auto !important;"
+        :style="{
+          top: ccsDropdownPosition.top !== undefined ? ccsDropdownPosition.top + 'px' : undefined,
+          bottom: ccsDropdownPosition.bottom !== undefined ? ccsDropdownPosition.bottom + 'px' : undefined,
+          left: ccsDropdownPosition.left + 'px'
+        }"
+      >
+        <div class="px-2.5 py-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
+          {{ t('keys.ccsClientSelect.title') }}
+        </div>
+        <button
+          v-for="option in compositeCcsClientOptions"
+          :key="option.clientType"
+          type="button"
+          role="menuitem"
+          @click="handleCompositeCcsSelect(option.clientType)"
+          class="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-primary-50 dark:hover:bg-primary-900/20"
+        >
+          <Icon :name="option.icon" size="sm" class="mt-0.5 shrink-0 text-gray-500 dark:text-gray-400" />
+          <div class="min-w-0 flex-1">
+            <div class="text-sm font-medium text-gray-900 dark:text-white">
+              {{ t(`keys.ccsClientSelect.${option.label}`) }}
+            </div>
+            <div class="text-xs text-gray-500 dark:text-gray-400">
+              {{ t(`keys.ccsClientSelect.${option.label}Desc`) }}
+            </div>
+          </div>
+        </button>
+      </div>
+    </Teleport>
   </AppLayout>
 </template>
 
@@ -1558,14 +1611,24 @@ const ccsClientOptions = computed(() => selectingCodexTransport.value
       { clientType: 'claude', icon: 'terminal', label: 'claudeCode' },
       { clientType: 'gemini', icon: 'sparkles', label: 'geminiCli' }
     ] as const)
+const compositeCcsClientOptions = [
+  { clientType: 'claude', icon: 'terminal', label: 'claudeCode' },
+  { clientType: 'codex-http', icon: 'terminal', label: 'codexHttp' },
+  { clientType: 'codex-websocket', icon: 'terminal', label: 'codexWebSocket' },
+  { clientType: 'gemini', icon: 'sparkles', label: 'geminiCli' }
+] as const
 const selectedKey = ref<ApiKey | null>(null)
 const copiedKeyId = ref<number | null>(null)
 const groupSelectorKeyId = ref<number | null>(null)
+const ccsDropdownKeyId = ref<number | null>(null)
 const publicSettings = ref<PublicSettings | null>(null)
 const dropdownRef = ref<HTMLElement | null>(null)
+const ccsDropdownRef = ref<HTMLElement | null>(null)
 const columnDropdownRef = ref<HTMLElement | null>(null)
 const dropdownPosition = ref<{ top?: number; bottom?: number; left: number } | null>(null)
+const ccsDropdownPosition = ref<{ top?: number; bottom?: number; left: number } | null>(null)
 const groupButtonRefs = ref<Map<number, HTMLElement>>(new Map())
+const ccsButtonRefs = ref<Map<number, HTMLElement>>(new Map())
 let abortController: AbortController | null = null
 
 // Get the currently selected key for group change
@@ -1574,11 +1637,24 @@ const selectedKeyForGroup = computed(() => {
   return apiKeys.value.find((k) => k.id === groupSelectorKeyId.value) || null
 })
 
+const selectedKeyForCcsDropdown = computed(() => {
+  if (ccsDropdownKeyId.value === null) return null
+  return apiKeys.value.find((k) => k.id === ccsDropdownKeyId.value) || null
+})
+
 const setGroupButtonRef = (keyId: number, el: Element | ComponentPublicInstance | null) => {
   if (el instanceof HTMLElement) {
     groupButtonRefs.value.set(keyId, el)
   } else {
     groupButtonRefs.value.delete(keyId)
+  }
+}
+
+const setCcsButtonRef = (keyId: number, el: Element | ComponentPublicInstance | null) => {
+  if (el instanceof HTMLElement) {
+    ccsButtonRefs.value.set(keyId, el)
+  } else {
+    ccsButtonRefs.value.delete(keyId)
   }
 }
 
@@ -1974,6 +2050,7 @@ const toggleKeyStatus = async (key: ApiKey) => {
 }
 
 const openGroupSelector = (key: ApiKey) => {
+  closeCcsDropdown()
   if (groupSelectorKeyId.value === key.id) {
     groupSelectorKeyId.value = null
     dropdownPosition.value = null
@@ -2027,6 +2104,9 @@ const closeGroupSelector = (event: MouseEvent) => {
   if (!target.closest('.group\\/dropdown') && !dropdownRef.value?.contains(target)) {
     groupSelectorKeyId.value = null
     dropdownPosition.value = null
+  }
+  if (!target.closest('.ccs-dropdown-trigger') && !ccsDropdownRef.value?.contains(target)) {
+    closeCcsDropdown()
   }
   if (columnDropdownRef.value && !columnDropdownRef.value.contains(target)) {
     showColumnDropdown.value = false
@@ -2280,8 +2360,61 @@ const resetRateLimitUsage = async () => {
   }
 }
 
+const openCcsDropdown = (key: ApiKey) => {
+  groupSelectorKeyId.value = null
+  dropdownPosition.value = null
+
+  if (ccsDropdownKeyId.value === key.id) {
+    closeCcsDropdown()
+    return
+  }
+
+  const buttonEl = ccsButtonRefs.value.get(key.id)
+  if (buttonEl) {
+    const rect = buttonEl.getBoundingClientRect()
+    const dropdownEstHeight = 260
+    const dropdownEstWidth = Math.min(256, window.innerWidth - 16)
+    const spaceBelow = window.innerHeight - rect.bottom
+    const spaceAbove = rect.top
+    const left = Math.max(8, Math.min(rect.right - dropdownEstWidth, window.innerWidth - dropdownEstWidth - 8))
+
+    if (spaceBelow < dropdownEstHeight && spaceAbove > spaceBelow) {
+      ccsDropdownPosition.value = {
+        bottom: window.innerHeight - rect.top + 4,
+        left
+      }
+    } else {
+      ccsDropdownPosition.value = {
+        top: rect.bottom + 4,
+        left
+      }
+    }
+  } else {
+    ccsDropdownPosition.value = { top: 0, left: 8 }
+  }
+  ccsDropdownKeyId.value = key.id
+}
+
+const closeCcsDropdown = () => {
+  ccsDropdownKeyId.value = null
+  ccsDropdownPosition.value = null
+}
+
+const handleCompositeCcsSelect = (clientType: CcSwitchClientType) => {
+  const row = selectedKeyForCcsDropdown.value
+  closeCcsDropdown()
+  if (row) executeCcsImport(row, clientType)
+}
+
 const importToCcswitch = (row: ApiKey) => {
   const platform = row.group?.platform || 'anthropic'
+
+  if (platform === 'composite') {
+    openCcsDropdown(row)
+    return
+  }
+
+  closeCcsDropdown()
 
   if (platform === 'antigravity' || platform === 'openai') {
     pendingCcsRow.value = row

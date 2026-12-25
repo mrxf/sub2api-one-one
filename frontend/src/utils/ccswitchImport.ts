@@ -85,6 +85,26 @@ export function resolveCcSwitchImportConfig(
         endpoint: withV1Endpoint(baseUrl),
         model: GROK_CC_SWITCH_MODEL
       }
+    case 'composite':
+      switch (clientType) {
+        case 'codex-http':
+        case 'codex-websocket':
+          return {
+            app: 'codex',
+            endpoint: withoutTrailingSlashes(baseUrl),
+            model: OPENAI_CC_SWITCH_CODEX_MODEL
+          }
+        case 'gemini':
+          return {
+            app: 'gemini',
+            endpoint: baseUrl
+          }
+        default:
+          return {
+            app: 'claude',
+            endpoint: baseUrl
+          }
+      }
     default:
       return {
         app: 'claude',
