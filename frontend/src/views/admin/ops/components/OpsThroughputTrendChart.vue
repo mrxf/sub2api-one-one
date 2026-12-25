@@ -10,6 +10,7 @@ import { formatHistoryLabel, sumNumbers } from '../utils/opsFormatters'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import { formatNumber } from '@/utils/format'
+import { useTheme } from '@/composables/useTheme'
 
 ChartJS.register(Title, Tooltip, Legend, LineElement, LinearScale, PointElement, CategoryScale, Filler)
 
@@ -24,6 +25,7 @@ interface Props {
 
 const props = defineProps<Props>()
 const { t } = useI18n()
+const { isDark: isDarkMode } = useTheme()
 const emit = defineEmits<{
   (e: 'selectPlatform', platform: string): void
   (e: 'selectGroup', groupId: number): void
@@ -43,14 +45,13 @@ watch(
   }
 )
 
-const isDarkMode = computed(() => document.documentElement.classList.contains('dark'))
 const colors = computed(() => ({
-  blue: '#3b82f6',
-  blueAlpha: '#3b82f620',
-  green: '#10b981',
-  greenAlpha: '#10b98120',
-  grid: isDarkMode.value ? '#374151' : '#f3f4f6',
-  text: isDarkMode.value ? '#9ca3af' : '#6b7280'
+  blue: isDarkMode.value ? '#7699FB' : '#375EE7',
+  blueAlpha: isDarkMode.value ? 'rgba(118, 153, 251, 0.14)' : 'rgba(55, 94, 231, 0.14)',
+  green: isDarkMode.value ? '#53C89A' : '#1F9B6E',
+  greenAlpha: isDarkMode.value ? 'rgba(83, 200, 154, 0.14)' : 'rgba(31, 155, 110, 0.14)',
+  grid: isDarkMode.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(22, 23, 29, 0.06)',
+  text: isDarkMode.value ? '#9ca0ab' : '#5a606c'
 }))
 
 const totalRequests = computed(() => sumNumbers(props.points.map((p) => p.request_count)))

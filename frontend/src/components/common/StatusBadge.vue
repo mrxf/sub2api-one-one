@@ -1,15 +1,8 @@
 <template>
-  <div class="flex items-center gap-1.5">
-    <span
-      :class="[
-        'inline-block h-2 w-2 rounded-full',
-        variantClass
-      ]"
-    ></span>
-    <span class="text-sm text-gray-700 dark:text-gray-300">
-      {{ label }}
-    </span>
-  </div>
+  <span :class="['s2-status', variantClass]">
+    <span v-if="isNormal" class="s2-status-dot" aria-hidden="true"></span>
+    <span>{{ label }}</span>
+  </span>
 </template>
 
 <script setup lang="ts">
@@ -20,20 +13,69 @@ const props = defineProps<{
   label: string
 }>()
 
+const isNormal = computed(() => props.status === 'active' || props.status === 'success')
+
 const variantClass = computed(() => {
   switch (props.status) {
     case 'active':
     case 'success':
-      return 'bg-green-500'
+      return 'is-positive'
     case 'disabled':
     case 'inactive':
     case 'warning':
-      return 'bg-yellow-500'
+      return 'is-wait'
     case 'error':
     case 'danger':
-      return 'bg-red-500'
+      return 'is-error'
     default:
-      return 'bg-gray-400'
+      return 'is-neutral'
   }
 })
 </script>
+
+<style scoped>
+/* 正常态克制显示文字+柔和微点；需要关注的异常/警告才赋予语义底色胶囊 */
+.s2-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2-six);
+  font: var(--s2-caption);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.s2-status.is-positive {
+  color: var(--s2-body);
+}
+
+.s2-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--s2-pill);
+  background: var(--s2-positive);
+}
+
+.s2-status.is-wait {
+  height: 22px;
+  padding-inline: var(--s2-s2);
+  border-radius: var(--s2-pill);
+  background: var(--s2-wait-surface);
+  color: var(--s2-wait);
+}
+
+.s2-status.is-error {
+  height: 22px;
+  padding-inline: var(--s2-s2);
+  border-radius: var(--s2-pill);
+  background: var(--s2-error-surface);
+  color: var(--s2-error);
+}
+
+.s2-status.is-neutral {
+  height: 22px;
+  padding-inline: var(--s2-s2);
+  border-radius: var(--s2-pill);
+  background: var(--s2-hover);
+  color: var(--s2-sub);
+}
+</style>

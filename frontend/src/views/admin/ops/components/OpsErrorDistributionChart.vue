@@ -7,6 +7,7 @@ import type { OpsErrorDistributionResponse } from '@/api/admin/ops'
 import type { ChartState } from '../types'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import { useTheme } from '@/composables/useTheme'
 
 ChartJS.register(ArcElement, Tooltip, Legend)
 
@@ -20,14 +21,14 @@ const emit = defineEmits<{
   (e: 'openDetails'): void
 }>()
 const { t } = useI18n()
+const { isDark: isDarkMode } = useTheme()
 
-const isDarkMode = computed(() => document.documentElement.classList.contains('dark'))
 const colors = computed(() => ({
-  blue: '#3b82f6',
+  blue: isDarkMode.value ? '#7699FB' : '#375EE7',
   red: '#ef4444',
-  orange: '#f59e0b',
+  orange: '#BA852F',
   gray: '#9ca3af',
-  text: isDarkMode.value ? '#9ca3af' : '#6b7280'
+  text: isDarkMode.value ? '#9ca0ab' : '#5a606c'
 }))
 
 const totalSlaErrors = computed(() =>

@@ -81,23 +81,22 @@ export default {
         mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
       },
       boxShadow: {
-        glass: 'var(--shadow-glass, 0 8px 32px rgba(0, 0, 0, 0.08))',
-        'glass-sm': 'var(--shadow-glass-sm, 0 4px 16px rgba(0, 0, 0, 0.06))',
-        glow: 'var(--shadow-glow, 0 0 20px rgba(20, 184, 166, 0.25))',
-        'glow-lg': 'var(--shadow-glow-lg, 0 0 40px rgba(20, 184, 166, 0.35))',
-        card: 'var(--shadow-card, 0 1px 3px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.06))',
-        'card-hover': 'var(--shadow-card-hover, 0 10px 40px rgba(0, 0, 0, 0.08))',
-        'inner-glow': 'inset 0 1px 0 rgba(255, 255, 255, 0.1)'
+        glass: 'var(--shadow-glass, 0 12px 32px #1c1e301a)',
+        'glass-sm': 'var(--shadow-glass-sm, 0 2px 5px #23254408, 0 7px 24px #2325440b)',
+        glow: 'var(--shadow-glow, 0 4px 18px rgba(55, 94, 231, 0.22))',
+        'glow-lg': 'var(--shadow-glow-lg, 0 10px 32px rgba(55, 94, 231, 0.28))',
+        card: 'var(--shadow-card, 0 2px 5px #23254408, 0 7px 24px #2325440b)',
+        'card-hover': 'var(--shadow-card-hover, 0 4px 12px #2325440e, 0 12px 28px #23254412)',
+        'inner-glow': 'inset 0 1px 0 rgba(255, 255, 255, 0.08)'
       },
       backgroundImage: {
         'gradient-radial': 'radial-gradient(var(--tw-gradient-stops))',
         'gradient-primary':
-          'var(--bg-gradient-primary, linear-gradient(135deg, #14b8a6 0%, #0d9488 100%))',
-        'gradient-dark': 'linear-gradient(135deg, #1e293b 0%, #0f172a 100%)',
+          'var(--bg-gradient-primary, linear-gradient(125deg, #2e50ca, #375ee7 52%, #7363b9))',
+        'gradient-dark': 'linear-gradient(135deg, #1f2128 0%, #14161b 100%)',
         'gradient-glass':
-          'linear-gradient(135deg, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0.05) 100%)',
-        'mesh-gradient':
-          'var(--bg-mesh-gradient, radial-gradient(at 40% 20%, rgba(20, 184, 166, 0.12) 0px, transparent 50%), radial-gradient(at 80% 0%, rgba(6, 182, 212, 0.08) 0px, transparent 50%), radial-gradient(at 0% 50%, rgba(20, 184, 166, 0.08) 0px, transparent 50%))'
+          'linear-gradient(135deg, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0.02) 100%)',
+        'mesh-gradient': 'var(--bg-mesh-gradient, none)'
       },
       animation: {
         'fade-in': 'fadeIn 0.3s ease-out',

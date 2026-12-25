@@ -1,190 +1,331 @@
 <template>
-  <aside
-    class="sidebar"
-    :class="[
-      sidebarCollapsed ? 'w-[72px]' : 'w-64',
-      { '-translate-x-full lg:translate-x-0': !mobileOpen }
-    ]"
+  <!-- Desktop Floating Glass-Slab Left Rail (ArtBuddy-inspired) -->
+  <nav
+    v-if="!appStore.backendModeEnabled || isAdmin"
+    class="s2-rail hidden lg:block"
+    :class="{ open: railHovered }"
+    :aria-label="t('nav.dashboard')"
+    @mouseenter="railHovered = true"
+    @mouseleave="railHovered = false"
+    @focusin="railHovered = true"
+    @focusout="onRailFocusOut"
   >
-    <!-- Logo/Brand -->
-    <div class="sidebar-header" :class="{ 'sidebar-header-collapsed': sidebarCollapsed }">
-      <!-- Custom Logo or Default Logo -->
-      <router-link
-        :to="homePath"
-        class="sidebar-logo flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl shadow-glow transition-opacity hover:opacity-80"
-        @click="handleMenuItemClick(homePath)"
-      >
-        <img v-if="settingsLoaded" :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
-      </router-link>
-      <div class="sidebar-brand" :class="{ 'sidebar-brand-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
-        <router-link
-          :to="homePath"
-          class="sidebar-brand-title text-lg font-bold text-gray-900 transition-colors hover:text-primary-600 dark:text-white dark:hover:text-primary-400"
-          @click="handleMenuItemClick(homePath)"
-        >
-          {{ siteName }}
-        </router-link>
-        <!-- Version Badge -->
-        <VersionBadge :version="siteVersion" />
-      </div>
-    </div>
+    <div class="s2-rail-slab">
+      <div class="s2-rail-light" :style="railIndicatorStyle" aria-hidden="true"></div>
+      <div
+        v-if="activeRailIndex >= 0"
+        class="s2-rail-tile"
+        :class="railMoveDir"
+        :style="railIndicatorStyle"
+        aria-hidden="true"
+      ></div>
 
-    <!-- Navigation -->
-    <nav ref="sidebarNavRef" class="sidebar-nav scrollbar-hide">
-      <!-- Admin View: Admin menu first, then personal menu -->
-      <template v-if="isAdmin">
-        <!-- Admin Section -->
-        <div class="sidebar-section">
-          <template v-for="item in adminNavItems" :key="item.path">
-            <!-- Collapsible group (has children) -->
+      <router-link
+        v-for="(entry, idx) in railEntries"
+        :key="entry.key"
+        :to="entry.to"
+        class="s2-rail-item"
+        :class="{
+          's2-rail-admin': entry.isAdminEntry,
+          hit: hitKey === entry.key
+        }"
+        :style="{ '--i': idx }"
+        :aria-current="idx === activeRailIndex ? 'page' : undefined"
+        :data-tour="entry.key === 'keys' ? 'sidebar-my-keys' : undefined"
+        @click="onRailClick(entry)"
+      >
+        <!-- Animated Duotone Navigation Icons -->
+        <svg v-if="entry.iconType === 'home'" class="i-home" viewBox="0 0 24 24" aria-hidden="true">
+          <g class="n-b">
+            <path class="n-wall" d="M5 10.6 12 5l7 5.6V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" />
+          </g>
+          <path class="n-roof" d="M3 11.2 12 4l9 7.2-1.3 1.6L12 6.6 4.3 12.8z" />
+          <rect class="n-door" x="10" y="14" width="4" height="7" rx="1.2" />
+        </svg>
+
+        <svg v-else-if="entry.iconType === 'keys'" class="i-keys" viewBox="0 0 24 24" aria-hidden="true">
+          <circle class="n-b n-ring" cx="8.5" cy="12" r="4.8" />
+          <circle cx="8.5" cy="12" r="1.8" class="n-scene" />
+          <path class="n-shaft" d="M12.6 10.9h7.9a1.1 1.1 0 0 1 0 2.2h-1.8v2a1 1 0 0 1-2 0v-2h-1.4v1.4a1 1 0 0 1-2 0v-1.4h-.7z" />
+        </svg>
+
+        <svg v-else-if="entry.iconType === 'dedicated'" class="i-shield" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="n-b n-plate" d="M12 3 5 6v5.8c0 4.6 3 8 7 9.2 4-1.2 7-4.6 7-9.2V6l-7-3z" />
+          <path class="n-check" d="m9.2 12.1 2 2 3.8-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+
+        <svg v-else-if="entry.iconType === 'channels'" class="i-signal" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="n-b n-arc-outer" d="M5.2 17.8a9.5 9.5 0 0 1 0-11.6M18.8 6.2a9.5 9.5 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <path class="n-arc-inner" d="M8.4 15.2a5.2 5.2 0 0 1 0-6.4M15.6 8.8a5.2 5.2 0 0 1 0 6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          <circle class="n-core" cx="12" cy="12" r="2.2" />
+        </svg>
+
+        <svg v-else-if="entry.iconType === 'usage'" class="i-bars" viewBox="0 0 24 24" aria-hidden="true">
+          <rect class="n-b n-bar1" x="4" y="13" width="4" height="7" rx="1.5" />
+          <rect class="n-bar2" x="10" y="9" width="4" height="11" rx="1.5" />
+          <rect class="n-b n-bar3" x="16" y="5" width="4" height="15" rx="1.5" />
+        </svg>
+
+        <svg v-else-if="entry.iconType === 'assets'" class="i-wallet" viewBox="0 0 24 24" aria-hidden="true">
+          <rect class="n-b n-back" x="4" y="6" width="16" height="12" rx="3" />
+          <path class="n-front" d="M12 8.2 13.1 11l2.8 1.1-2.8 1.1L12 16l-1.1-2.8-2.8-1.1 2.8-1.1z" />
+        </svg>
+
+        <svg v-else-if="entry.iconType === 'extensions'" class="i-plug" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="n-pins" d="M9 4v4M15 4v4" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+          <path class="n-b n-head" d="M6.5 8h11v3.2a5.5 5.5 0 0 1-11 0z" />
+          <path class="n-cord" d="M12 16.5V20" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+        </svg>
+
+        <svg v-else class="i-gear" viewBox="0 0 24 24" aria-hidden="true">
+          <g class="n-teeth">
+            <path class="n-b" d="M10.2 3.2h3.6l.6 2.3a6.9 6.9 0 0 1 1.7.7l2-1.2 2.5 2.5-1.2 2c.3.5.5 1.1.7 1.7l2.3.6v3.6l-2.3.6a6.9 6.9 0 0 1-.7 1.7l1.2 2-2.5 2.5-2-1.2c-.5.3-1.1.5-1.7.7l-.6 2.3h-3.6l-.6-2.3a6.9 6.9 0 0 1-1.7-.7l-2 1.2-2.5-2.5 1.2-2a6.9 6.9 0 0 1-.7-1.7l-2.3-.6v-3.6l2.3-.6c.2-.6.4-1.2.7-1.7l-1.2-2 2.5-2.5 2 1.2c.5-.3 1.1-.5 1.7-.7z" />
+          </g>
+          <circle class="n-hub n-scene" cx="12" cy="12" r="3.2" />
+        </svg>
+
+        <span class="s2-rail-label">{{ entry.label }}</span>
+      </router-link>
+    </div>
+  </nav>
+
+  <!-- Desktop Borderless Surface Directory (Shown in Admin Console) -->
+  <aside
+    v-if="showAdminDirectory"
+    id="directory"
+    class="s2-directory hidden xl:flex xl:flex-col"
+    :aria-label="t('nav.adminConsole')"
+  >
+    <nav ref="sidebarNavRef" class="sidebar-nav s2-dir-scroll scrollbar-hide">
+      <div class="s2-dir-list">
+        <template v-for="group in adminDirectoryGroups" :key="group.key">
+          <h3 v-if="group.label" class="s2-dir-heading">{{ group.label }}</h3>
+
+          <template v-for="item in group.items" :key="item.path">
             <template v-if="item.children?.length">
               <button
                 type="button"
-                class="sidebar-link mb-1 w-full"
-                :class="{
-                  'sidebar-link-active': isGroupActive(item) && !isGroupExpanded(item),
-                  'sidebar-link-collapsed': sidebarCollapsed
-                }"
-                :title="sidebarCollapsed ? item.label : undefined"
+                class="s2-dir-link s2-dir-group-btn"
+                :class="{ 'is-active': isGroupActive(item) && !isGroupExpanded(item) }"
                 @click="handleGroupClick(item)"
               >
-                <component :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-                <span
-                  class="sidebar-label sidebar-label-flex"
-                  :class="{ 'sidebar-label-collapsed': sidebarCollapsed }"
-                  :aria-hidden="sidebarCollapsed ? 'true' : 'false'"
-                >
-                  <span class="min-w-0 truncate">{{ item.label }}</span>
-                  <ChevronDownIcon
-                    class="h-4 w-4 flex-shrink-0 transition-transform duration-200"
-                    :class="isGroupExpanded(item) ? 'rotate-180' : ''"
-                  />
-                </span>
+                <span class="min-w-0 flex-1 truncate text-left">{{ item.label }}</span>
+                <ChevronDownIcon
+                  class="h-3.5 w-3.5 flex-shrink-0 opacity-60 transition-transform"
+                  :class="isGroupExpanded(item) ? 'rotate-180' : ''"
+                />
               </button>
-              <!-- Children -->
-              <div v-if="!sidebarCollapsed && isGroupExpanded(item)" class="mb-1 ml-4 border-l border-gray-200 pl-2 dark:border-dark-600">
+              <div v-if="isGroupExpanded(item)" class="s2-dir-children">
                 <router-link
                   v-for="child in item.children"
                   :key="child.path"
                   :to="child.path"
-                  class="sidebar-link mb-0.5 py-1.5 text-sm"
-                  :class="{ 'sidebar-link-active': route.path === child.path }"
+                  class="s2-dir-link s2-dir-child"
+                  :aria-current="route.path === child.path ? 'page' : undefined"
                   @click="handleMenuItemClick(child.path)"
                 >
-                  <component :is="child.icon" class="h-4 w-4 flex-shrink-0" />
-                  <span>{{ child.label }}</span>
+                  <span class="truncate">{{ child.label }}</span>
                 </router-link>
               </div>
             </template>
-            <!-- Normal item (no children) -->
+
             <router-link
               v-else
               :to="item.path"
-              class="sidebar-link mb-1"
-              :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
-              :title="sidebarCollapsed ? item.label : undefined"
-              :id="
-                item.path === '/admin/accounts'
-                  ? 'sidebar-channel-manage'
-                  : item.path === '/admin/groups'
-                    ? 'sidebar-group-manage'
-                    : item.path === '/admin/redeem'
-                      ? 'sidebar-wallet'
-                      : undefined
-              "
+              class="s2-dir-link"
+              :aria-current="isActive(item.path) ? 'page' : undefined"
+              :id="resolveTourId(item.path)"
               @click="handleMenuItemClick(item.path)"
             >
-              <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
-              <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-              <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
+              <span v-if="item.iconSvg" class="sidebar-svg-icon h-4 w-4 flex-shrink-0" v-html="sanitizeSvg(item.iconSvg)"></span>
+              <span class="truncate">{{ item.label }}</span>
+            </router-link>
+          </template>
+        </template>
+      </div>
+    </nav>
+  </aside>
+
+  <!-- Mobile / Tablet Slide-Over Drawer (Full navigation & admin directory) -->
+  <transition name="s2-drawer-fade">
+    <div
+      v-if="mobileOpen"
+      class="fixed inset-0 z-40 xl:hidden"
+      style="background: var(--s2-shade); backdrop-filter: blur(4px);"
+      @click="closeMobile"
+    ></div>
+  </transition>
+
+  <aside
+    class="s2-mobile-drawer fixed inset-y-0 left-0 z-50 flex w-72 flex-col xl:hidden"
+    :class="mobileOpen ? 'translate-x-0' : '-translate-x-full'"
+    :aria-hidden="!mobileOpen"
+  >
+    <div class="sidebar-header flex items-center justify-between px-5">
+      <div class="flex min-w-0 items-center gap-2.5">
+        <router-link
+          :to="homePath"
+          class="sidebar-logo flex h-8 w-8 items-center justify-center overflow-hidden rounded-xl"
+          @click="handleMenuItemClick(homePath)"
+        >
+          <img v-if="settingsLoaded" :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
+        </router-link>
+        <div class="sidebar-brand">
+          <router-link
+            :to="homePath"
+            class="sidebar-brand-title text-base font-semibold"
+            style="color: var(--s2-ink);"
+            @click="handleMenuItemClick(homePath)"
+          >
+            {{ siteName }}
+          </router-link>
+          <VersionBadge :version="siteVersion" />
+        </div>
+      </div>
+      <button
+        type="button"
+        class="btn-ghost btn-icon"
+        :aria-label="t('common.close')"
+        @click="closeMobile"
+      >
+        <Icon name="x" size="sm" />
+      </button>
+    </div>
+
+    <nav class="flex-1 overflow-y-auto px-3 py-3 scrollbar-hide">
+      <!-- Admin section -->
+      <template v-if="isAdmin">
+        <div class="mb-5 space-y-1">
+          <div class="px-3 pb-1 text-xs font-medium" style="color: var(--s2-sub);">
+            {{ t('nav.adminConsole') }}
+          </div>
+          <template v-for="item in adminNavItems" :key="item.path">
+            <template v-if="item.children?.length">
+              <button
+                type="button"
+                class="s2-drawer-link w-full"
+                :class="{ 'is-active': isGroupActive(item) && !isGroupExpanded(item) }"
+                @click="handleGroupClick(item)"
+              >
+                <component :is="item.icon" class="h-4 w-4 flex-shrink-0" />
+                <span class="min-w-0 flex-1 truncate text-left">{{ item.label }}</span>
+                <ChevronDownIcon
+                  class="h-4 w-4 flex-shrink-0 transition-transform"
+                  :class="isGroupExpanded(item) ? 'rotate-180' : ''"
+                />
+              </button>
+              <div v-if="isGroupExpanded(item)" class="ml-4 space-y-0.5 pl-2">
+                <router-link
+                  v-for="child in item.children"
+                  :key="child.path"
+                  :to="child.path"
+                  class="s2-drawer-link"
+                  :class="{ 'is-active': route.path === child.path }"
+                  @click="handleMenuItemClick(child.path)"
+                >
+                  <component :is="child.icon" class="h-4 w-4 flex-shrink-0" />
+                  <span class="truncate">{{ child.label }}</span>
+                </router-link>
+              </div>
+            </template>
+            <router-link
+              v-else
+              :to="item.path"
+              class="s2-drawer-link"
+              :class="{ 'is-active': isActive(item.path) }"
+              @click="handleMenuItemClick(item.path)"
+            >
+              <span v-if="item.iconSvg" class="sidebar-svg-icon h-4 w-4 flex-shrink-0" v-html="sanitizeSvg(item.iconSvg)"></span>
+              <component v-else :is="item.icon" class="h-4 w-4 flex-shrink-0" />
+              <span class="truncate">{{ item.label }}</span>
             </router-link>
           </template>
         </div>
 
-        <!-- Personal Section for Admin (hidden in simple mode) -->
-        <div v-if="!authStore.isSimpleMode" class="sidebar-section">
-          <div class="sidebar-section-title" :class="{ 'sidebar-section-title-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">
-            <span class="sidebar-section-title-text" :class="{ 'sidebar-section-title-text-collapsed': sidebarCollapsed }">
-              {{ t('nav.myAccount') }}
-            </span>
+        <div v-if="!authStore.isSimpleMode" class="space-y-1">
+          <div class="px-3 pb-1 text-xs font-medium" style="color: var(--s2-sub);">
+            {{ t('nav.myAccount') }}
           </div>
-
           <router-link
             v-for="item in personalNavItems"
             :key="item.path"
             :to="item.path"
-            class="sidebar-link mb-1"
-            :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
-            :title="sidebarCollapsed ? item.label : undefined"
-            :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
+            class="s2-drawer-link"
+            :class="{ 'is-active': isActive(item.path) }"
             @click="handleMenuItemClick(item.path)"
           >
-            <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
-            <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-            <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
+            <span v-if="item.iconSvg" class="sidebar-svg-icon h-4 w-4 flex-shrink-0" v-html="sanitizeSvg(item.iconSvg)"></span>
+            <component v-else :is="item.icon" class="h-4 w-4 flex-shrink-0" />
+            <span class="truncate">{{ item.label }}</span>
           </router-link>
         </div>
       </template>
 
-      <!-- Regular User View -->
+      <!-- Regular User section -->
       <template v-else-if="!appStore.backendModeEnabled">
-        <div class="sidebar-section">
+        <div class="space-y-1">
           <router-link
             v-for="item in userNavItems"
             :key="item.path"
             :to="item.path"
-            class="sidebar-link mb-1"
-            :class="{ 'sidebar-link-active': isActive(item.path), 'sidebar-link-collapsed': sidebarCollapsed }"
-            :title="sidebarCollapsed ? item.label : undefined"
-            :data-tour="item.path === '/keys' ? 'sidebar-my-keys' : undefined"
+            class="s2-drawer-link"
+            :class="{ 'is-active': isActive(item.path) }"
             @click="handleMenuItemClick(item.path)"
           >
-            <span v-if="item.iconSvg" class="h-5 w-5 flex-shrink-0 sidebar-svg-icon" v-html="sanitizeSvg(item.iconSvg)"></span>
-            <component v-else :is="item.icon" class="h-5 w-5 flex-shrink-0" />
-            <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ item.label }}</span>
+            <span v-if="item.iconSvg" class="sidebar-svg-icon h-4 w-4 flex-shrink-0" v-html="sanitizeSvg(item.iconSvg)"></span>
+            <component v-else :is="item.icon" class="h-4 w-4 flex-shrink-0" />
+            <span class="truncate">{{ item.label }}</span>
           </router-link>
         </div>
       </template>
     </nav>
 
-    <!-- Bottom Section -->
-    <div class="mt-auto border-t border-gray-100 p-3 dark:border-dark-800">
-      <!-- Theme Toggle -->
-      <button
-        @click="toggleTheme"
-        class="sidebar-link mb-2 w-full"
-        :class="{ 'sidebar-link-collapsed': sidebarCollapsed }"
-        :title="sidebarCollapsed ? (isDark ? t('nav.lightMode') : t('nav.darkMode')) : undefined"
-      >
-        <SunIcon v-if="isDark" class="h-5 w-5 flex-shrink-0 text-amber-500" />
-        <MoonIcon v-else class="h-5 w-5 flex-shrink-0" />
-        <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{
-          isDark ? t('nav.lightMode') : t('nav.darkMode')
-        }}</span>
-      </button>
-
-      <!-- Collapse Button -->
-      <button
-        @click="toggleSidebar"
-        class="sidebar-link w-full"
-        :class="{ 'sidebar-link-collapsed': sidebarCollapsed }"
-        :title="sidebarCollapsed ? t('nav.expand') : t('nav.collapse')"
-      >
-        <ChevronDoubleLeftIcon v-if="!sidebarCollapsed" class="h-5 w-5 flex-shrink-0" />
-        <ChevronDoubleRightIcon v-else class="h-5 w-5 flex-shrink-0" />
-        <span class="sidebar-label" :class="{ 'sidebar-label-collapsed': sidebarCollapsed }" :aria-hidden="sidebarCollapsed ? 'true' : 'false'">{{ t('nav.collapse') }}</span>
-      </button>
+    <div class="flex items-center justify-between px-4 py-3" style="border-top: 1px solid var(--s2-hair);">
+      <span class="text-xs font-medium" style="color: var(--s2-sub);">{{ t('nav.theme') }}</span>
+      <ThemeAppearanceSwitcher compact />
     </div>
   </aside>
 
-  <!-- Mobile Overlay -->
-  <transition name="fade">
-    <div
-      v-if="mobileOpen"
-      class="fixed inset-0 z-30 bg-black/50 lg:hidden"
-      @click="closeMobile"
-    ></div>
-  </transition>
+  <!-- Mobile Bottom Floating Glass Dock -->
+  <nav
+    v-if="!appStore.backendModeEnabled && mobileDockEntries.length > 0"
+    class="s2-mobile-dock lg:hidden"
+    :aria-label="t('nav.dashboard')"
+  >
+    <div class="s2-mobile-dock-slab">
+      <router-link
+        v-for="entry in mobileDockEntries"
+        :key="entry.key"
+        :to="entry.to"
+        class="s2-mobile-dock-item"
+        :aria-current="entry.key === activeRailEntry?.key ? 'page' : undefined"
+        :aria-label="entry.label"
+        :title="entry.label"
+      >
+        <svg v-if="entry.iconType === 'home'" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="n-b" d="M5 10.6 12 5l7 5.6V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" />
+          <path d="M3 11.2 12 4l9 7.2-1.3 1.6L12 6.6 4.3 12.8z" />
+        </svg>
+        <svg v-else-if="entry.iconType === 'keys'" viewBox="0 0 24 24" aria-hidden="true">
+          <circle class="n-b" cx="8.5" cy="12" r="4.8" />
+          <path d="M12.6 10.9h7.9a1.1 1.1 0 0 1 0 2.2h-1.8v2a1 1 0 0 1-2 0v-2h-1.4v1.4a1 1 0 0 1-2 0v-1.4h-.7z" />
+        </svg>
+        <svg v-else-if="entry.iconType === 'dedicated'" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="n-b" d="M12 3 5 6v5.8c0 4.6 3 8 7 9.2 4-1.2 7-4.6 7-9.2V6l-7-3z" />
+          <path d="m9.2 12.1 2 2 3.8-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <svg v-else-if="entry.iconType === 'usage'" viewBox="0 0 24 24" aria-hidden="true">
+          <rect class="n-b" x="4" y="13" width="4" height="7" rx="1.5" />
+          <rect x="10" y="9" width="4" height="11" rx="1.5" />
+          <rect class="n-b" x="16" y="5" width="4" height="15" rx="1.5" />
+        </svg>
+        <svg v-else viewBox="0 0 24 24" aria-hidden="true">
+          <circle class="n-b" cx="12" cy="12" r="4.2" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+        </svg>
+      </router-link>
+    </div>
+  </nav>
 </template>
 
 <script setup lang="ts">
@@ -193,6 +334,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAdminSettingsStore, useAppStore, useAuthStore, useOnboardingStore } from '@/stores'
 import VersionBadge from '@/components/common/VersionBadge.vue'
+import ThemeAppearanceSwitcher from '@/components/common/ThemeAppearanceSwitcher.vue'
 import Icon from '@/components/icons/Icon.vue'
 import { sanitizeSvg } from '@/utils/sanitize'
 import { sanitizeUrl } from '@/utils/url'
@@ -207,22 +349,19 @@ interface NavItem {
   iconSvg?: string
   hideInSimpleMode?: boolean
   children?: NavItem[]
-  /**
-   * When true, the parent item only toggles the expand/collapse state and
-   * does NOT navigate to its `path`. The `path` is purely a stable key.
-   */
   expandOnly?: boolean
-  /**
-   * 可选的功能开关 getter。返回 false 时菜单项被隐藏；返回 undefined/true 时显示。
-   * 宽容策略（undefined → 显示）避免 public settings 未加载完成时菜单闪烁消失。
-   * Getter 里访问的 reactive 来源（store / composable）会被 computed 自动追踪，
-   * 开关切换时菜单自动更新。
-   */
   featureFlag?: () => boolean | undefined
 }
 
-// applyFeatureFlags 递归过滤掉 featureFlag() === false 的节点（含子节点）。
-// 使用 `!== false` 宽容语义：undefined（设置未加载）或 true 都视为显示。
+interface RailEntry {
+  key: string
+  label: string
+  to: string
+  iconType: 'home' | 'keys' | 'dedicated' | 'channels' | 'usage' | 'assets' | 'extensions' | 'admin'
+  matchPaths: string[]
+  isAdminEntry?: boolean
+}
+
 function applyFeatureFlags(items: NavItem[]): NavItem[] {
   const out: NavItem[] = []
   for (const item of items) {
@@ -246,459 +385,58 @@ const onboardingStore = useOnboardingStore()
 const adminSettingsStore = useAdminSettingsStore()
 const { canUseBatchImage, refreshBatchImageAccess } = useBatchImageAccess()
 
-const sidebarCollapsed = computed(() => appStore.sidebarCollapsed)
 const mobileOpen = computed(() => appStore.mobileOpen)
 const isAdmin = computed(() => authStore.isAdmin)
 const sidebarNavRef = ref<HTMLElement | null>(null)
-const isDark = ref(document.documentElement.classList.contains('dark'))
+const railHovered = ref(false)
+const hitKey = ref<string | null>(null)
+const prevRailIndex = ref<number>(-1)
+const railMoveDir = ref<'down' | 'up'>('down')
 
 const homePath = computed(() => (isAdmin.value ? '/admin/dashboard' : '/dashboard'))
+const isAdminRoute = computed(() => route.path.startsWith('/admin'))
+const showAdminDirectory = computed(() => isAdmin.value && isAdminRoute.value)
 
-// Per-group expand/collapse overrides. A group with no entry follows the
-// automatic behavior (expanded while the active route is one of its children);
-// a chevron click records the user's choice, which wins over the automatic
-// state so an active group can still be collapsed manually.
 const groupExpandOverrides = ref<Map<string, boolean>>(new Map())
 
-// Site settings from appStore (cached, no flicker)
 const siteName = computed(() => appStore.siteName)
 const siteLogo = computed(() => sanitizeUrl(appStore.siteLogo || '', { allowRelative: true, allowDataUrl: true }))
 const siteVersion = computed(() => appStore.siteVersion)
 const settingsLoaded = computed(() => appStore.publicSettingsLoaded)
 
-// SVG Icon Components
-const DashboardIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M3.75 6A2.25 2.25 0 016 3.75h2.25A2.25 2.25 0 0110.5 6v2.25a2.25 2.25 0 01-2.25 2.25H6a2.25 2.25 0 01-2.25-2.25V6zM3.75 15.75A2.25 2.25 0 016 13.5h2.25a2.25 2.25 0 012.25 2.25V18a2.25 2.25 0 01-2.25 2.25H6A2.25 2.25 0 013.75 18v-2.25zM13.5 6a2.25 2.25 0 012.25-2.25H18A2.25 2.25 0 0120.25 6v2.25A2.25 2.25 0 0118 10.5h-2.25a2.25 2.25 0 01-2.25-2.25V6zM13.5 15.75a2.25 2.25 0 012.25-2.25H18a2.25 2.25 0 012.25 2.25V18A2.25 2.25 0 0118 20.25h-2.25A2.25 2.25 0 0113.5 18v-2.25z'
-        })
-      ]
-    )
-}
+// Icon render helpers (preserved for drawer & existing nav declarations)
+const DashboardIcon = { render: () => h(Icon, { name: 'grid', size: 'sm' }) }
+const KeyIcon = { render: () => h(Icon, { name: 'key', size: 'sm' }) }
+const DedicatedAccountIcon = { render: () => h(Icon, { name: 'shield', size: 'sm' }) }
+const BatchImageIcon = { render: () => h(Icon, { name: 'sparkles', size: 'sm' }) }
+const ChartIcon = { render: () => h(Icon, { name: 'chart', size: 'sm' }) }
+const GiftIcon = { render: () => h(Icon, { name: 'gift', size: 'sm' }) }
+const UserIcon = { render: () => h(Icon, { name: 'user', size: 'sm' }) }
+const UsersIcon = { render: () => h(Icon, { name: 'users', size: 'sm' }) }
+const FolderIcon = { render: () => h(Icon, { name: 'inbox', size: 'sm' }) }
+const GlobeIcon = { render: () => h(Icon, { name: 'globe', size: 'sm' }) }
+const ServerIcon = { render: () => h(Icon, { name: 'server', size: 'sm' }) }
+const TicketIcon = { render: () => h(Icon, { name: 'gift', size: 'sm' }) }
+const CogIcon = { render: () => h(Icon, { name: 'cog', size: 'sm' }) }
+const CreditCardIcon = { render: () => h(Icon, { name: 'creditCard', size: 'sm' }) }
+const RechargeSubscriptionIcon = { render: () => h(Icon, { name: 'creditCard', size: 'sm' }) }
+const OrderListIcon = { render: () => h(Icon, { name: 'document', size: 'sm' }) }
+const OrderIcon = { render: () => h(Icon, { name: 'document', size: 'sm' }) }
+const BellIcon = { render: () => h(Icon, { name: 'bell', size: 'sm' }) }
+const ChannelIcon = { render: () => h(Icon, { name: 'grid', size: 'sm' }) }
+const PluginIcon = { render: () => h(Icon, { name: 'cube', size: 'sm' }) }
+const SignalIcon = { render: () => h(Icon, { name: 'bolt', size: 'sm' }) }
+const ShieldIcon = { render: () => h(Icon, { name: 'shield', size: 'sm' }) }
+const PriceTagIcon = { render: () => h(Icon, { name: 'dollar', size: 'sm' }) }
+const MCPIcon = { render: () => h(Icon, { name: 'mcp' }) }
+const ChevronDownIcon = { render: () => h(Icon, { name: 'chevronDown', size: 'sm' }) }
 
-const KeyIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z'
-        })
-      ]
-    )
-}
-
-const BatchImageIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.25 2.25 0 00-1.906-1.059H9.554a2.25 2.25 0 00-1.906 1.059l-.821 1.316z'
-        }),
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z'
-        })
-      ]
-    )
-}
-
-const ChartIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z'
-        })
-      ]
-    )
-}
-
-const GiftIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M21 11.25v8.25a1.5 1.5 0 01-1.5 1.5H5.25a1.5 1.5 0 01-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 109.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1114.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125z'
-        })
-      ]
-    )
-}
-
-const UserIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z'
-        })
-      ]
-    )
-}
-
-const UsersIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z'
-        })
-      ]
-    )
-}
-
-const FolderIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z'
-        })
-      ]
-    )
-}
-
-const ChannelIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M6.429 9.75L2.25 12l4.179 2.25m0-4.5l5.571 3 5.571-3m-11.142 0L2.25 7.5 12 2.25l9.75 5.25-4.179 2.25m0 0l4.179 2.25L12 17.25 2.25 12m15.321-2.25l4.179 2.25L12 17.25l-9.75-5.25'
-        })
-      ]
-    )
-}
-
-const CreditCardIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z'
-        })
-      ]
-    )
-}
-
-const RechargeSubscriptionIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'currentColor', viewBox: '0 0 1024 1024' },
-      [
-        h('path', {
-          d: 'M512 992C247.3 992 32 776.7 32 512S247.3 32 512 32s480 215.3 480 480c0 84.4-22.2 167.4-64.2 240-8.9 15.3-28.4 20.6-43.7 11.7-15.3-8.8-20.5-28.4-11.7-43.7 36.4-62.9 55.6-134.8 55.6-208 0-229.4-186.6-416-416-416S96 282.6 96 512s186.6 416 416 416c17.7 0 32 14.3 32 32s-14.3 32-32 32z'
-        }),
-        h('path', {
-          d: 'M640 512H384c-17.7 0-32-14.3-32-32s14.3-32 32-32h256c17.7 0 32 14.3 32 32s-14.3 32-32 32zM640 640H384c-17.7 0-32-14.3-32-32s14.3-32 32-32h256c17.7 0 32 14.3 32 32s-14.3 32-32 32z'
-        }),
-        h('path', {
-          d: 'M512 480c-8.2 0-16.4-3.1-22.6-9.4l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l128 128c12.5 12.5 12.5 32.8 0 45.3-6.3 6.3-14.5 9.4-22.7 9.4z'
-        }),
-        h('path', {
-          d: 'M512 480c-8.2 0-16.4-3.1-22.6-9.4-12.5-12.5-12.5-32.8 0-45.3l128-128c12.5-12.5 32.8-12.5 45.3 0s12.5 32.8 0 45.3l-128 128c-6.3 6.3-14.5 9.4-22.7 9.4z'
-        }),
-        h('path', {
-          d: 'M512 736c-17.7 0-32-14.3-32-32V448c0-17.7 14.3-32 32-32s32 14.3 32 32v256c0 17.7-14.3 32-32 32zM896 992H512c-17.7 0-32-14.3-32-32s14.3-32 32-32h306.8l-73.4-73.4c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l128 128c9.2 9.2 11.9 22.9 6.9 34.9S908.9 992 896 992z'
-        })
-      ]
-    )
-}
-
-const GlobeIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M12 21a9.004 9.004 0 008.716-6.747M12 21a9.004 9.004 0 01-8.716-6.747M12 21c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3m0 18c-2.485 0-4.5-4.03-4.5-9S9.515 3 12 3m0 0a8.997 8.997 0 017.843 4.582M12 3a8.997 8.997 0 00-7.843 4.582m15.686 0A11.953 11.953 0 0112 10.5c-2.998 0-5.74-1.1-7.843-2.918m15.686 0A8.959 8.959 0 0121 12c0 .778-.099 1.533-.284 2.253m0 0A17.919 17.919 0 0112 16.5c-3.162 0-6.133-.815-8.716-2.247m0 0A9.015 9.015 0 013 12c0-1.605.42-3.113 1.157-4.418'
-        })
-      ]
-    )
-}
-
-const ServerIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M5.25 14.25h13.5m-13.5 0a3 3 0 01-3-3m3 3a3 3 0 100 6h13.5a3 3 0 100-6m-16.5-3a3 3 0 013-3h13.5a3 3 0 013 3m-19.5 0a4.5 4.5 0 01.9-2.7L5.737 5.1a3.375 3.375 0 012.7-1.35h7.126c1.062 0 2.062.5 2.7 1.35l2.587 3.45a4.5 4.5 0 01.9 2.7m0 0a3 3 0 01-3 3m0 3h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008zm-3 6h.008v.008h-.008v-.008zm0-6h.008v.008h-.008v-.008z'
-        })
-      ]
-    )
-}
-
-const PluginIcon = {
-  render: () => h(Icon, { name: 'cube' })
-}
-
-const MCPIcon = {
-  render: () => h(Icon, { name: 'mcp' })
-}
-
-const BellIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75V9a6 6 0 10-12 0v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0'
-        })
-      ]
-    )
-}
-
-const TicketIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M16.5 6v.75m0 3v.75m0 3v.75m0 3V18m-9-5.25h5.25M7.5 15h3M3.375 5.25c-.621 0-1.125.504-1.125 1.125v3.026a2.999 2.999 0 010 5.198v3.026c0 .621.504 1.125 1.125 1.125h17.25c.621 0 1.125-.504 1.125-1.125v-3.026a2.999 2.999 0 010-5.198V6.375c0-.621-.504-1.125-1.125-1.125H3.375z'
-        })
-      ]
-    )
-}
-
-const CogIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M9.594 3.94c.09-.542.56-.94 1.11-.94h2.593c.55 0 1.02.398 1.11.94l.213 1.281c.063.374.313.686.645.87.074.04.147.083.22.127.324.196.72.257 1.075.124l1.217-.456a1.125 1.125 0 011.37.49l1.296 2.247a1.125 1.125 0 01-.26 1.431l-1.003.827c-.293.24-.438.613-.431.992a6.759 6.759 0 010 .255c-.007.378.138.75.43.99l1.005.828c.424.35.534.954.26 1.43l-1.298 2.247a1.125 1.125 0 01-1.369.491l-1.217-.456c-.355-.133-.75-.072-1.076.124a6.57 6.57 0 01-.22.128c-.331.183-.581.495-.644.869l-.213 1.28c-.09.543-.56.941-1.11.941h-2.594c-.55 0-1.02-.398-1.11-.94l-.213-1.281c-.062-.374-.312-.686-.644-.87a6.52 6.52 0 01-.22-.127c-.325-.196-.72-.257-1.076-.124l-1.217.456a1.125 1.125 0 01-1.369-.49l-1.297-2.247a1.125 1.125 0 01.26-1.431l1.004-.827c.292-.24.437-.613.43-.992a6.932 6.932 0 010-.255c.007-.378-.138-.75-.43-.99l-1.004-.828a1.125 1.125 0 01-.26-1.43l1.297-2.247a1.125 1.125 0 011.37-.491l1.216.456c.356.133.751.072 1.076-.124.072-.044.146-.087.22-.128.332-.183.582-.495.644-.869l.214-1.281z'
-        }),
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z'
-        })
-      ]
-    )
-}
-
-const SunIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z'
-        })
-      ]
-    )
-}
-
-const MoonIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z'
-        })
-      ]
-    )
-}
-
-const ChevronDoubleLeftIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'm18.75 4.5-7.5 7.5 7.5 7.5m-6-15L5.25 12l7.5 7.5'
-        })
-      ]
-    )
-}
-
-const OrderIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M9 12h3.75M9 15h3.75M9 18h3.75m3 .75H18a2.25 2.25 0 002.25-2.25V6.108c0-1.135-.845-2.098-1.976-2.192a48.424 48.424 0 00-1.123-.08m-5.801 0c-.065.21-.1.433-.1.664 0 .414.336.75.75.75h4.5a.75.75 0 00.75-.75 2.25 2.25 0 00-.1-.664m-5.8 0A2.251 2.251 0 0113.5 2.25H15a2.25 2.25 0 012.15 1.586m-5.8 0c-.376.023-.75.05-1.124.08C9.095 4.01 8.25 4.973 8.25 6.108V8.25m0 0H4.875c-.621 0-1.125.504-1.125 1.125v11.25c0 .621.504 1.125 1.125 1.125h9.75c.621 0 1.125-.504 1.125-1.125V9.375c0-.621-.504-1.125-1.125-1.125H8.25zM6.75 12h.008v.008H6.75V12zm0 3h.008v.008H6.75V15zm0 3h.008v.008H6.75V18z'
-        })
-      ]
-    )
-}
-
-const OrderListIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z'
-        })
-      ]
-    )
-}
-
-const ChevronDoubleRightIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'm5.25 4.5 7.5 7.5-7.5 7.5m6-15 7.5 7.5-7.5 7.5'
-        })
-      ]
-    )
-}
-
-const SignalIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M9.348 14.651a3.75 3.75 0 010-5.303m5.304 0a3.75 3.75 0 010 5.303m-7.425 2.122a6.75 6.75 0 010-9.546m9.546 0a6.75 6.75 0 010 9.546M5.106 18.894c-3.808-3.807-3.808-9.98 0-13.788m13.788 0c3.808 3.807 3.808 9.98 0 13.788M12 12h.008v.008H12V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z'
-        })
-      ]
-    )
-}
-
-const ShieldIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z'
-        })
-      ]
-    )
-}
-
-const PriceTagIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M9.568 3H5.25A2.25 2.25 0 003 5.25v4.318c0 .597.237 1.17.659 1.591l9.581 9.581c.699.699 1.78.872 2.607.33a18.095 18.095 0 005.223-5.223c.542-.827.369-1.908-.33-2.607L11.16 3.66A2.25 2.25 0 009.568 3z'
-        }),
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M6 6h.008v.008H6V6z'
-        })
-      ]
-    )
-}
-
-const ChevronDownIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'm19.5 8.25-7.5 7.5-7.5-7.5'
-        })
-      ]
-    )
-}
-
-// Public-settings flags go through the registry in utils/featureFlags.ts,
-// which handles the opt-in vs opt-out fallback when settings haven't loaded
-// yet. Admin-only flags (not in public settings) stay inline below.
 const flagChannelMonitor = makeSidebarFlag(FeatureFlags.channelMonitor)
 const flagPayment = makeSidebarFlag(FeatureFlags.payment)
 const flagAvailableChannels = makeSidebarFlag(FeatureFlags.availableChannels)
 const flagSubscription = makeSidebarFlag(FeatureFlags.subscription)
+const flagModelPlaza = makeSidebarFlag(FeatureFlags.modelPlaza)
 
-// 购买入口文案随站点计费模式切换：仅充值 → 「充值」，仅订阅 → 「订阅」，否则「充值/订阅」。
 const purchaseNavLabel = computed(() => {
   switch (resolveSiteBillingMode(appStore.cachedPublicSettings)) {
     case 'recharge_only':
@@ -717,25 +455,18 @@ const flagOpsMonitoring = () => adminSettingsStore.opsMonitoringEnabled
 const flagAdminPayment = () => adminSettingsStore.paymentEnabled
 const flagBatchImageAccess = () => canUseBatchImage.value
 
-// buildSelfNavItems 构造用户自己的导航项（用户端主菜单和管理员的"我的账户"子菜单共享这组声明）。
-// withDashboard=true 时包含仪表盘（用户端），false 时不含（管理员的个人区已经有独立仪表盘入口）。
-//
-// 条目顺序：密钥 → 用量 → 可用渠道 → 渠道状态 → 订阅/支付 → 兑换/资料。
-// 可用渠道紧挨渠道状态之上，让用户"先看自己能用什么、再看对应状态"。
-const DedicatedAccountIcon = {
-  render: () =>
-    h(
-      'svg',
-      { fill: 'none', viewBox: '0 0 24 24', stroke: 'currentColor', 'stroke-width': '1.5' },
-      [
-        h('path', {
-          'stroke-linecap': 'round',
-          'stroke-linejoin': 'round',
-          d: 'M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z'
-        })
-      ]
-    )
-}
+const customMenuItemsForUser = computed(() => {
+  const items = appStore.cachedPublicSettings?.custom_menu_items ?? []
+  return items
+    .filter((item) => item.visibility === 'user')
+    .sort((a, b) => a.sort_order - b.sort_order)
+})
+
+const customMenuItemsForAdmin = computed(() => {
+  return adminSettingsStore.customMenuItems
+    .filter((item) => item.visibility === 'admin')
+    .sort((a, b) => a.sort_order - b.sort_order)
+})
 
 function buildSelfNavItems(withDashboard: boolean): NavItem[] {
   const items: NavItem[] = []
@@ -766,35 +497,14 @@ function buildSelfNavItems(withDashboard: boolean): NavItem[] {
   return items
 }
 
-// finalizeNav 合并三重过滤：featureFlag 过滤 + simple 模式过滤。
 function finalizeNav(items: NavItem[]): NavItem[] {
   const visible = applyFeatureFlags(items)
-  return authStore.isSimpleMode ? visible.filter(item => !item.hideInSimpleMode) : visible
+  return authStore.isSimpleMode ? visible.filter((item) => !item.hideInSimpleMode) : visible
 }
 
-// User navigation items (for regular users)
 const userNavItems = computed((): NavItem[] => finalizeNav(buildSelfNavItems(true)))
-
-// Personal navigation items (for admin's "My Account" section, without Dashboard).
-// Admins access 可用渠道 from this section just like regular users — there is no
-// separate admin entry, since the page is purely a user-facing view.
 const personalNavItems = computed((): NavItem[] => finalizeNav(buildSelfNavItems(false)))
 
-// Custom menu items filtered by visibility
-const customMenuItemsForUser = computed(() => {
-  const items = appStore.cachedPublicSettings?.custom_menu_items ?? []
-  return items
-    .filter((item) => item.visibility === 'user')
-    .sort((a, b) => a.sort_order - b.sort_order)
-})
-
-const customMenuItemsForAdmin = computed(() => {
-  return adminSettingsStore.customMenuItems
-    .filter((item) => item.visibility === 'admin')
-    .sort((a, b) => a.sort_order - b.sort_order)
-})
-
-// Admin navigation items
 const adminNavItems = computed((): NavItem[] => {
   const baseItems: NavItem[] = [
     { path: '/admin/dashboard', label: t('nav.dashboard'), icon: DashboardIcon },
@@ -812,7 +522,6 @@ const adminNavItems = computed((): NavItem[] => {
         { path: '/admin/channels/monitor', label: t('nav.channelMonitor'), icon: SignalIcon, featureFlag: flagChannelMonitor },
       ],
     },
-    // 「仅充值」站点连管理端的「订阅管理」入口也一并收起（路由本身不拦截）。
     { path: '/admin/subscriptions', label: t('nav.subscriptions'), icon: CreditCardIcon, hideInSimpleMode: true, featureFlag: flagSubscription },
     { path: '/admin/accounts', label: t('nav.accounts'), icon: GlobeIcon },
     { path: '/admin/plugins', label: t('nav.plugins'), icon: PluginIcon, featureFlag: flagPluginManagement },
@@ -863,9 +572,8 @@ const adminNavItems = computed((): NavItem[] => {
 
   const visible = applyFeatureFlags(baseItems)
 
-  // 简单模式下，在系统设置前插入 API密钥
   if (authStore.isSimpleMode) {
-    const filtered = visible.filter(item => !item.hideInSimpleMode)
+    const filtered = visible.filter((item) => !item.hideInSimpleMode)
     filtered.push({ path: '/keys', label: t('nav.apiKeys'), icon: KeyIcon })
     if (flagMCP()) filtered.push({ path: '/settings/mcp', label: t('mcp.title'), icon: MCPIcon })
     filtered.push({ path: '/admin/settings', label: t('nav.settings'), icon: CogIcon })
@@ -882,14 +590,212 @@ const adminNavItems = computed((): NavItem[] => {
   return visible
 })
 
-function toggleSidebar() {
-  appStore.toggleSidebar()
+// Semantic grouping for Borderless Admin Directory (#directory)
+const adminDirectoryGroups = computed(() => {
+  const byPath = new Map(adminNavItems.value.map((i) => [i.path, i]))
+  const pick = (paths: string[]) => paths.map((p) => byPath.get(p)).filter((x): x is NavItem => Boolean(x))
+  const knownPaths = new Set([
+    '/admin/dashboard',
+    '/admin/ops',
+    '/admin/usage',
+    '/admin/users',
+    '/admin/groups',
+    '/admin/subscriptions',
+    '/admin/accounts',
+    '/admin/channels',
+    '/admin/proxies',
+    '/admin/plugins',
+    '/admin/orders',
+    '/admin/redeem',
+    '/admin/promo-codes',
+    '/admin/affiliates',
+    '/admin/security-audit',
+    '/admin/audit-logs',
+    '/admin/announcements',
+    '/admin/settings',
+    '/keys',
+    '/settings/mcp'
+  ])
+
+  const customItems = adminNavItems.value.filter((i) => !knownPaths.has(i.path))
+  const groups = [
+    { key: 'overview', label: t('nav.dirGroups.overview'), items: pick(['/admin/dashboard', '/admin/ops', '/admin/usage']) },
+    { key: 'users', label: t('nav.dirGroups.users'), items: pick(['/admin/users', '/admin/groups', '/admin/subscriptions']) },
+    { key: 'resources', label: t('nav.dirGroups.resources'), items: pick(['/admin/accounts', '/admin/channels', '/admin/proxies', '/admin/plugins', '/keys', '/settings/mcp']) },
+    { key: 'commerce', label: t('nav.dirGroups.commerce'), items: pick(['/admin/orders', '/admin/redeem', '/admin/promo-codes', '/admin/affiliates']) },
+    { key: 'system', label: t('nav.dirGroups.system'), items: pick(['/admin/security-audit', '/admin/audit-logs', '/admin/announcements', '/admin/settings']) },
+    { key: 'custom', label: t('nav.dirGroups.custom'), items: customItems }
+  ]
+
+  return groups.filter((g) => g.items.length > 0)
+})
+
+// Compact, C-end-friendly Floating Glass-Slab Rail entries (6-7 core entries + Admin entry)
+const railEntries = computed<RailEntry[]>(() => {
+  const entries: RailEntry[] = []
+  const selfItems = isAdmin.value ? personalNavItems.value : userNavItems.value
+  const hasPath = (p: string) => selfItems.some((item) => item.path === p)
+
+  if (!appStore.backendModeEnabled && !(isAdmin.value && authStore.isSimpleMode)) {
+    entries.push({
+      key: 'dashboard',
+      label: t('nav.dashboard'),
+      to: '/dashboard',
+      iconType: 'home',
+      matchPaths: ['/dashboard']
+    })
+
+    if (hasPath('/keys')) {
+      entries.push({
+        key: 'keys',
+        label: t('nav.apiKeys'),
+        to: '/keys',
+        iconType: 'keys',
+        matchPaths: ['/keys']
+      })
+    }
+
+    if (hasPath('/dedicated-accounts')) {
+      entries.push({
+        key: 'dedicated',
+        label: t('nav.dedicatedAccounts'),
+        to: '/dedicated-accounts',
+        iconType: 'dedicated',
+        matchPaths: ['/dedicated-accounts']
+      })
+    }
+
+    // Channels & Models group
+    const channelPaths: string[] = []
+    if (hasPath('/available-channels')) channelPaths.push('/available-channels')
+    if (hasPath('/monitor')) channelPaths.push('/monitor')
+    if (flagModelPlaza() !== false) channelPaths.push('/model-plaza')
+    if (channelPaths.length > 0) {
+      const target = channelPaths[0] === '/model-plaza' ? '/model-plaza?embedded=1' : channelPaths[0]
+      entries.push({
+        key: 'channels',
+        label: channelPaths.length === 1 && channelPaths[0] === '/monitor' ? t('nav.channelStatus') : t('nav.channelsAndModels'),
+        to: target,
+        iconType: 'channels',
+        matchPaths: channelPaths
+      })
+    }
+
+    // Usage & Billing group
+    const usagePaths = ['/usage', '/subscriptions', '/orders'].filter(hasPath)
+    if (usagePaths.length > 0) {
+      entries.push({
+        key: 'usage',
+        label: usagePaths.length === 1 ? t('nav.usage') : t('nav.usageAndBilling'),
+        to: usagePaths[0],
+        iconType: 'usage',
+        matchPaths: usagePaths
+      })
+    }
+
+    // Assets & Benefits group
+    const assetPaths = ['/purchase', '/redeem', '/affiliate'].filter(hasPath)
+    if (assetPaths.length > 0) {
+      entries.push({
+        key: 'assets',
+        label: assetPaths.length === 1 ? purchaseNavLabel.value : t('nav.assetsAndBenefits'),
+        to: assetPaths[0],
+        iconType: 'assets',
+        matchPaths: assetPaths
+      })
+    }
+
+    // Extensions & MCP group
+    const extPaths = [
+      ...['/settings/mcp', '/batch-image'].filter(hasPath),
+      ...customMenuItemsForUser.value.map((c) => `/custom/${c.id}`)
+    ]
+    if (extPaths.length > 0) {
+      entries.push({
+        key: 'extensions',
+        label: extPaths.length === 1 && extPaths[0] === '/settings/mcp' ? t('mcp.title') : t('nav.extensions'),
+        to: extPaths[0],
+        iconType: 'extensions',
+        matchPaths: extPaths
+      })
+    }
+  }
+
+  if (isAdmin.value) {
+    entries.push({
+      key: 'admin',
+      label: t('nav.adminConsole'),
+      to: '/admin/dashboard',
+      iconType: 'admin',
+      matchPaths: ['/admin'],
+      isAdminEntry: true
+    })
+  }
+
+  return entries
+})
+
+const activeRailIndex = computed(() => {
+  const path = route.path
+  return railEntries.value.findIndex((entry) =>
+    entry.matchPaths.some((mp) => path === mp || path.startsWith(mp + '/'))
+  )
+})
+
+const activeRailEntry = computed(() =>
+  activeRailIndex.value >= 0 ? railEntries.value[activeRailIndex.value] : null
+)
+
+watch(activeRailIndex, (next, prev) => {
+  if (prev >= 0 && next >= 0 && next !== prev) {
+    railMoveDir.value = next > prev ? 'down' : 'up'
+  }
+  prevRailIndex.value = next
+})
+
+const railIndicatorStyle = computed(() => {
+  const idx = activeRailIndex.value
+  if (idx < 0) return {}
+  const entries = railEntries.value
+  const hasAdminBefore = entries.slice(0, idx + 1).some((e) => e.isAdminEntry)
+  const adminGap = hasAdminBefore ? 14 : 0
+  const total = entries.length
+  const totalAdminGap = entries.some((e) => e.isAdminEntry) ? 14 : 0
+  const cellStep = 'calc(var(--nav-cell) + var(--s2-half))'
+  return {
+    '--t': `calc(var(--nav-inset) + ${idx} * ${cellStep} + ${adminGap}px)`,
+    '--b': `calc(var(--nav-inset) + ${total - 1 - idx} * ${cellStep} + ${totalAdminGap - adminGap}px)`
+  }
+})
+
+const mobileDockEntries = computed(() => {
+  const preferred = ['dashboard', 'keys', 'dedicated', 'usage', 'admin']
+  const list = preferred
+    .map((k) => railEntries.value.find((e) => e.key === k))
+    .filter((e): e is RailEntry => Boolean(e))
+  return list.slice(0, 5)
+})
+
+function resolveTourId(path: string): string | undefined {
+  if (path === '/admin/accounts') return 'sidebar-channel-manage'
+  if (path === '/admin/groups') return 'sidebar-group-manage'
+  if (path === '/admin/redeem') return 'sidebar-wallet'
+  return undefined
 }
 
-function toggleTheme() {
-  isDark.value = !isDark.value
-  document.documentElement.classList.toggle('dark', isDark.value)
-  localStorage.setItem('theme', isDark.value ? 'dark' : 'light')
+function onRailClick(entry: RailEntry) {
+  hitKey.value = entry.key
+  setTimeout(() => {
+    if (hitKey.value === entry.key) hitKey.value = null
+  }, 450)
+  handleMenuItemClick(entry.to)
+}
+
+function onRailFocusOut(event: FocusEvent) {
+  const current = event.currentTarget as HTMLElement | null
+  if (current && !current.contains(event.relatedTarget as Node | null)) {
+    railHovered.value = false
+  }
 }
 
 function closeMobile() {
@@ -903,7 +809,6 @@ function handleMenuItemClick(itemPath: string) {
     }, 150)
   }
 
-  // Map paths to tour selectors
   const pathToSelector: Record<string, string> = {
     '/admin/groups': '#sidebar-group-manage',
     '/admin/accounts': '#sidebar-channel-manage',
@@ -922,7 +827,7 @@ function isActive(path: string): boolean {
 
 function isGroupActive(item: NavItem): boolean {
   if (!item.children) return false
-  return item.children.some(child => route.path === child.path)
+  return item.children.some((child) => route.path === child.path)
 }
 
 function isGroupExpanded(item: NavItem): boolean {
@@ -935,37 +840,17 @@ function toggleGroup(item: NavItem) {
   groupExpandOverrides.value.set(item.path, !isGroupExpanded(item))
 }
 
-/**
- * Click handler for collapsible parent items.
- * - When sidebar is collapsed: do nothing (children are not visible).
- * - When `expandOnly` is true: only toggle expand state.
- * - Otherwise (default, e.g. /admin/orders): navigate to the parent path
- *   (router-link semantics) and ensure the group is expanded.
- */
 function handleGroupClick(item: NavItem) {
-  if (sidebarCollapsed.value) return
   if (item.expandOnly) {
     toggleGroup(item)
     return
   }
-  // Push to path and ensure expanded
   if (route.path !== item.path) {
     router.push(item.path)
   }
   groupExpandOverrides.value.set(item.path, true)
 }
 
-// Initialize theme
-const savedTheme = localStorage.getItem('theme')
-if (
-  savedTheme === 'dark' ||
-  (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)
-) {
-  isDark.value = true
-  document.documentElement.classList.add('dark')
-}
-
-// Fetch admin settings (for feature-gated nav items like Ops).
 watch(
   isAdmin,
   (v) => {
@@ -981,7 +866,6 @@ onMounted(() => {
   if (isAdmin.value) {
     adminSettingsStore.fetch()
   }
-  // Restore sidebar scroll position after route change re-mounts the component
   if (appStore.sidebarScrollTop > 0 && sidebarNavRef.value) {
     void nextTick(() => {
       if (sidebarNavRef.value) {
@@ -999,34 +883,439 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.sidebar-logo {
-  flex: 0 0 2.25rem;
-  min-width: 2.25rem;
+/* ==========================================================================
+   Floating Glass-Slab Left Rail
+   ========================================================================== */
+.s2-rail {
+  position: fixed;
+  left: var(--nav-edge);
+  top: var(--nav-axis);
+  transform: translateY(-50%);
+  z-index: 35;
 }
 
-.sidebar-header-collapsed {
-  gap: 0;
-  padding-left: 1.125rem;
-  padding-right: 1.125rem;
+.s2-rail-slab {
+  position: relative;
+  display: grid;
+  gap: var(--s2-half);
+  padding: var(--nav-inset);
+  background: var(--slab);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: var(--slab-shadow);
+  border-radius: calc(var(--s2-radius-tool) + var(--nav-inset));
+}
+
+.s2-rail-light {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.s2-rail-light::after {
+  content: '';
+  position: absolute;
+  left: -30%;
+  right: -30%;
+  top: 0;
+  height: calc(var(--nav-cell) * 2.6);
+  transform: translateY(calc(var(--t, 0px) - var(--nav-cell) * 0.8));
+  background: radial-gradient(closest-side, var(--nav-beam), transparent);
+  transition: transform var(--s2-glide) calc(var(--s2-beat) * 2);
+}
+
+.s2-rail-tile {
+  position: absolute;
+  inset: var(--t, 6px) var(--nav-inset) var(--b, 6px);
+  border-radius: var(--s2-radius-tool);
+  background: var(--nav-thumb);
+  box-shadow: var(--nav-thumb-shadow);
+  pointer-events: none;
+}
+
+.s2-rail-tile.down {
+  transition: bottom var(--s2-glide), top var(--s2-glide) calc(var(--s2-beat) * 3);
+}
+
+.s2-rail-tile.up {
+  transition: top var(--s2-glide), bottom var(--s2-glide) calc(var(--s2-beat) * 3);
+}
+
+.s2-rail-item {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--nav-cell);
+  height: var(--nav-cell);
+  border-radius: var(--s2-radius-tool);
+  color: var(--s2-body);
+  text-decoration: none;
+  transition: color var(--s2-tap), background-color var(--s2-tap);
+}
+
+.s2-rail-item:hover {
+  color: var(--s2-ink);
+}
+
+.s2-rail-item:not([aria-current]):hover {
+  background: var(--nav-hover);
+}
+
+.s2-rail-item[aria-current] {
+  color: var(--s2-active);
+}
+
+.s2-rail-admin {
+  margin-top: 14px;
+}
+
+.s2-rail-admin::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -8px;
+  width: 20px;
+  height: 1px;
+  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, var(--s2-ink) 14%, transparent);
+  pointer-events: none;
+}
+
+/* Hover-reveal labels over right-fading masked haze */
+.s2-rail::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -40px auto -40px calc(-1 * var(--nav-edge));
+  width: calc(var(--nav-edge) + 230px);
+  background: var(--nav-haze);
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--s2-out);
+  mask:
+    linear-gradient(90deg, var(--s2-ink) 70%, transparent),
+    linear-gradient(transparent, var(--s2-ink) 14%, var(--s2-ink) 86%, transparent);
+  mask-composite: intersect;
+}
+
+.s2-rail.open::before {
+  opacity: 1;
+  transition: opacity var(--s2-glide);
+}
+
+.s2-rail.open::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 -128px 0 100%;
+}
+
+.s2-rail-label {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  height: calc(100% + var(--s2-half));
+  min-width: 120px;
+  padding-left: calc(var(--nav-inset) + var(--s2-s4));
+  display: flex;
+  align-items: center;
+  font: var(--s2-text);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--s2-sub);
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+  transition: opacity var(--s2-out), transform var(--s2-out), color var(--s2-tap);
+}
+
+.s2-rail.open .s2-rail-label {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+  transition:
+    opacity var(--s2-glide) calc(var(--s2-beat) * var(--i, 0)),
+    transform var(--s2-glide) calc(var(--s2-beat) * var(--i, 0)),
+    color var(--s2-tap);
+}
+
+.s2-rail-item:is(:hover, :focus-visible) .s2-rail-label {
+  color: var(--s2-ink);
+}
+
+.s2-rail-item[aria-current] .s2-rail-label {
+  color: var(--s2-active-text);
+}
+
+/* ==========================================================================
+   Animated Duotone Icons (Prepare on hover, land on click, calm when active)
+   ========================================================================== */
+.s2-rail-item svg {
+  width: var(--nav-glyph);
+  height: var(--nav-glyph);
+  fill: currentColor;
+  overflow: visible;
+  transition: scale var(--s2-pop);
+}
+
+.s2-rail-item:active svg {
+  scale: 0.86;
+}
+
+.s2-rail-item svg * {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: translate var(--s2-pop), rotate var(--s2-pop), scale var(--s2-pop);
+}
+
+.s2-rail-item .n-scene {
+  fill: var(--s2-panel);
+  transition: none;
+}
+
+.s2-rail-item .n-b {
+  opacity: 0.44;
+  transition: opacity var(--s2-tap), color var(--s2-tap);
+}
+
+.s2-rail-item[aria-current] .n-b {
+  opacity: 1;
+  color: color-mix(in srgb, var(--s2-active) 16%, var(--s2-tag-7));
+}
+
+:global(.dark) .s2-rail-item[aria-current] .n-b,
+:global([data-theme='dark']) .s2-rail-item[aria-current] .n-b {
+  color: color-mix(in srgb, var(--s2-active) 50%, var(--s2-tag-7));
+}
+
+/* Home */
+.s2-rail-item .i-home :is(.n-wall, .n-door) { transform-origin: 50% 100%; }
+.s2-rail-item:not([aria-current]):hover .n-roof { translate: 0 -1.8px; }
+.s2-rail-item:not([aria-current]):hover .n-door { scale: 1.12 1.24; }
+.s2-rail-item.hit .n-roof { animation: s2-roof var(--s2-land); }
+@keyframes s2-roof { from { translate: 0 -4px; } }
+
+/* Keys */
+.s2-rail-item:not([aria-current]):hover .n-ring { rotate: -14deg; }
+.s2-rail-item:not([aria-current]):hover .n-shaft { translate: 1.2px 0; }
+.s2-rail-item.hit .n-ring { animation: s2-key-turn var(--s2-land); }
+@keyframes s2-key-turn { from { rotate: -32deg; } }
+
+/* Dedicated Shield */
+.s2-rail-item:not([aria-current]):hover .n-plate { scale: 1.08; }
+.s2-rail-item.hit .n-plate { animation: s2-shield-land var(--s2-land); }
+@keyframes s2-shield-land { from { scale: 0.86; } }
+
+/* Signal */
+.s2-rail-item:not([aria-current]):hover .n-arc-outer { scale: 1.1; }
+.s2-rail-item:not([aria-current]):hover .n-core { scale: 1.18; }
+
+/* Bars */
+.s2-rail-item .i-bars rect { transform-origin: 50% 100%; }
+.s2-rail-item:not([aria-current]):hover .n-bar2 { scale: 1 1.2; }
+.s2-rail-item:not([aria-current]):hover .n-bar3 { scale: 1 1.12; }
+
+/* Wallet / Assets */
+.s2-rail-item:not([aria-current]):hover .n-front { rotate: 18deg; scale: 1.15; }
+
+/* Plug */
+.s2-rail-item:not([aria-current]):hover .n-pins { translate: 0 -1.4px; }
+.s2-rail-item:not([aria-current]):hover :is(.n-head, .n-cord) { translate: 0 1px; }
+
+/* Gear */
+.s2-rail-item .n-teeth,
+.s2-rail-item .n-teeth * { transform-box: view-box; transform-origin: 12px 12px; }
+.s2-rail-item:not([aria-current]):hover .n-teeth { rotate: 22.5deg; }
+.s2-rail-item:not([aria-current]):hover .n-hub { scale: 0.85; }
+.s2-rail-item.hit .n-teeth { animation: s2-gear-turn var(--s2-land); }
+@keyframes s2-gear-turn { from { rotate: -22.5deg; } }
+
+/* ==========================================================================
+   Borderless Admin Surface Directory (#directory)
+   ========================================================================== */
+.s2-directory {
+  position: fixed;
+  z-index: 20;
+  left: calc(var(--nav-line) - var(--dir-bleed));
+  top: var(--nav-top);
+  bottom: 0;
+  width: calc(var(--dir-width) + var(--dir-bleed));
+  padding: var(--s2-s2) 0 var(--s2-s6);
+}
+
+.s2-dir-scroll {
+  padding-inline: 2px;
+}
+
+.s2-dir-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.s2-dir-heading {
+  padding: var(--s2-s4) var(--dir-bleed) var(--s2-s1);
+  font: var(--s2-caption);
+  color: var(--s2-sub);
+}
+
+.s2-dir-heading:first-child {
+  padding-top: var(--s2-s1);
+}
+
+.s2-dir-link {
+  display: flex;
+  align-items: center;
+  gap: var(--s2-s2);
+  height: var(--s2-compact);
+  padding-inline: var(--dir-bleed);
+  border-radius: var(--s2-radius);
+  font: var(--s2-label);
+  color: var(--s2-body);
+  text-decoration: none;
+  cursor: pointer;
+  transition: color var(--s2-tap), background-color var(--s2-tap);
+}
+
+.s2-dir-link:hover {
+  background: var(--s2-fill);
+  color: var(--s2-ink);
+}
+
+.s2-dir-link[aria-current='page'],
+.s2-dir-link.is-active {
+  background: var(--s2-panel);
+  color: var(--s2-active-text);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--s2-ink) 5%, transparent);
+}
+
+:global(.dark) .s2-dir-link[aria-current='page'],
+:global([data-theme='dark']) .s2-dir-link[aria-current='page'],
+:global(.dark) .s2-dir-link.is-active,
+:global([data-theme='dark']) .s2-dir-link.is-active {
+  background: var(--s2-raised);
+  box-shadow: none;
+}
+
+.s2-dir-children {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: var(--s2-s3);
+}
+
+.s2-dir-child {
+  font-size: 12.5px;
+  height: 30px;
+}
+
+/* ==========================================================================
+   Mobile Slide-Over Drawer & Bottom Glass Dock
+   ========================================================================== */
+.s2-mobile-drawer {
+  background: var(--s2-raised);
+  box-shadow: var(--s2-overlay);
+  transition: transform var(--s2-glide);
+}
+
+.s2-drawer-fade-enter-active {
+  transition: opacity var(--s2-tap);
+}
+
+.s2-drawer-fade-leave-active {
+  transition: opacity var(--s2-out);
+}
+
+.s2-drawer-fade-enter-from,
+.s2-drawer-fade-leave-to {
+  opacity: 0;
+}
+
+.s2-drawer-link {
+  display: flex;
+  align-items: center;
+  gap: var(--s2-s3);
+  height: 38px;
+  padding-inline: var(--s2-s3);
+  border-radius: var(--s2-radius);
+  font: var(--s2-label);
+  color: var(--s2-body);
+  text-decoration: none;
+  transition: background-color var(--s2-tap), color var(--s2-tap);
+}
+
+.s2-drawer-link:hover {
+  background: var(--s2-hover);
+  color: var(--s2-ink);
+}
+
+.s2-drawer-link.is-active {
+  background: var(--s2-selected);
+  color: var(--s2-active-text);
+}
+
+.s2-mobile-dock {
+  position: fixed;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 32;
+}
+
+.s2-mobile-dock-slab {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px;
+  border-radius: var(--s2-pill);
+  background: var(--slab);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: var(--slab-shadow);
+}
+
+.s2-mobile-dock-item {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 40px;
+  border-radius: var(--s2-pill);
+  color: var(--s2-body);
+  transition: background-color var(--s2-tap), color var(--s2-tap);
+}
+
+.s2-mobile-dock-item[aria-current='page'] {
+  background: var(--nav-thumb);
+  color: var(--s2-active);
+  box-shadow: var(--nav-thumb-shadow);
+}
+
+.s2-mobile-dock-item svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.s2-mobile-dock-item .n-b {
+  opacity: 0.44;
+}
+
+.s2-mobile-dock-item[aria-current='page'] .n-b {
+  opacity: 1;
+}
+
+/* Preserved contract styles (required by AppSidebar.spec.ts) */
+.sidebar-logo {
+  flex: 0 0 2rem;
+  min-width: 2rem;
 }
 
 .sidebar-brand {
   min-width: 0;
   flex: 1 1 auto;
   white-space: nowrap;
-  transition:
-    max-width 0.22s ease,
-    opacity 0.14s ease,
-    transform 0.14s ease;
-  max-width: 12rem;
-}
-
-.sidebar-brand-collapsed {
-  max-width: 0;
-  overflow: hidden;
-  opacity: 0;
-  transform: translateX(-4px);
-  pointer-events: none;
 }
 
 .sidebar-brand-title {
@@ -1036,93 +1325,16 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
-.sidebar-link-collapsed {
-  gap: 0;
-  padding-left: 0.875rem;
-  padding-right: 0.875rem;
-}
-
-.sidebar-section-title {
-  position: relative;
-  display: flex;
-  align-items: center;
-  min-height: 1.25rem;
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.sidebar-section-title-text {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition:
-    opacity 0.16s ease,
-    transform 0.16s ease;
-}
-
-.sidebar-section-title::after {
-  content: '';
-  position: absolute;
-  left: 0.75rem;
-  right: 0.75rem;
-  top: 50%;
-  height: 1px;
-  background: rgb(229 231 235);
-  opacity: 0;
-  transform: translateY(-50%);
-  transition: opacity 0.18s ease;
-}
-
-.dark .sidebar-section-title::after {
-  background: rgb(55 65 81);
-}
-
-.sidebar-section-title-text-collapsed {
-  opacity: 0;
-  transform: translateX(-4px);
-}
-
-.sidebar-section-title-collapsed::after {
-  opacity: 1;
-  transition-delay: 0.08s;
-}
-
-.sidebar-label {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition:
-    max-width 0.2s ease,
-    opacity 0.12s ease,
-    transform 0.12s ease;
-  max-width: 12rem;
-}
-
-.sidebar-label-flex {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.sidebar-label-collapsed {
-  max-width: 0;
-  opacity: 0;
-  transform: translateX(-4px);
-  pointer-events: none;
-}
-
-/* Custom SVG icon in sidebar: constrain size without overriding uploaded SVG colors */
 .sidebar-svg-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   color: currentColor;
 }
 
 .sidebar-svg-icon :deep(svg) {
+  width: 100%;
+  height: 100%;
   display: block;
-  width: 1.25rem;
-  height: 1.25rem;
 }
 </style>

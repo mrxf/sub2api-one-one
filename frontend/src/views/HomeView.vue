@@ -16,17 +16,18 @@
   <div
     v-else-if="compactHomeEnabled"
     data-testid="compact-home"
-    class="flex min-h-screen flex-col bg-gray-50 text-gray-900 dark:bg-dark-950 dark:text-white"
+    class="relative flex min-h-screen flex-col bg-[var(--s2-surface)] text-[var(--s2-ink)]"
   >
-    <header class="border-b border-gray-200 px-4 py-4 sm:px-6 dark:border-dark-800">
+    <div class="s2-sky-canopy" aria-hidden="true"></div>
+    <header class="relative z-20 px-4 py-4 sm:px-6">
       <nav class="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 sm:gap-4">
         <div class="flex min-w-0 flex-1 items-center gap-3">
           <img
             :src="siteLogo || '/logo.svg'"
             alt="Logo"
-            class="h-9 w-9 shrink-0 rounded-lg object-contain"
+            class="h-9 w-9 shrink-0 rounded-xl object-contain"
           />
-          <span class="min-w-0 truncate text-base font-semibold">{{ siteName }}</span>
+          <span class="min-w-0 truncate text-base font-semibold tracking-tight">{{ siteName }}</span>
         </div>
         <div class="flex max-w-full shrink-0 flex-wrap items-center justify-end gap-2">
           <LocaleSwitcher />
@@ -35,7 +36,7 @@
             :href="docUrl"
             target="_blank"
             rel="noopener noreferrer"
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-dark-400 dark:hover:bg-dark-800"
+            class="btn-ghost btn-icon shrink-0"
             :title="t('home.viewDocs')"
           >
             <Icon name="book" size="md" />
@@ -43,7 +44,7 @@
           <router-link
             v-if="showModelPlazaEntry"
             to="/model-plaza"
-            class="flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
+            class="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-[var(--s2-ink-2)] transition-colors hover:bg-[var(--s2-fill)] hover:text-[var(--s2-ink)]"
             :title="t('nav.modelPlaza')"
           >
             <Icon name="grid" size="md" />
@@ -52,16 +53,16 @@
           <button
             id="compact-theme-toggle"
             type="button"
-            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 dark:text-dark-400 dark:hover:bg-dark-800"
+            class="btn-ghost btn-icon shrink-0"
             :title="isDark ? t('home.switchToLight') : t('home.switchToDark')"
-            @click="toggleTheme"
+            @click="toggleTheme($event)"
           >
             <Icon v-if="isDark" name="sun" size="md" />
             <Icon v-else name="moon" size="md" />
           </button>
           <router-link
             :to="isAuthenticated ? dashboardPath : '/login'"
-            class="inline-flex min-h-10 shrink-0 items-center justify-center rounded-lg bg-gray-900 px-4 py-2 text-sm font-medium text-white hover:bg-gray-800 dark:bg-white dark:text-gray-900 dark:hover:bg-gray-200"
+            class="btn btn-primary btn-sm min-h-9 shrink-0 px-4"
           >
             {{ isAuthenticated ? t('home.dashboard') : t('home.login') }}
           </router-link>
@@ -69,25 +70,25 @@
       </nav>
     </header>
 
-    <main class="flex min-w-0 flex-1 items-center justify-center px-4 py-16 sm:px-6">
+    <main class="relative z-10 flex min-w-0 flex-1 items-center justify-center px-4 py-16 sm:px-6">
       <div class="min-w-0 max-w-2xl text-center">
         <img
           :src="siteLogo || '/logo.svg'"
           alt="Logo"
-          class="mx-auto mb-6 h-20 w-20 rounded-2xl object-contain"
+          class="mx-auto mb-6 h-20 w-20 rounded-2xl object-contain shadow-[var(--s2-shadow-card)]"
         />
-        <h1 class="[overflow-wrap:anywhere] text-3xl font-bold md:text-4xl">{{ siteName }}</h1>
-        <p class="mt-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-base text-gray-600 dark:text-dark-300">{{ siteSubtitle }}</p>
+        <h1 class="[overflow-wrap:anywhere] text-3xl font-semibold tracking-tight md:text-4xl">{{ siteName }}</h1>
+        <p class="mt-4 whitespace-pre-wrap [overflow-wrap:anywhere] text-base text-[var(--s2-ink-2)]">{{ siteSubtitle }}</p>
         <router-link
           :to="isAuthenticated ? dashboardPath : '/login'"
-          class="mt-8 inline-flex min-h-10 items-center justify-center rounded-lg bg-primary-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-primary-700"
+          class="btn btn-ai mt-8 inline-flex min-h-11 items-center justify-center px-7 text-sm font-semibold"
         >
           {{ isAuthenticated ? t('home.goToDashboard') : t('home.login') }}
         </router-link>
       </div>
     </main>
 
-    <footer class="min-w-0 border-t border-gray-200 px-4 py-5 text-center text-sm text-gray-500 [overflow-wrap:anywhere] sm:px-6 dark:border-dark-800 dark:text-dark-400">
+    <footer class="relative z-10 min-w-0 px-4 py-5 text-center text-sm text-[var(--s2-ink-3)] [overflow-wrap:anywhere] sm:px-6">
       &copy; {{ currentYear }} {{ siteName }}
     </footer>
   </div>
@@ -96,11 +97,13 @@
   <div
     v-else
     data-testid="dedicated-home"
-    class="landing-root flex min-h-screen flex-col bg-gray-50 text-gray-900 antialiased dark:bg-dark-950 dark:text-dark-100"
+    class="landing-root relative flex min-h-screen flex-col bg-[var(--s2-surface)] text-[var(--s2-ink)] antialiased"
   >
-    <!-- Sticky Enterprise Header -->
+    <div class="s2-sky-canopy" aria-hidden="true"></div>
+
+    <!-- Sticky Frosted Header -->
     <header
-      class="sticky top-0 z-30 border-b border-gray-200/80 bg-white/95 backdrop-blur-md dark:border-dark-800 dark:bg-dark-950/95"
+      class="sticky top-0 z-30 bg-[var(--s2-surface)]/80 backdrop-blur-xl"
     >
       <nav
         aria-label="Primary"
@@ -110,11 +113,11 @@
         <div class="flex min-w-0 items-center gap-8">
           <a href="#" id="brand-home-link" class="flex min-w-0 items-center gap-3">
             <div
-              class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-gray-200/80 bg-white p-1 shadow-sm dark:border-dark-700 dark:bg-dark-900"
+              class="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[var(--s2-panel)] p-1 shadow-xs"
             >
               <img :src="siteLogo || '/logo.svg'" alt="Logo" class="h-full w-full object-contain" />
             </div>
-            <span class="truncate text-base font-semibold tracking-tight text-gray-900 dark:text-white">
+            <span class="truncate text-base font-semibold tracking-tight text-[var(--s2-ink)]">
               {{ siteName }}
             </span>
           </a>
@@ -124,35 +127,35 @@
             <a
               href="#capabilities"
               id="nav-link-capabilities"
-              class="text-sm font-medium text-gray-600 transition-colors hover:text-gray-900 dark:text-dark-300 dark:hover:text-white"
+              class="text-sm font-medium text-[var(--s2-ink-2)] transition-colors hover:text-[var(--s2-ink)]"
             >
               {{ t('home.dedicatedLanding.nav.capabilities') }}
             </a>
             <a
               href="#routing"
               id="nav-link-routing"
-              class="text-sm font-medium text-gray-600 transition-colors hover:text-gray-900 dark:text-dark-300 dark:hover:text-white"
+              class="text-sm font-medium text-[var(--s2-ink-2)] transition-colors hover:text-[var(--s2-ink)]"
             >
               {{ t('home.dedicatedLanding.nav.routing') }}
             </a>
             <a
               href="#marketplace"
               id="nav-link-marketplace"
-              class="text-sm font-medium text-gray-600 transition-colors hover:text-gray-900 dark:text-dark-300 dark:hover:text-white"
+              class="text-sm font-medium text-[var(--s2-ink-2)] transition-colors hover:text-[var(--s2-ink)]"
             >
               {{ t('home.dedicatedLanding.nav.marketplace') }}
             </a>
             <a
               href="#comparison"
               id="nav-link-comparison"
-              class="text-sm font-medium text-gray-600 transition-colors hover:text-gray-900 dark:text-dark-300 dark:hover:text-white"
+              class="text-sm font-medium text-[var(--s2-ink-2)] transition-colors hover:text-[var(--s2-ink)]"
             >
               {{ t('home.dedicatedLanding.nav.comparison') }}
             </a>
             <a
               href="#ecosystem"
               id="nav-link-ecosystem"
-              class="text-sm font-medium text-gray-600 transition-colors hover:text-gray-900 dark:text-dark-300 dark:hover:text-white"
+              class="text-sm font-medium text-[var(--s2-ink-2)] transition-colors hover:text-[var(--s2-ink)]"
             >
               {{ t('home.dedicatedLanding.nav.ecosystem') }}
             </a>
@@ -164,7 +167,7 @@
           <router-link
             to="/key-usage"
             id="nav-key-usage-link"
-            class="hidden items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 md:inline-flex dark:text-dark-300 dark:hover:bg-dark-800 dark:hover:text-white"
+            class="hidden items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-[var(--s2-ink-2)] transition-colors hover:bg-[var(--s2-fill)] hover:text-[var(--s2-ink)] md:inline-flex"
           >
             <Icon name="chart" size="sm" />
             <span>{{ t('home.dedicatedLanding.nav.keyUsage') }}</span>
@@ -174,7 +177,7 @@
             v-if="showModelPlazaEntry"
             to="/model-plaza"
             id="nav-model-plaza-link"
-            class="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-300 dark:hover:bg-dark-800 dark:hover:text-white"
+            class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-[var(--s2-ink-2)] transition-colors hover:bg-[var(--s2-fill)] hover:text-[var(--s2-ink)]"
             :title="t('nav.modelPlaza')"
           >
             <Icon name="grid" size="sm" />
@@ -187,7 +190,7 @@
             id="nav-docs-link"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
+            class="btn-ghost btn-icon"
             :title="t('home.viewDocs')"
           >
             <Icon name="book" size="md" />
@@ -198,34 +201,34 @@
           <button
             id="nav-theme-toggle"
             type="button"
-            @click="toggleTheme"
-            class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-400 dark:hover:bg-dark-800 dark:hover:text-white"
+            @click="toggleTheme($event)"
+            class="btn-ghost btn-icon"
             :title="isDark ? t('home.switchToLight') : t('home.switchToDark')"
           >
             <Icon v-if="isDark" name="sun" size="md" />
             <Icon v-else name="moon" size="md" />
           </button>
 
-          <div class="hidden h-4 w-px bg-gray-200 sm:block dark:bg-dark-700"></div>
+          <div class="hidden h-4 w-px bg-[var(--s2-hair-strong)] sm:block"></div>
 
           <!-- Authenticated Controls -->
           <template v-if="isAuthenticated">
             <router-link
               to="/dedicated-accounts"
               id="nav-dedicated-center-btn"
-              class="hidden items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 shadow-sm transition-colors hover:bg-gray-50 sm:inline-flex dark:border-dark-700 dark:bg-dark-800 dark:text-dark-100 dark:hover:bg-dark-700"
+              class="btn btn-secondary btn-sm hidden items-center gap-1.5 sm:inline-flex"
             >
-              <Icon name="key" size="sm" class="text-primary-600 dark:text-primary-400" />
+              <Icon name="key" size="sm" class="text-[var(--s2-accent)]" />
               <span>{{ t('home.dedicatedLanding.nav.dedicatedCenter') }}</span>
             </router-link>
             <router-link
               :to="dashboardPath"
               id="nav-dashboard-btn"
-              class="btn btn-primary btn-sm inline-flex items-center gap-2 px-3.5 py-2 text-sm"
+              class="btn btn-primary btn-sm inline-flex items-center gap-2"
             >
               <span
                 v-if="userInitial"
-                class="flex h-5 w-5 items-center justify-center rounded bg-white/20 text-xs font-semibold text-white"
+                class="flex h-5 w-5 items-center justify-center rounded-full bg-white/20 text-xs font-semibold text-white"
               >
                 {{ userInitial }}
               </span>
@@ -238,7 +241,7 @@
             <router-link
               to="/login"
               id="nav-login-btn"
-              class="inline-flex items-center rounded-lg px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-100 hover:text-gray-900 dark:text-dark-200 dark:hover:bg-dark-800 dark:hover:text-white"
+              class="btn btn-ghost btn-sm"
             >
               {{ t('home.login') }}
             </router-link>
@@ -246,7 +249,7 @@
               v-if="registrationEnabled"
               to="/register"
               id="nav-register-btn"
-              class="btn btn-primary btn-sm px-3.5 py-2 text-sm"
+              class="btn btn-primary btn-sm"
             >
               {{ t('home.dedicatedLanding.nav.register') }}
             </router-link>
@@ -256,37 +259,37 @@
     </header>
 
     <!-- Main Editorial Content -->
-    <main class="flex-1">
+    <main class="relative z-10 flex-1">
       <!-- ==================== BAND 1: HERO & INTERACTIVE DEDICATED CONSOLE ==================== -->
-      <section class="border-b border-gray-200/80 bg-white dark:border-dark-800 dark:bg-dark-900/50">
+      <section class="relative">
         <div class="mx-auto max-w-7xl px-4 pb-16 pt-12 sm:px-6 sm:pb-20 sm:pt-16 lg:px-8 lg:pb-24 lg:pt-20">
           <div class="grid items-start gap-12 lg:grid-cols-12 lg:gap-12">
             <!-- Left Editorial Pitch (6 Columns) -->
             <div class="lg:col-span-6 lg:pt-2">
-              <div class="mb-4 flex items-center gap-3">
-                <span class="h-px w-8 bg-primary-600 dark:bg-primary-400"></span>
+              <div class="mb-4 inline-flex items-center gap-2 rounded-full bg-[var(--s2-selected)] px-3.5 py-1">
+                <span class="h-1.5 w-1.5 rounded-full bg-[var(--s2-accent)]"></span>
                 <p
-                  class="text-xs font-semibold uppercase tracking-[0.14em] text-primary-600 dark:text-primary-400"
+                  class="text-xs font-semibold uppercase tracking-[0.12em] text-[var(--s2-accent)]"
                 >
                   {{ t('home.dedicatedLanding.hero.overline') }}
                 </p>
               </div>
 
               <h1
-                class="landing-display-title text-3xl font-semibold tracking-tight text-gray-900 sm:text-4xl lg:text-[2.75rem] dark:text-white"
+                class="landing-display-title text-3xl font-semibold tracking-tight text-[var(--s2-ink)] sm:text-4xl lg:text-[2.75rem]"
               >
                 {{ t('home.dedicatedLanding.hero.title') }}
               </h1>
 
               <p
                 v-if="hasCustomSubtitle"
-                class="mt-4 text-base font-medium text-gray-800 dark:text-dark-200"
+                class="mt-4 text-base font-medium text-[var(--s2-ink)]"
               >
                 {{ siteSubtitle }}
               </p>
 
               <p
-                class="mt-5 max-w-2xl text-base leading-relaxed text-gray-600 sm:text-[1.0625rem] sm:leading-7 dark:text-dark-300"
+                class="mt-5 max-w-2xl text-base leading-relaxed text-[var(--s2-ink-2)] sm:text-[1.0625rem] sm:leading-7"
               >
                 {{ t('home.dedicatedLanding.hero.description') }}
               </p>
@@ -296,7 +299,7 @@
                 <router-link
                   :to="primaryDedicatedPath"
                   id="hero-primary-cta"
-                  class="btn btn-primary px-6 py-3 text-sm font-semibold sm:text-base"
+                  class="btn btn-ai px-6 py-3 text-sm font-semibold sm:text-base"
                 >
                   <span>
                     {{
@@ -326,37 +329,37 @@
 
               <!-- Architectural Metrics Strip -->
               <dl
-                class="mt-10 grid grid-cols-2 gap-x-4 gap-y-6 border-t border-gray-200 pt-8 sm:grid-cols-4 dark:border-dark-800"
+                class="mt-10 grid grid-cols-2 gap-x-5 gap-y-6 border-t border-[var(--s2-hair)] pt-8 sm:grid-cols-4"
               >
                 <div>
-                  <dt class="font-mono text-2xl font-semibold tracking-tight text-gray-900 tabular-nums dark:text-white">
+                  <dt class="font-mono text-2xl font-semibold tracking-tight tabular-nums text-[var(--s2-ink)]">
                     {{ t('home.dedicatedLanding.hero.metrics.isolationValue') }}
                   </dt>
-                  <dd class="mt-1 text-xs leading-snug text-gray-500 sm:whitespace-nowrap dark:text-dark-400">
+                  <dd class="mt-1 text-xs leading-snug text-[var(--s2-ink-2)]">
                     {{ t('home.dedicatedLanding.hero.metrics.isolationLabel') }}
                   </dd>
                 </div>
                 <div>
-                  <dt class="font-mono text-2xl font-semibold tracking-tight text-gray-900 tabular-nums dark:text-white">
+                  <dt class="font-mono text-2xl font-semibold tracking-tight tabular-nums text-[var(--s2-ink)]">
                     {{ t('home.dedicatedLanding.hero.metrics.balanceValue') }}
                   </dt>
-                  <dd class="mt-1 text-xs leading-snug text-gray-500 sm:whitespace-nowrap dark:text-dark-400">
+                  <dd class="mt-1 text-xs leading-snug text-[var(--s2-ink-2)]">
                     {{ t('home.dedicatedLanding.hero.metrics.balanceLabel') }}
                   </dd>
                 </div>
                 <div>
-                  <dt class="font-mono text-2xl font-semibold tracking-tight text-gray-900 tabular-nums dark:text-white">
+                  <dt class="font-mono text-2xl font-semibold tracking-tight tabular-nums text-[var(--s2-ink)]">
                     {{ t('home.dedicatedLanding.hero.metrics.overflowValue') }}
                   </dt>
-                  <dd class="mt-1 text-xs leading-snug text-gray-500 sm:whitespace-nowrap dark:text-dark-400">
+                  <dd class="mt-1 text-xs leading-snug text-[var(--s2-ink-2)]">
                     {{ t('home.dedicatedLanding.hero.metrics.overflowLabel') }}
                   </dd>
                 </div>
                 <div>
-                  <dt class="font-mono text-2xl font-semibold tracking-tight text-gray-900 tabular-nums dark:text-white">
+                  <dt class="font-mono text-2xl font-semibold tracking-tight tabular-nums text-[var(--s2-ink)]">
                     {{ t('home.dedicatedLanding.hero.metrics.windowValue') }}
                   </dt>
-                  <dd class="mt-1 text-xs leading-snug text-gray-500 sm:whitespace-nowrap dark:text-dark-400">
+                  <dd class="mt-1 text-xs leading-snug text-[var(--s2-ink-2)]">
                     {{ t('home.dedicatedLanding.hero.metrics.windowLabel') }}
                   </dd>
                 </div>
@@ -366,7 +369,7 @@
             <!-- Right Interactive Product Showcase (6 Columns) -->
             <div class="lg:col-span-6">
               <div
-                class="showcase-frame overflow-hidden rounded-xl border border-gray-200 bg-white shadow-card dark:border-dark-700 dark:bg-dark-900"
+                class="showcase-frame overflow-hidden rounded-2xl bg-[var(--s2-panel)] shadow-[var(--s2-shadow-card)]"
               >
                 <!-- Frame Top Bar: Mode Switcher -->
                 <div
@@ -1399,6 +1402,7 @@ import { useAuthStore, useAppStore } from '@/stores'
 import LocaleSwitcher from '@/components/common/LocaleSwitcher.vue'
 import PlatformIcon from '@/components/common/PlatformIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
+import { useTheme } from '@/composables/useTheme'
 import { sanitizeUrl } from '@/utils/url'
 import { FeatureFlags, isFeatureFlagEnabled } from '@/utils/featureFlags'
 import type { GroupPlatform } from '@/types'
@@ -1447,7 +1451,7 @@ const isHomeContentUrl = computed(() => {
 })
 
 // Theme
-const isDark = ref(document.documentElement.classList.contains('dark'))
+const { isDark, toggleTheme } = useTheme()
 
 // GitHub URL
 const githubUrl = 'https://github.com/Wei-Shaw/sub2api'
@@ -1634,28 +1638,7 @@ async function copyQuickStartSnippet() {
   }
 }
 
-// Toggle theme
-function toggleTheme() {
-  isDark.value = !isDark.value
-  document.documentElement.classList.toggle('dark', isDark.value)
-  localStorage.setItem('theme', isDark.value ? 'dark' : 'light')
-}
-
-// Initialize theme
-function initTheme() {
-  const savedTheme = localStorage.getItem('theme')
-  if (
-    savedTheme === 'dark' ||
-    (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)
-  ) {
-    isDark.value = true
-    document.documentElement.classList.add('dark')
-  }
-}
-
 onMounted(() => {
-  initTheme()
-
   // Check auth state
   authStore.checkAuth()
 

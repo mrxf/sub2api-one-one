@@ -980,16 +980,16 @@ defineExpose({
   z-index: 0;
 }
 
-/* 所有表头单元格固定在顶部 */
+/* 所有表头单元格固定在顶部：直接落在工作面 surface 上 */
 .sticky-header-cell {
   position: sticky;
   top: 0;
   z-index: 210; /* 必须高于所有表体内容 */
-  background-color: rgb(var(--color-gray-50));
+  background-color: var(--s2-surface);
 }
 
 .dark .sticky-header-cell {
-  background-color: rgb(var(--color-dark-800));
+  background-color: var(--s2-surface);
 }
 
 /* Sticky 列基础样式 */
@@ -1023,22 +1023,22 @@ defineExpose({
   z-index: 220; /* 高于普通表头单元格和表体固定列 */
 }
 
-/* 表体 sticky 列背景 */
+/* 表体 sticky 列背景：落在白纸 panel 上 */
 tbody .sticky-col {
-  background-color: rgb(var(--surface-card, 255 255 255));
+  background-color: var(--s2-panel);
 }
 
 .dark tbody .sticky-col {
-  background-color: rgb(var(--color-dark-900));
+  background-color: var(--s2-panel);
 }
 
 /* hover 状态保持 */
 tbody tr:hover .sticky-col {
-  background-color: rgb(var(--color-gray-50));
+  background-color: color-mix(in srgb, var(--s2-hover) 58%, var(--s2-panel));
 }
 
 .dark tbody tr:hover .sticky-col {
-  background-color: rgb(var(--color-dark-800));
+  background-color: color-mix(in srgb, var(--s2-hover) 58%, var(--s2-panel));
 }
 
 /* 阴影只在可滚动时显示 */

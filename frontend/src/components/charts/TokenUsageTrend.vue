@@ -1,17 +1,19 @@
 <template>
-  <div class="card p-4">
-    <h3 class="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
-      {{ t('admin.dashboard.tokenUsageTrend') }}
-    </h3>
-    <div v-if="loading" class="flex h-48 items-center justify-center">
+  <div class="card p-5">
+    <div class="mb-4 flex items-center justify-between">
+      <h3 class="text-[15px] font-semibold tracking-tight text-[var(--s2-ink)]">
+        {{ t('admin.dashboard.tokenUsageTrend') }}
+      </h3>
+    </div>
+    <div v-if="loading" class="flex h-52 items-center justify-center">
       <LoadingSpinner />
     </div>
-    <div v-else-if="trendData.length > 0 && chartData" class="h-48">
+    <div v-else-if="trendData.length > 0 && chartData" class="h-52">
       <Line :data="chartData" :options="lineOptions" />
     </div>
     <div
       v-else
-      class="flex h-48 items-center justify-center text-sm text-gray-500 dark:text-gray-400"
+      class="flex h-52 items-center justify-center text-sm text-[var(--s2-ink-2)]"
     >
       {{ t('admin.dashboard.noDataAvailable') }}
     </div>
@@ -34,6 +36,7 @@ import {
 } from 'chart.js'
 import { Line } from 'vue-chartjs'
 import LoadingSpinner from '@/components/common/LoadingSpinner.vue'
+import { useTheme } from '@/composables/useTheme'
 import type { TrendDataPoint } from '@/types'
 
 ChartJS.register(
@@ -48,24 +51,21 @@ ChartJS.register(
 )
 
 const { t } = useI18n()
+const { isDark } = useTheme()
 
 const props = defineProps<{
   trendData: TrendDataPoint[]
   loading?: boolean
 }>()
 
-const isDarkMode = computed(() => {
-  return document.documentElement.classList.contains('dark')
-})
-
 const chartColors = computed(() => ({
-  text: isDarkMode.value ? '#e5e7eb' : '#374151',
-  grid: isDarkMode.value ? '#374151' : '#e5e7eb',
-  input: '#3b82f6',
-  output: '#10b981',
-  cacheCreation: '#f59e0b',
-  cacheRead: '#06b6d4',
-  cacheHitRate: '#8b5cf6'
+  text: isDark.value ? '#9ca0ab' : '#5a606c',
+  grid: isDark.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(22, 23, 29, 0.06)',
+  input: isDark.value ? '#7699FB' : '#375EE7',
+  output: isDark.value ? '#53C89A' : '#1F9B6E',
+  cacheCreation: isDark.value ? '#D8A85C' : '#BA852F',
+  cacheRead: isDark.value ? '#4FB8E6' : '#087BB4',
+  cacheHitRate: isDark.value ? '#A494E8' : '#7363B9'
 }))
 
 const chartData = computed(() => {
@@ -78,33 +78,45 @@ const chartData = computed(() => {
         label: 'Input',
         data: props.trendData.map((d) => d.input_tokens),
         borderColor: chartColors.value.input,
-        backgroundColor: `${chartColors.value.input}20`,
+        backgroundColor: `${chartColors.value.input}18`,
+        borderWidth: 2,
+        pointRadius: 0,
+        pointHoverRadius: 4,
         fill: true,
-        tension: 0.3
+        tension: 0.36
       },
       {
         label: 'Output',
         data: props.trendData.map((d) => d.output_tokens),
         borderColor: chartColors.value.output,
-        backgroundColor: `${chartColors.value.output}20`,
+        backgroundColor: `${chartColors.value.output}18`,
+        borderWidth: 2,
+        pointRadius: 0,
+        pointHoverRadius: 4,
         fill: true,
-        tension: 0.3
+        tension: 0.36
       },
       {
         label: 'Cache Creation',
         data: props.trendData.map((d) => d.cache_creation_tokens),
         borderColor: chartColors.value.cacheCreation,
-        backgroundColor: `${chartColors.value.cacheCreation}20`,
+        backgroundColor: `${chartColors.value.cacheCreation}16`,
+        borderWidth: 1.75,
+        pointRadius: 0,
+        pointHoverRadius: 4,
         fill: true,
-        tension: 0.3
+        tension: 0.36
       },
       {
         label: 'Cache Read',
         data: props.trendData.map((d) => d.cache_read_tokens),
         borderColor: chartColors.value.cacheRead,
-        backgroundColor: `${chartColors.value.cacheRead}20`,
+        backgroundColor: `${chartColors.value.cacheRead}16`,
+        borderWidth: 1.75,
+        pointRadius: 0,
+        pointHoverRadius: 4,
         fill: true,
-        tension: 0.3
+        tension: 0.36
       },
       {
         label: 'Cache Hit Rate',
@@ -113,10 +125,13 @@ const chartData = computed(() => {
           return totalPromptTokens > 0 ? (d.cache_read_tokens / totalPromptTokens) * 100 : 0
         }),
         borderColor: chartColors.value.cacheHitRate,
-        backgroundColor: `${chartColors.value.cacheHitRate}20`,
-        borderDash: [5, 5],
+        backgroundColor: `${chartColors.value.cacheHitRate}18`,
+        borderWidth: 1.75,
+        borderDash: [5, 4],
+        pointRadius: 0,
+        pointHoverRadius: 4,
         fill: false,
-        tension: 0.3,
+        tension: 0.36,
         yAxisID: 'yPercent'
       }
     ]

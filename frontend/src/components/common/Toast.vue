@@ -1,74 +1,69 @@
 <template>
   <Teleport to="body">
+    <!-- Lightweight centered bottom pills for simple success/info confirmations -->
     <div
-      class="pointer-events-none fixed right-4 top-4 z-[9999] space-y-3"
+      class="pointer-events-none fixed bottom-7 left-1/2 z-[9999] flex -translate-x-1/2 flex-col items-center gap-2"
       aria-live="polite"
       aria-atomic="true"
     >
-      <TransitionGroup
-        enter-active-class="transition ease-out duration-300"
-        enter-from-class="opacity-0 translate-x-full"
-        enter-to-class="opacity-100 translate-x-0"
-        leave-active-class="transition ease-in duration-200"
-        leave-from-class="opacity-100 translate-x-0"
-        leave-to-class="opacity-0 translate-x-full"
-      >
+      <TransitionGroup name="s2-pill-toast">
         <div
-          v-for="toast in toasts"
+          v-for="toast in pillToasts"
           :key="toast.id"
-          :class="[
-            'pointer-events-auto min-w-[320px] max-w-md overflow-hidden rounded-lg shadow-lg',
-            'bg-white dark:bg-dark-800',
-            'border-l-4',
-            getBorderColor(toast.type)
-          ]"
+          class="s2-pill-note pointer-events-auto"
         >
-          <div class="p-4">
-            <div class="flex items-start gap-3">
-              <!-- Icon -->
-              <div class="mt-0.5 flex-shrink-0">
-                <Icon
-                  :name="getToastIconName(toast.type)"
-                  size="md"
-                  :class="getIconColor(toast.type)"
-                  aria-hidden="true"
-                />
-              </div>
+          <span class="s2-pill-dot" :class="`is-${toast.type}`" aria-hidden="true"></span>
+          <span>{{ toast.message }}</span>
+          <button
+            type="button"
+            class="ml-1 opacity-60 transition-opacity hover:opacity-100"
+            aria-label="Close notification"
+            @click="removeToast(toast.id)"
+          >
+            <Icon name="x" size="xs" />
+          </button>
+        </div>
+      </TransitionGroup>
+    </div>
 
-              <!-- Content -->
-              <div class="min-w-0 flex-1">
-                <p v-if="toast.title" class="text-sm font-semibold text-gray-900 dark:text-white">
-                  {{ toast.title }}
-                </p>
-                <p
-                  :class="[
-                    'text-sm leading-relaxed',
-                    toast.title
-                      ? 'mt-1 text-gray-600 dark:text-gray-300'
-                      : 'text-gray-900 dark:text-white'
-                  ]"
-                >
-                  {{ toast.message }}
-                </p>
-              </div>
+    <!-- Floating borderless cards for errors, warnings, or titled notifications -->
+    <div
+      class="pointer-events-none fixed right-4 top-4 z-[9999] space-y-2.5"
+      aria-live="assertive"
+      aria-atomic="true"
+    >
+      <TransitionGroup name="s2-card-toast">
+        <div
+          v-for="toast in cardToasts"
+          :key="toast.id"
+          class="s2-toast-card pointer-events-auto min-w-[300px] max-w-md"
+        >
+          <div class="flex items-start gap-3 p-3.5">
+            <span class="s2-toast-badge" :class="`is-${toast.type}`" aria-hidden="true">
+              <Icon :name="getToastIconName(toast.type)" size="sm" />
+            </span>
 
-              <!-- Close button -->
-              <button
-                @click="removeToast(toast.id)"
-                class="-m-1 flex-shrink-0 rounded p-1 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600 dark:text-gray-500 dark:hover:bg-dark-700 dark:hover:text-gray-300"
-                aria-label="Close notification"
+            <div class="min-w-0 flex-1">
+              <p v-if="toast.title" class="text-sm font-semibold" style="color: var(--s2-ink);">
+                {{ toast.title }}
+              </p>
+              <p
+                class="text-sm leading-relaxed"
+                :class="toast.title ? 'mt-0.5' : ''"
+                :style="{ color: toast.title ? 'var(--s2-body)' : 'var(--s2-ink)' }"
               >
-                <Icon name="x" size="sm" />
-              </button>
+                {{ toast.message }}
+              </p>
             </div>
-          </div>
 
-          <!-- Progress bar -->
-          <div v-if="toast.duration" class="h-1 bg-gray-100 dark:bg-dark-700">
-            <div
-              :class="['h-full toast-progress', getProgressBarColor(toast.type)]"
-              :style="{ animationDuration: `${toast.duration}ms` }"
-            ></div>
+            <button
+              type="button"
+              class="btn-ghost btn-icon -mr-1 -mt-1 flex-shrink-0"
+              aria-label="Close notification"
+              @click="removeToast(toast.id)"
+            >
+              <Icon name="x" size="xs" />
+            </button>
           </div>
         </div>
       </TransitionGroup>
@@ -85,7 +80,17 @@ const appStore = useAppStore()
 
 const toasts = computed(() => appStore.toasts)
 
-const getToastIconName = (type: string): 'checkCircle' | 'xCircle' | 'exclamationTriangle' | 'infoCircle' => {
+const pillToasts = computed(() =>
+  toasts.value.filter((t) => !t.title && (t.type === 'success' || t.type === 'info'))
+)
+
+const cardToasts = computed(() =>
+  toasts.value.filter((t) => Boolean(t.title) || t.type === 'error' || t.type === 'warning')
+)
+
+const getToastIconName = (
+  type: string
+): 'checkCircle' | 'xCircle' | 'exclamationTriangle' | 'infoCircle' => {
   switch (type) {
     case 'success':
       return 'checkCircle'
@@ -99,55 +104,105 @@ const getToastIconName = (type: string): 'checkCircle' | 'xCircle' | 'exclamatio
   }
 }
 
-const getIconColor = (type: string): string => {
-  const colors: Record<string, string> = {
-    success: 'text-green-500',
-    error: 'text-red-500',
-    warning: 'text-yellow-500',
-    info: 'text-blue-500'
-  }
-  return colors[type] || colors.info
-}
-
-const getBorderColor = (type: string): string => {
-  const colors: Record<string, string> = {
-    success: 'border-green-500',
-    error: 'border-red-500',
-    warning: 'border-yellow-500',
-    info: 'border-blue-500'
-  }
-  return colors[type] || colors.info
-}
-
-const getProgressBarColor = (type: string): string => {
-  const colors: Record<string, string> = {
-    success: 'bg-green-500',
-    error: 'bg-red-500',
-    warning: 'bg-yellow-500',
-    info: 'bg-blue-500'
-  }
-  return colors[type] || colors.info
-}
-
 const removeToast = (id: string) => {
   appStore.hideToast(id)
 }
 </script>
 
 <style scoped>
-.toast-progress {
-  width: 100%;
-  animation-name: toast-progress-shrink;
-  animation-timing-function: linear;
-  animation-fill-mode: forwards;
+.s2-pill-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s2-s2);
+  max-width: min(92vw, 460px);
+  padding: var(--s2-s2) var(--s2-s4);
+  border-radius: var(--s2-pill);
+  background: var(--s2-ink);
+  color: var(--s2-panel);
+  font: var(--s2-label);
+  box-shadow: var(--s2-overlay);
 }
 
-@keyframes toast-progress-shrink {
-  from {
-    width: 100%;
-  }
-  to {
-    width: 0%;
-  }
+:global(.dark) .s2-pill-note,
+:global([data-theme='dark']) .s2-pill-note {
+  color: var(--s2-surface);
+}
+
+.s2-pill-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: var(--s2-pill);
+}
+
+.s2-pill-dot.is-success {
+  background: var(--s2-positive);
+}
+
+.s2-pill-dot.is-info {
+  background: var(--s2-active);
+}
+
+.s2-toast-card {
+  border-radius: var(--s2-radius-tool);
+  background: var(--s2-raised);
+  box-shadow: var(--s2-overlay);
+}
+
+.s2-toast-badge {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--s2-pill);
+}
+
+.s2-toast-badge.is-success {
+  background: var(--s2-positive-surface);
+  color: var(--s2-positive);
+}
+
+.s2-toast-badge.is-warning {
+  background: var(--s2-wait-surface);
+  color: var(--s2-wait);
+}
+
+.s2-toast-badge.is-error {
+  background: var(--s2-error-surface);
+  color: var(--s2-error);
+}
+
+.s2-toast-badge.is-info {
+  background: var(--s2-selected);
+  color: var(--s2-active-text);
+}
+
+.s2-pill-toast-enter-active {
+  transition: transform var(--s2-pop), opacity var(--s2-tap);
+}
+
+.s2-pill-toast-leave-active {
+  transition: transform var(--s2-out), opacity var(--s2-out);
+}
+
+.s2-pill-toast-enter-from,
+.s2-pill-toast-leave-to {
+  opacity: 0;
+  transform: translateY(12px) scale(0.95);
+}
+
+.s2-card-toast-enter-active {
+  transition: transform var(--s2-pop), opacity var(--s2-tap);
+}
+
+.s2-card-toast-leave-active {
+  transition: transform var(--s2-out), opacity var(--s2-out);
+}
+
+.s2-card-toast-enter-from,
+.s2-card-toast-leave-to {
+  opacity: 0;
+  transform: translateX(20px) scale(0.96);
 }
 </style>

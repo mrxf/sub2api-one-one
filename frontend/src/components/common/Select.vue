@@ -519,27 +519,45 @@ onUnmounted(() => {
 
 <style scoped>
 .select-trigger {
-  @apply flex w-full items-center justify-between gap-2;
-  @apply rounded-xl px-4 py-2.5 text-sm;
-  @apply bg-white dark:bg-dark-800;
-  @apply border border-gray-200 dark:border-dark-600;
-  @apply text-gray-900 dark:text-gray-100;
-  @apply transition-all duration-200;
-  @apply focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/30;
-  @apply hover:border-gray-300 dark:hover:border-dark-500;
-  @apply cursor-pointer;
+  display: flex;
+  width: 100%;
+  min-height: var(--s2-button);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2-s2);
+  padding: 6px var(--s2-s3);
+  border-radius: var(--s2-radius);
+  border: 1px solid transparent;
+  background: var(--s2-fill);
+  color: var(--s2-ink);
+  font: var(--s2-label);
+  cursor: pointer;
+  transition:
+    background-color var(--s2-tap),
+    border-color var(--s2-tap),
+    box-shadow var(--s2-tap);
 }
 
+.select-trigger:hover:not(:disabled) {
+  background: var(--s2-fill-on);
+}
+
+.select-trigger:focus,
 .select-trigger-open {
-  @apply border-primary-500 ring-2 ring-primary-500/30;
+  outline: none;
+  background: var(--s2-selected);
+  border-color: color-mix(in srgb, var(--s2-active) 34%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--s2-active) 12%, transparent);
 }
 
 .select-trigger-error {
-  @apply border-red-500 focus:border-red-500 focus:ring-red-500/30;
+  background: var(--s2-error-surface);
+  border-color: color-mix(in srgb, var(--s2-error) 45%, transparent);
 }
 
 .select-trigger-disabled {
-  @apply cursor-not-allowed bg-gray-100 opacity-60 dark:bg-dark-900;
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .select-value {
@@ -547,93 +565,131 @@ onUnmounted(() => {
 }
 
 .select-icon {
-  @apply flex-shrink-0 text-gray-400 dark:text-dark-400;
+  flex-shrink: 0;
+  color: var(--s2-sub);
 }
 
 .select-clear {
-  @apply flex flex-shrink-0 cursor-pointer items-center justify-center;
-  @apply rounded text-gray-400 transition-colors;
-  @apply hover:text-gray-600 dark:hover:text-gray-200;
+  display: flex;
+  flex-shrink: 0;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--s2-pill);
+  color: var(--s2-sub);
+  transition: color var(--s2-tap);
+}
+
+.select-clear:hover {
+  color: var(--s2-ink);
 }
 </style>
 
 <style>
 .select-dropdown-portal {
   @apply w-max min-w-[200px];
-  @apply bg-white dark:bg-dark-800;
-  @apply rounded-xl;
-  @apply border border-gray-200 dark:border-dark-700;
-  @apply shadow-lg shadow-black/10 dark:shadow-black/30;
-  @apply overflow-hidden;
+  background: var(--s2-raised);
+  border-radius: var(--s2-radius-tool);
+  border: 0;
+  box-shadow: var(--s2-overlay);
+  overflow: hidden;
   pointer-events: auto !important;
 }
 
 .select-dropdown-portal .select-search {
-  @apply flex items-center gap-2 px-3 py-2;
-  @apply border-b border-gray-100 dark:border-dark-700;
+  display: flex;
+  align-items: center;
+  gap: var(--s2-s2);
+  padding: var(--s2-s2) var(--s2-s3);
+  border-bottom: 1px solid var(--s2-hair);
 }
 
 .select-dropdown-portal .select-search-input {
-  @apply flex-1 bg-transparent text-sm;
-  @apply text-gray-900 dark:text-gray-100;
-  @apply placeholder:text-gray-400 dark:placeholder:text-dark-400;
-  @apply focus:outline-none;
+  flex: 1;
+  background: transparent;
+  font: var(--s2-text);
+  color: var(--s2-ink);
+  outline: none;
+}
+
+.select-dropdown-portal .select-search-input::placeholder {
+  color: var(--s2-sub);
 }
 
 .select-dropdown-portal .select-options {
-  @apply max-h-80 overflow-y-auto py-1 outline-none;
+  @apply max-h-80 overflow-y-auto outline-none;
+  padding: var(--s2-six);
 }
 
 .select-dropdown-portal .select-option {
-  @apply flex items-center justify-between gap-2;
-  @apply px-4 py-2.5 text-sm;
-  @apply text-gray-700 dark:text-gray-300;
-  @apply cursor-pointer transition-colors duration-150;
-  @apply hover:bg-gray-50 dark:hover:bg-dark-700;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2-s2);
+  min-height: var(--s2-compact);
+  padding: 6px var(--s2-s3);
+  border-radius: var(--s2-radius);
+  font: var(--s2-label);
+  color: var(--s2-body);
+  cursor: pointer;
+  transition: background-color var(--s2-tap), color var(--s2-tap);
   pointer-events: auto !important;
 }
 
-.select-dropdown-portal .select-option-selected {
-  @apply bg-primary-50 dark:bg-primary-900/20;
-  @apply text-primary-700 dark:text-primary-300;
+.select-dropdown-portal .select-option:hover,
+.select-dropdown-portal .select-option-focused {
+  background: var(--s2-hover);
+  color: var(--s2-ink);
 }
 
-.select-dropdown-portal .select-option-focused {
-  @apply bg-gray-100 dark:bg-dark-700;
+.select-dropdown-portal .select-option-selected {
+  background: var(--s2-selected);
+  color: var(--s2-active-text);
 }
 
 .select-dropdown-portal .select-option-disabled {
-  @apply cursor-not-allowed opacity-40;
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .select-dropdown-portal .select-option-group {
-  @apply cursor-default select-none;
-  @apply bg-gray-50 dark:bg-dark-900;
-  @apply text-[11px] font-bold uppercase tracking-wider;
-  @apply text-gray-500 dark:text-gray-400;
+  cursor: default;
+  user-select: none;
+  background: transparent;
+  padding-top: var(--s2-s2);
+  padding-bottom: var(--s2-s1);
+  font: var(--s2-caption);
+  font-weight: 500;
+  color: var(--s2-sub);
 }
 
 .select-dropdown-portal .select-option-group:hover {
-  @apply bg-gray-50 dark:bg-dark-900;
+  background: transparent;
+  color: var(--s2-sub);
 }
 
 .select-dropdown-portal .select-option-label {
-  @apply flex-1 min-w-0 truncate text-left;
+  @apply min-w-0 flex-1 truncate text-left;
 }
 
 .select-dropdown-portal .select-empty {
-  @apply px-4 py-8 text-center text-sm;
-  @apply text-gray-500 dark:text-dark-400;
+  padding: var(--s2-s6) var(--s2-s4);
+  text-align: center;
+  font: var(--s2-caption);
+  color: var(--s2-sub);
 }
 
-.select-dropdown-enter-active,
+.select-dropdown-enter-active {
+  transition: transform var(--s2-pop), opacity var(--s2-tap);
+}
+
 .select-dropdown-leave-active {
-  transition: all 0.2s ease;
+  transition: transform var(--s2-out), opacity var(--s2-out);
 }
 
 .select-dropdown-enter-from,
 .select-dropdown-leave-to {
   opacity: 0;
-  transform: translateY(-8px);
+  transform: scale(0.95) translateY(-4px);
 }
 </style>

@@ -2,21 +2,19 @@
   <AppLayout>
     <div class="space-y-6">
       <!-- Top Isolation & Zero-Overflow Guarantee Banner -->
-      <div
-        class="relative overflow-hidden rounded-2xl border border-gray-200 bg-white p-4 shadow-card dark:border-dark-700 dark:bg-dark-900"
-      >
+      <div class="card relative overflow-hidden p-4 sm:p-5">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div class="flex items-start gap-3">
             <div
-              class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary-500/12 text-primary-600 dark:bg-primary-500/18 dark:text-primary-400"
+              class="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--s2-selected)] text-[var(--s2-accent)]"
             >
               <Icon name="shield" size="md" />
             </div>
             <div>
-              <h3 class="text-sm font-semibold text-gray-900 dark:text-dark-50">
+              <h3 class="text-sm font-semibold text-[var(--s2-ink)]">
                 {{ t('dedicatedAccounts.banner.isolationTitle') }}
               </h3>
-              <p class="mt-0.5 text-xs leading-relaxed text-gray-500 dark:text-dark-400">
+              <p class="mt-0.5 text-xs leading-relaxed text-[var(--s2-ink-2)]">
                 {{ t('dedicatedAccounts.banner.isolationDesc') }}
               </p>
             </div>
@@ -51,17 +49,17 @@
       </div>
 
       <!-- Primary Navigation Tabs -->
-      <div class="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 pb-3 dark:border-dark-700">
-        <div class="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-dark-800">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="inline-flex rounded-full bg-[var(--s2-fill)] p-1">
           <button
             type="button"
             data-testid="tab-my-dedicated"
             @click="switchTab('my')"
             :class="[
-              'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all',
+              'inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition-all',
               activeTab === 'my'
-                ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-700 dark:text-white'
-                : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+                ? 'bg-[var(--s2-panel)] text-[var(--s2-ink)] shadow-[var(--s2-float)]'
+                : 'text-[var(--s2-ink-2)] hover:text-[var(--s2-ink)]'
             ]"
           >
             <Icon name="server" size="sm" />
@@ -70,8 +68,8 @@
               :class="[
                 'rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
                 activeTab === 'my'
-                  ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/40 dark:text-primary-300'
-                  : 'bg-gray-200/80 text-gray-600 dark:bg-dark-600 dark:text-gray-300'
+                  ? 'bg-[var(--s2-selected)] text-[var(--s2-accent)]'
+                  : 'bg-[var(--s2-fill)] text-[var(--s2-ink-2)]'
               ]"
             >
               {{ myAccounts.length }}
@@ -82,10 +80,10 @@
             data-testid="tab-dedicated-market"
             @click="switchTab('market')"
             :class="[
-              'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all',
+              'inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium transition-all',
               activeTab === 'market'
-                ? 'bg-white text-gray-900 shadow-sm dark:bg-dark-700 dark:text-white'
-                : 'text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-200'
+                ? 'bg-[var(--s2-panel)] text-[var(--s2-ink)] shadow-[var(--s2-float)]'
+                : 'text-[var(--s2-ink-2)] hover:text-[var(--s2-ink)]'
             ]"
           >
             <Icon name="shoppingBag" size="sm" />
@@ -94,8 +92,8 @@
               :class="[
                 'rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
                 activeTab === 'market'
-                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300'
-                  : 'bg-gray-200/80 text-gray-600 dark:bg-dark-600 dark:text-gray-300'
+                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'bg-[var(--s2-fill)] text-[var(--s2-ink-2)]'
               ]"
             >
               {{ marketItems.length }}
@@ -111,10 +109,10 @@
             type="button"
             @click="selectPlatformFilter(opt.value)"
             :class="[
-              'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
+              'rounded-full px-3.5 py-1.5 text-xs font-medium transition-all',
               marketPlatform === opt.value
-                ? 'bg-primary-600 text-white shadow-sm'
-                : 'bg-white text-gray-600 ring-1 ring-gray-200 hover:bg-gray-50 dark:bg-dark-800 dark:text-gray-300 dark:ring-dark-700 dark:hover:bg-dark-700'
+                ? 'bg-[var(--s2-accent)] text-white shadow-xs'
+                : 'bg-[var(--s2-panel)] text-[var(--s2-ink-2)] shadow-xs hover:text-[var(--s2-ink)]'
             ]"
           >
             {{ opt.label }}

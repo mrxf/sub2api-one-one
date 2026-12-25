@@ -18,6 +18,7 @@ import type { ChartState } from '../types'
 import { formatHistoryLabel, sumNumbers } from '../utils/opsFormatters'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import { useTheme } from '@/composables/useTheme'
 
 ChartJS.register(Title, Tooltip, Legend, LineElement, LinearScale, PointElement, CategoryScale, Filler)
 
@@ -30,13 +31,13 @@ interface Props {
 
 const props = defineProps<Props>()
 const { t } = useI18n()
+const { isDark: isDarkMode } = useTheme()
 
-const isDarkMode = computed(() => document.documentElement.classList.contains('dark'))
 const colors = computed(() => ({
-  teal: '#14b8a6',
-  tealAlpha: '#14b8a620',
-  grid: isDarkMode.value ? '#374151' : '#f3f4f6',
-  text: isDarkMode.value ? '#9ca3af' : '#6b7280'
+  teal: isDarkMode.value ? '#4FB8E6' : '#087BB4',
+  tealAlpha: isDarkMode.value ? 'rgba(79, 184, 230, 0.16)' : 'rgba(8, 123, 180, 0.14)',
+  grid: isDarkMode.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(22, 23, 29, 0.06)',
+  text: isDarkMode.value ? '#9ca0ab' : '#5a606c'
 }))
 
 const totalRequests = computed(() => sumNumbers(props.points.map((p) => p.request_count)))

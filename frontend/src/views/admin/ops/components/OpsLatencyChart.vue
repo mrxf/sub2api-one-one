@@ -7,6 +7,7 @@ import type { OpsLatencyHistogramResponse } from '@/api/admin/ops'
 import type { ChartState } from '../types'
 import HelpTooltip from '@/components/common/HelpTooltip.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import { useTheme } from '@/composables/useTheme'
 
 ChartJS.register(BarElement, CategoryScale, LinearScale, Tooltip, Legend)
 
@@ -17,12 +18,12 @@ interface Props {
 
 const props = defineProps<Props>()
 const { t } = useI18n()
+const { isDark: isDarkMode } = useTheme()
 
-const isDarkMode = computed(() => document.documentElement.classList.contains('dark'))
 const colors = computed(() => ({
-  blue: '#3b82f6',
-  grid: isDarkMode.value ? '#374151' : '#f3f4f6',
-  text: isDarkMode.value ? '#9ca3af' : '#6b7280'
+  blue: isDarkMode.value ? '#7699FB' : '#375EE7',
+  grid: isDarkMode.value ? 'rgba(255, 255, 255, 0.06)' : 'rgba(22, 23, 29, 0.06)',
+  text: isDarkMode.value ? '#9ca0ab' : '#5a606c'
 }))
 
 const hasData = computed(() => (props.latencyData?.total_requests ?? 0) > 0)

@@ -1,0 +1,455 @@
+/* ==========================================================================
+   Sub2API Design Tokens v1.0 · 「专业 · 灵动 · 智能」
+   Light (default) & Dark (:root.dark / :root[data-theme="dark"])
+   Luminance-first hierarchy (surface -> panel -> raised), spring motion curves,
+   intelligent cyan-cobalt-violet spectrum, and Tailwind RGB bridge variables.
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* == Neutral & Surface Luminance Scale == */
+  --s2-ink: #1d2028;
+  --s2-body: #414653;
+  --s2-sub: #666c79;
+  --s2-ink-2: var(--s2-body);
+  --s2-ink-3: var(--s2-sub);
+  --s2-panel: #ffffff;
+  --s2-raised: #ffffff;
+  --s2-surface: #f6f7fa;
+  --s2-hover: #f0f2f6;
+  --s2-line: #e6e8ee;
+  --s2-edge: #c5cad6;
+  --s2-hair: color-mix(in srgb, var(--s2-ink) 6%, transparent);
+  --s2-hair-strong: var(--s2-line);
+  --s2-fill: color-mix(in srgb, var(--s2-ink) 4%, transparent);
+  --s2-fill-on: color-mix(in srgb, var(--s2-ink) 7%, transparent);
+  --s2-shadow-card: var(--s2-float);
+
+  /* == Primary Interaction == */
+  --s2-active: #375ee7;
+  --s2-accent: var(--s2-active);
+  --s2-selected: #eef2ff;
+  --s2-active-text: #2e50ca;
+  --s2-selected-soft: color-mix(in srgb, var(--s2-selected) 72%, var(--s2-panel));
+
+  /* == Intelligent Brand Spectrum (Cyan -> Cobalt -> Violet) == */
+  --s2-ai-cyan: #087bb4;
+  --s2-ai-violet: #7363b9;
+  --s2-brand-line: linear-gradient(90deg, #087bb4, #375ee7 48%, #7363b9);
+  --s2-ai-action: radial-gradient(60% 80% at 108% 130%, #8ce3dd, transparent),
+    linear-gradient(125deg, #2e50ca, #375ee7 52%, #7363b9);
+  --s2-on-ai: #ffffff;
+
+  /* == Atmospheric Intelligent Sky Glow == */
+  --s2-glow-1: #a4d8fe;
+  --s2-glow-2: #8ce3dd;
+  --s2-glow-3: #d0cafd;
+
+  /* == Semantic Status == */
+  --s2-positive: #147351;
+  --s2-positive-surface: #e5f6ef;
+  --s2-wait: #865110;
+  --s2-wait-surface: #fbefe4;
+  --s2-error: #b32f3e;
+  --s2-error-surface: #ffecec;
+
+  /* == Overlays == */
+  --s2-shade: color-mix(in srgb, var(--s2-ink) 18%, transparent);
+  --s2-dot: color-mix(in srgb, var(--s2-ink) 6%, transparent);
+
+  /* == OKLCH-Calibrated 8 Platform / Group Tag Colors == */
+  --s2-tag-1: #f4c893; --s2-tag-1-line: #9c660d; /* Apricot · Anthropic/Claude */
+  --s2-tag-2: #fec0b0; --s2-tag-2-line: #b2523b; /* Coral · xAI/Grok */
+  --s2-tag-3: #ffbad4; --s2-tag-3-line: #ac4e77; /* Berry · Multimodal */
+  --s2-tag-4: #e9c0f6; --s2-tag-4-line: #9258a4; /* Wisteria · DeepSeek */
+  --s2-tag-5: #d0cafd; --s2-tag-5-line: #7363b9; /* Violet · Antigravity/MCP */
+  --s2-tag-6: #a4d8fe; --s2-tag-6-line: #087bb4; /* Lake · Google/Gemini */
+  --s2-tag-7: #8ce3dd; --s2-tag-7-line: #05847f; /* Cyan · OpenAI/GPT */
+  --s2-tag-8: #bfdda2; --s2-tag-8-line: #598123; /* Moss · Dedicated Pool */
+
+  /* == Typography == */
+  --s2-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --s2-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+  --s2-caption: 400 12px/18px var(--s2-font);
+  --s2-label: 500 13px/20px var(--s2-font);
+  --s2-text: 400 14px/22px var(--s2-font);
+  --s2-heading: 600 16px/24px var(--s2-font);
+  --s2-title: 650 22px/30px var(--s2-font);
+  --s2-figure: 600 28px/36px var(--s2-font);
+  --s2-display: 600 40px/52px var(--s2-font);
+
+  /* == Spacing == */
+  --s2-half: 2px;
+  --s2-s1: 4px;
+  --s2-six: 6px;
+  --s2-s2: 8px;
+  --s2-s3: 12px;
+  --s2-s4: 16px;
+  --s2-s5: 20px;
+  --s2-s6: 24px;
+  --s2-s8: 32px;
+  --s2-s10: 40px;
+
+  /* == Control Heights & Icon Sizes == */
+  --s2-mini: 28px;
+  --s2-compact: 32px;
+  --s2-button: 36px;
+  --s2-touch: 40px;
+  --s2-icon: 16px;
+  --s2-icon-sm: 14px;
+  --s2-icon-stroke: 1.7;
+
+  /* == Radii & Strokes == */
+  --s2-radius-sm: 6px;
+  --s2-radius: 8px;
+  --s2-radius-tool: 14px;
+  --s2-radius-card: 18px;
+  --s2-pill: 999px;
+  --s2-rule: 1px solid var(--s2-line);
+  --s2-ring: 1.5px solid var(--s2-active);
+  --s2-focus: 2px solid var(--s2-active);
+
+  /* == Elevation == */
+  --s2-float: 0 2px 5px #23254408, 0 7px 24px #2325440b;
+  --s2-overlay: 0 12px 32px #1c1e301a;
+
+  /* == Global Floating Rail & Alignment Grid == */
+  --nav-cell: 42px;
+  --nav-inset: 6px;
+  --nav-glyph: 22px;
+  --nav-edge: 16px;
+  --nav-gap: 20px;
+  --nav-bar: calc(var(--nav-cell) + var(--nav-inset) * 2);
+  --nav-center: calc(var(--nav-edge) + var(--nav-bar) / 2);
+  --nav-line: calc(var(--nav-edge) + var(--nav-bar) + var(--nav-gap));
+  --nav-end: 24px;
+  --nav-scroll: var(--nav-end);
+  --nav-top: 64px;
+  --nav-axis: 46dvh;
+  --nav-logo: 28px;
+  --dir-width: 176px;
+  --dir-bleed: 10px;
+  --dir-gap: 28px;
+
+  /* == Frosted Slab Material (Light) == */
+  --slab-tint-1: color-mix(in srgb, var(--s2-tag-7) 22%, transparent);
+  --slab-tint-2: color-mix(in srgb, var(--s2-tag-6) 20%, transparent);
+  --slab-body: color-mix(in srgb, var(--s2-surface) 95%, transparent);
+  --slab: radial-gradient(130% 48% at 0% 0%, var(--slab-tint-1), transparent),
+    radial-gradient(120% 46% at 100% 62%, var(--slab-tint-2), transparent),
+    linear-gradient(var(--slab-body), var(--slab-body));
+  --slab-rim: inset 0 1px 0 var(--s2-panel), inset 0 0 8px color-mix(in srgb, var(--s2-panel) 70%, transparent);
+  --slab-shadow: var(--slab-rim),
+    0 0 1px color-mix(in srgb, var(--s2-ink) 16%, transparent),
+    0 1px 3px color-mix(in srgb, var(--s2-ink) 5%, transparent),
+    0 8px 24px color-mix(in srgb, var(--s2-ink) 5%, transparent);
+  --nav-haze: color-mix(in srgb, var(--s2-panel) 92%, transparent);
+  --nav-beam: color-mix(in srgb, var(--s2-active) 8%, transparent);
+  --nav-thumb: var(--s2-panel);
+  --nav-thumb-shadow: 0 0 1px color-mix(in srgb, var(--s2-ink) 14%, transparent),
+    0 1px 3px color-mix(in srgb, var(--s2-ink) 8%, transparent);
+  --nav-hover: color-mix(in srgb, var(--s2-panel) 48%, transparent);
+  --nav-veil: color-mix(in srgb, var(--s2-ink) 5%, transparent);
+
+  /* == Five Calibrated Physics Motion Curves == */
+  --s2-tap: 80ms cubic-bezier(.2, .8, .2, 1);
+  --s2-pop: 270ms linear(0, .027 1.2%, .063 2.4%, .104 3.6%, .151 4.9%, .218 6.5%, .458 11.9%, .573 14.6%, .668 17%, .752 19.4%, .805 21.2%, .852 22.9%, .894 24.7%, .929 26.4%, .96 28.1%, .985 29.9%, 1.005 31.6%, 1.022 33.3%, 1.038 35.6%, 1.048 38%, 1.055 41.2%, 1.055 44.4%, 1.049 49.1%, 1.017 63%, 1.003 72.2%, .997 83.8%, 1);
+  --s2-glide: 280ms linear(0, .051 3%, .115 6.1%, .405 18.2%, .473 21.3%, .537 24.3%, .619 28.6%, .691 33%, .752 37.3%, .803 41.7%, .86 47.7%, .902 53.8%, .933 59.9%, .956 66%, .973 73.1%, .985 80.2%, 1);
+  --s2-land: 400ms linear(0, .031 0.9%, .067 1.8%, .147 3.6%, .236 5.5%, .518 10.9%, .607 12.8%, .691 14.6%, .791 17%, .877 19.4%, .929 21.2%, .974 22.9%, 1.011 24.7%, 1.041 26.4%, 1.065 28.1%, 1.083 29.9%, 1.096 31.6%, 1.104 33.3%, 1.108 36.8%, 1.096 41.7%, 1.025 56.3%, 1.007 61.5%, .996 66.7%, .99 72.2%, .989 77.8%, 1);
+  --s2-out: 120ms cubic-bezier(.3, 0, .8, .15);
+  --s2-beat: 24ms;
+
+  /* == Tailwind RGB Bridge Variables (Cobalt Blue + Cool Studio Neutral) == */
+  --color-primary-50: 238 242 255;
+  --color-primary-100: 224 231 255;
+  --color-primary-200: 199 210 254;
+  --color-primary-300: 164 187 255;
+  --color-primary-400: 118 153 251;
+  --color-primary-500: 55 94 231;
+  --color-primary-600: 46 80 202;
+  --color-primary-700: 36 65 168;
+  --color-primary-800: 30 53 134;
+  --color-primary-900: 25 43 107;
+  --color-primary-950: 17 29 74;
+
+  --color-accent-50: 240 253 252;
+  --color-accent-100: 204 251 248;
+  --color-accent-200: 140 227 221;
+  --color-accent-300: 116 216 210;
+  --color-accent-400: 45 190 183;
+  --color-accent-500: 5 132 127;
+  --color-accent-600: 8 123 180;
+  --color-accent-700: 14 100 144;
+  --color-accent-800: 29 73 96;
+  --color-accent-900: 12 78 75;
+  --color-accent-950: 8 47 46;
+
+  --color-gray-50: 246 247 250;
+  --color-gray-100: 240 242 246;
+  --color-gray-200: 230 232 238;
+  --color-gray-300: 197 202 214;
+  --color-gray-400: 151 155 166;
+  --color-gray-500: 102 108 121;
+  --color-gray-600: 80 86 99;
+  --color-gray-700: 65 70 83;
+  --color-gray-800: 41 44 52;
+  --color-gray-900: 29 32 40;
+  --color-gray-950: 20 22 27;
+
+  --color-dark-50: 235 237 241;
+  --color-dark-100: 215 218 226;
+  --color-dark-200: 193 196 204;
+  --color-dark-300: 168 172 182;
+  --color-dark-400: 151 155 166;
+  --color-dark-500: 112 116 128;
+  --color-dark-600: 90 94 105;
+  --color-dark-700: 46 49 57;
+  --color-dark-800: 41 44 52;
+  --color-dark-900: 31 33 40;
+  --color-dark-950: 20 22 27;
+
+  --shadow-card: var(--s2-float);
+  --shadow-card-hover: 0 4px 12px #2325440e, 0 12px 28px #23254412;
+  --shadow-glass: var(--s2-overlay);
+  --shadow-glass-sm: var(--s2-float);
+  --shadow-glow: 0 4px 18px rgb(55 94 231 / 0.22);
+  --shadow-glow-lg: 0 10px 32px rgb(55 94 231 / 0.28);
+  --bg-gradient-primary: var(--s2-ai-action);
+  --bg-mesh-gradient: none;
+}
+
+@media (min-width: 1920px) {
+  :root {
+    --nav-cell: 48px;
+    --nav-glyph: 24px;
+    --nav-inset: 8px;
+    --nav-logo: 32px;
+  }
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --nav-line: 16px;
+    --nav-end: 16px;
+  }
+}
+
+/* ==========================================================================
+   Dark Theme · 「关灯后的智算终端」
+   ========================================================================== */
+:root.dark,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --s2-surface: #14161b;
+  --s2-panel: #1f2128;
+  --s2-raised: #292c34;
+  --s2-hover: #2e3139;
+  --s2-line: #272930;
+  --s2-edge: #5a5e69;
+  --s2-ink: #ebedf1;
+  --s2-body: #c1c4cc;
+  --s2-sub: #979ba6;
+  --s2-hair: color-mix(in srgb, var(--s2-ink) 7%, transparent);
+  --s2-fill: color-mix(in srgb, var(--s2-ink) 5%, transparent);
+  --s2-fill-on: color-mix(in srgb, var(--s2-ink) 9%, transparent);
+  --s2-ai-cyan: #4fb8e6;
+  --s2-ai-violet: #a494e8;
+
+  --s2-active: #7699fb;
+  --s2-selected: #222d50;
+  --s2-active-text: #a4bbff;
+  --s2-selected-soft: color-mix(in srgb, var(--s2-selected) 60%, var(--s2-panel));
+
+  --s2-brand-line: linear-gradient(90deg, #74d8d2, #82a3ff 48%, #c1bbff);
+  --s2-ai-action: radial-gradient(60% 80% at 108% 130%, #8ce3dd, transparent),
+    linear-gradient(125deg, #74d8d2, #82a3ff 52%, #c1bbff);
+  --s2-on-ai: var(--s2-surface);
+
+  --s2-glow-1: #3b8cc4;
+  --s2-glow-2: #2a9d96;
+  --s2-glow-3: #7c6fd6;
+
+  --s2-positive: #6ac39b;
+  --s2-positive-surface: #173528;
+  --s2-wait: #ebb672;
+  --s2-wait-surface: #3e2c18;
+  --s2-error: #f48687;
+  --s2-error-surface: #482224;
+
+  --s2-tag-1: #583e1b; --s2-tag-1-line: #ebba7e;
+  --s2-tag-2: #60372b; --s2-tag-2-line: #faaf97;
+  --s2-tag-3: #5e3543; --s2-tag-3-line: #f7aac4;
+  --s2-tag-4: #523959; --s2-tag-4-line: #deb1ec;
+  --s2-tag-5: #423e63; --s2-tag-5-line: #c1bbff;
+  --s2-tag-6: #1d4960; --s2-tag-6-line: #85cef9;
+  --s2-tag-7: #0c4e4b; --s2-tag-7-line: #74d8d2;
+  --s2-tag-8: #394a26; --s2-tag-8-line: #b0d18f;
+
+  --s2-shade: rgb(5 6 9 / 0.62);
+  --s2-dot: color-mix(in srgb, var(--s2-ink) 7%, transparent);
+  --s2-float: inset 0 1px 0 #ffffff0d, 0 4px 14px #00000038;
+  --s2-overlay: inset 0 1px 0 #ffffff12, 0 20px 52px #0000008c;
+
+  --slab-tint-1: color-mix(in srgb, var(--s2-glow-2) 10%, transparent);
+  --slab-tint-2: color-mix(in srgb, var(--s2-glow-1) 8%, transparent);
+  --slab-body: color-mix(in srgb, var(--s2-raised) 95%, transparent);
+  --slab-rim: inset 0 1px 0 color-mix(in srgb, var(--s2-ink) 9%, transparent);
+  --slab-shadow: var(--slab-rim), var(--s2-float);
+  --nav-haze: color-mix(in srgb, var(--s2-surface) 92%, transparent);
+  --nav-beam: color-mix(in srgb, var(--s2-active) 10%, transparent);
+  --nav-thumb: color-mix(in srgb, var(--s2-ink) 14%, transparent);
+  --nav-thumb-shadow: none;
+  --nav-hover: color-mix(in srgb, var(--s2-ink) 6%, transparent);
+  --nav-veil: color-mix(in srgb, var(--s2-ink) 7%, transparent);
+
+  --shadow-card: var(--s2-float);
+  --shadow-card-hover: inset 0 1px 0 #ffffff14, 0 10px 28px #00000052;
+  --shadow-glass: var(--s2-overlay);
+  --shadow-glass-sm: var(--s2-float);
+}
+
+/* ==========================================================================
+   Reduced Motion Accessibility
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --s2-tap: 0s;
+    --s2-pop: 0s;
+    --s2-glide: 0s;
+    --s2-land: 0s;
+    --s2-out: 0s;
+    --s2-beat: 0s;
+  }
+}
+
+/* ==========================================================================
+   View Transitions: Circular Lights On / Lights Off Theme Sweep
+   ========================================================================== */
+:root[data-lights]::view-transition-old(root),
+:root[data-lights]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-lights="on"]::view-transition-new(root) {
+  animation: s2-lights-on var(--s2-glide) both;
+  z-index: 1;
+}
+
+:root[data-lights="off"]::view-transition-old(root) {
+  animation: s2-lights-off var(--s2-glide) both;
+  z-index: 1;
+}
+
+@keyframes s2-lights-on {
+  from { clip-path: circle(0 at var(--lx, 50%) var(--ly, 50%)); }
+  to { clip-path: circle(var(--lr, 150vmax) at var(--lx, 50%) var(--ly, 50%)); }
+}
+
+@keyframes s2-lights-off {
+  from { clip-path: circle(var(--lr, 150vmax) at var(--lx, 50%) var(--ly, 50%)); }
+  to { clip-path: circle(0 at var(--lx, 50%) var(--ly, 50%)); }
+}
+
+/* ==========================================================================
+   Atmospheric Intelligent Sky Canopy & Skeleton 150ms Delay
+   ========================================================================== */
+.s2-sky-canopy {
+  background:
+    radial-gradient(46% 56% at 14% 0%, color-mix(in srgb, var(--s2-glow-2) 26%, transparent), transparent),
+    radial-gradient(50% 60% at 86% 6%, color-mix(in srgb, var(--s2-glow-1) 30%, transparent), transparent),
+    radial-gradient(42% 48% at 50% -10%, color-mix(in srgb, var(--s2-glow-3) 22%, transparent), transparent);
+}
+
+:root.dark .s2-sky-canopy,
+:root[data-theme="dark"] .s2-sky-canopy {
+  background:
+    radial-gradient(46% 56% at 14% 0%, color-mix(in srgb, var(--s2-glow-2) 15%, transparent), transparent),
+    radial-gradient(50% 60% at 86% 6%, color-mix(in srgb, var(--s2-glow-1) 17%, transparent), transparent),
+    radial-gradient(42% 48% at 50% -10%, color-mix(in srgb, var(--s2-glow-3) 14%, transparent), transparent);
+}
+
+.s2-brand-emphasis {
+  background: var(--s2-brand-line);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+@keyframes s2-sk-reveal {
+  from { visibility: hidden; }
+}
+
+@keyframes s2-sk-breathe {
+  50% { opacity: 0.45; }
+}
+
+.s2-skeleton {
+  background: color-mix(in srgb, var(--s2-ink) 7%, transparent);
+  border-radius: var(--s2-radius-sm);
+  animation: s2-sk-reveal 0s 150ms both, s2-sk-breathe 1.6s 150ms ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .s2-skeleton {
+    animation: s2-sk-reveal 0s 150ms both;
+  }
+}
+
+/* ==========================================================================
+   Native Thin Pill Scrollbars (Non-shifting hover thickness)
+   ========================================================================== */
+@media (forced-colors: none) and (any-pointer: fine) {
+  @supports selector(::-webkit-scrollbar) {
+    * {
+      --scroll-thumb: var(--s2-edge);
+    }
+    :where(:hover, :focus-within) {
+      --scroll-thumb: color-mix(in srgb, var(--s2-sub) 52%, var(--s2-edge));
+    }
+    ::-webkit-scrollbar {
+      width: var(--s2-s3);
+      height: var(--s2-s3);
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      min-width: var(--s2-s8);
+      min-height: var(--s2-s8);
+      border: var(--s2-s1) solid transparent;
+      border-radius: var(--s2-pill);
+      background: var(--scroll-thumb);
+      background-clip: padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      border-width: var(--s2-half);
+      background-color: var(--s2-sub);
+    }
+    ::-webkit-scrollbar-thumb:active {
+      border-width: var(--s2-half);
+      background-color: var(--s2-active);
+    }
+    [data-scrollbar="hidden"]::-webkit-scrollbar,
+    .scrollbar-hide::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--s2-edge) transparent;
+    }
+    :is(:hover, :focus-within) {
+      scrollbar-color: var(--s2-sub) transparent;
+    }
+    [data-scrollbar="hidden"],
+    .scrollbar-hide {
+      scrollbar-width: none;
+    }
+  }
+}

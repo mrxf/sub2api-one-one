@@ -3,38 +3,38 @@
     <button
       @click="toggleDropdown"
       :disabled="switching"
-      class="flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-dark-700"
+      class="s2-locale-btn"
       :title="currentLocale?.name"
     >
-      <span class="text-base">{{ currentLocale?.flag }}</span>
+      <span class="text-sm">{{ currentLocale?.flag }}</span>
       <span class="hidden sm:inline">{{ currentLocale?.code.toUpperCase() }}</span>
       <Icon
         name="chevronDown"
         size="xs"
-        class="text-gray-400 transition-transform duration-200"
+        class="opacity-60 transition-transform"
         :class="{ 'rotate-180': isOpen }"
       />
     </button>
 
     <transition name="dropdown">
-      <div
-        v-if="isOpen"
-        class="absolute right-0 z-50 mt-1 w-32 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg dark:border-dark-700 dark:bg-dark-800"
-      >
+      <div v-if="isOpen" class="s2-locale-pop">
         <button
           v-for="locale in availableLocales"
           :key="locale.code"
           :disabled="switching"
           @click="selectLocale(locale.code)"
-          class="flex w-full items-center gap-2 px-3 py-2 text-sm text-gray-700 transition-colors hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-dark-700"
-          :class="{
-            'bg-primary-50 text-primary-600 dark:bg-primary-900/20 dark:text-primary-400':
-              locale.code === currentLocaleCode
-          }"
+          class="s2-locale-item"
+          :class="{ 'is-active': locale.code === currentLocaleCode }"
         >
-          <span class="text-base">{{ locale.flag }}</span>
+          <span class="text-sm">{{ locale.flag }}</span>
           <span>{{ locale.name }}</span>
-          <Icon v-if="locale.code === currentLocaleCode" name="check" size="sm" class="ml-auto text-primary-500" />
+          <Icon
+            v-if="locale.code === currentLocaleCode"
+            name="check"
+            size="sm"
+            class="ml-auto"
+            style="color: var(--s2-active);"
+          />
         </button>
       </div>
     </transition>
@@ -92,14 +92,70 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-.dropdown-enter-active,
+.s2-locale-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--s2-compact);
+  padding-inline: var(--s2-s2);
+  border-radius: var(--s2-pill);
+  font: var(--s2-label);
+  color: var(--s2-sub);
+  transition: background-color var(--s2-tap), color var(--s2-tap);
+}
+
+.s2-locale-btn:hover {
+  background: var(--nav-veil);
+  color: var(--s2-ink);
+}
+
+.s2-locale-pop {
+  position: absolute;
+  right: 0;
+  z-index: 60;
+  margin-top: 6px;
+  width: 140px;
+  padding: var(--s2-six);
+  border-radius: var(--s2-radius-tool);
+  background: var(--s2-raised);
+  box-shadow: var(--s2-overlay);
+  transform-origin: top right;
+}
+
+.s2-locale-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: var(--s2-s2);
+  height: var(--s2-compact);
+  padding-inline: var(--s2-s2);
+  border-radius: var(--s2-radius);
+  font: var(--s2-label);
+  color: var(--s2-body);
+  transition: background-color var(--s2-tap), color var(--s2-tap);
+}
+
+.s2-locale-item:hover {
+  background: var(--s2-hover);
+  color: var(--s2-ink);
+}
+
+.s2-locale-item.is-active {
+  background: var(--s2-selected);
+  color: var(--s2-active-text);
+}
+
+.dropdown-enter-active {
+  transition: transform var(--s2-pop), opacity var(--s2-tap);
+}
+
 .dropdown-leave-active {
-  transition: all 0.15s ease;
+  transition: transform var(--s2-out), opacity var(--s2-out);
 }
 
 .dropdown-enter-from,
 .dropdown-leave-to {
   opacity: 0;
-  transform: scale(0.95) translateY(-4px);
+  transform: scale(0.94);
 }
 </style>
