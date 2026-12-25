@@ -95,6 +95,7 @@
     <!-- Quick Actions -->
     <div class="mb-4 flex flex-wrap gap-2">
       <button
+        v-if="showSyncActions"
         type="button"
         @click="fillRelated"
         class="rounded-lg border border-blue-200 px-3 py-1.5 text-sm text-blue-600 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-400 dark:hover:bg-blue-900/30"
@@ -102,7 +103,7 @@
         {{ t('admin.accounts.fillRelatedModels') }}
       </button>
       <button
-        v-if="canSyncUpstream && showSyncButton"
+        v-if="showSyncActions && canSyncUpstream && showSyncButton"
         type="button"
         data-testid="sync-upstream-models"
         @click="syncUpstreamModels"
@@ -154,7 +155,7 @@ import type { SyncUpstreamPreviewParams } from '@/api/admin/accounts'
 import { useClipboard } from '@/composables/useClipboard'
 import ModelIcon from '@/components/common/ModelIcon.vue'
 import Icon from '@/components/icons/Icon.vue'
-import { allModels, getModelsByPlatform } from '@/composables/useModelWhitelist'
+import { allModels, getModelsByPlatform, kiroUpstreamIDsFromMetadata } from '@/composables/useModelWhitelist'
 import { supportsUpstreamModelSync } from '@/constants/platformCatalog'
 import { extractApiErrorMessage } from '@/utils/apiError'
 
@@ -165,7 +166,11 @@ const props = withDefaults(defineProps<{
   modelMappings?: { from: string; to: string }[]
   platform?: string
   platforms?: string[]
+  availableModels?: string[]
+  showSyncActions?: boolean
   accountId?: number
+  accountType?: string
+  allowUpstreamSync?: boolean
   syncCredentials?: {
     platform: string
     type: string
@@ -173,10 +178,15 @@ const props = withDefaults(defineProps<{
     api_key: string
   }
   showSyncButton?: boolean
-}>(), { showSyncButton: true })
+}>(), {
+  showSyncActions: true,
+  allowUpstreamSync: true,
+  showSyncButton: true
+})
 
 const emit = defineEmits<{
   'update:modelValue': [value: string[]]
+  'update:kiroUpstreamIDs': [value: Record<string, string>]
   'upstream-synced': []
   'upstream-sync-finished': []
 }>()
@@ -189,6 +199,7 @@ const searchQuery = ref('')
 const customModel = ref('')
 const isComposing = ref(false)
 const isSyncingUpstream = ref(false)
+const kiroUpstreamIDs = ref<Record<string, string>>({})
 let upstreamSyncVersion = 0
 
 watch(
@@ -221,6 +232,7 @@ const normalizedPlatforms = computed(() => {
 })
 
 const canSyncUpstream = computed(() => {
+  if (!props.allowUpstreamSync) return false
   if (props.accountId) {
     if (normalizedPlatforms.value.length === 0) return true
     return normalizedPlatforms.value.some(supportsUpstreamModelSync)
@@ -232,6 +244,11 @@ const canSyncUpstream = computed(() => {
 })
 
 const availableOptions = computed(() => {
+  if (props.availableModels !== undefined) {
+    return Array.from(new Set(props.availableModels.map(model => model.trim()).filter(Boolean)))
+      .sort()
+      .map(model => ({ value: model, label: model }))
+  }
   if (normalizedPlatforms.value.length === 0) {
     return allModels
   }
@@ -243,7 +260,9 @@ const availableOptions = computed(() => {
     }
   }
 
-  return allModels.filter(model => allowedModels.has(model.value))
+  return Array.from(allowedModels)
+    .sort()
+    .map(model => ({ value: model, label: model }))
 })
 
 const filteredModels = computed(() => {
@@ -336,6 +355,11 @@ const syncUpstreamModels = async () => {
     }
 
     const upstreamModels = result.models.map(model => model.trim()).filter(Boolean)
+    const incomingIDs = kiroUpstreamIDsFromMetadata(result.metadata)
+    if (Object.keys(incomingIDs).length > 0) {
+      kiroUpstreamIDs.value = { ...kiroUpstreamIDs.value, ...incomingIDs }
+      emit('update:kiroUpstreamIDs', kiroUpstreamIDs.value)
+    }
     if (upstreamModels.length === 0) {
       appStore.showInfo(t('admin.accounts.syncUpstreamModelsEmpty'))
       return

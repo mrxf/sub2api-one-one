@@ -1,0 +1,586 @@
+package kiro
+
+import (
+	"encoding/json"
+	"fmt"
+	"math"
+	"regexp"
+	"strings"
+)
+
+// UsageSource constants recorded in audit metadata for Kiro dynamic cache estimation.
+const (
+	KiroUsageSourceMeteringInversion     = "metering_inversion"
+	KiroUsageSourceShortContextSkip      = "short_context_skip"
+	KiroUsageSourceFallbackNoMetering    = "fallback_no_metering"
+	KiroUsageSourceFallbackUnmappedModel = "fallback_unmapped_model"
+)
+
+// ShortMultiTurnStrategy controls optional fallback behavior when N_in < min_inversion_input_tokens
+// on multi-turn conversations (messages containing historical assistant turns).
+const (
+	KiroShortMultiTurnZero          = "zero"
+	KiroShortMultiTurnPrefixOverlap = "prefix_overlap"
+)
+
+const (
+	DefaultKiroMinInversionInputTokens = 10000
+	DefaultKiroFallbackCacheRatio      = 0.0
+	DefaultKiroTokenizerScaleFactor    = 1.0
+	DefaultKiroPackageCostRMB          = 130.0
+	DefaultKiroPackageCredits          = 10000.0
+	DefaultKiroRiskLossRate            = 0.15
+	DefaultKiroMinUSDQuotaPerCredit    = 0.04
+)
+
+// KiroBillingEstimationConfig defines hot-reloadable configuration for Kiro dynamic
+// cache hit inversion from meteringEvent credits and real cost floor protection.
+type KiroBillingEstimationConfig struct {
+	Enabled                 bool                       `json:"enabled" yaml:"enabled" mapstructure:"enabled"`
+	MinInversionInputTokens int                        `json:"min_inversion_input_tokens" yaml:"min_inversion_input_tokens" mapstructure:"min_inversion_input_tokens"`
+	FallbackCacheRatio      float64                    `json:"fallback_cache_ratio" yaml:"fallback_cache_ratio" mapstructure:"fallback_cache_ratio"`
+	TokenizerScaleFactor    float64                    `json:"tokenizer_scale_factor" yaml:"tokenizer_scale_factor" mapstructure:"tokenizer_scale_factor"`
+	ShortMultiTurnStrategy  string                     `json:"short_multi_turn_strategy,omitempty" yaml:"short_multi_turn_strategy,omitempty" mapstructure:"short_multi_turn_strategy"`
+	AllowUnmappedPrefixHit  bool                       `json:"allow_unmapped_prefix_hit" yaml:"allow_unmapped_prefix_hit" mapstructure:"allow_unmapped_prefix_hit"`
+	CostAccounting          KiroCostAccountingConfig   `json:"cost_accounting" yaml:"cost_accounting" mapstructure:"cost_accounting"`
+	ModelCoefficients       []KiroModelCoefficientRule `json:"model_coefficients" yaml:"model_coefficients" mapstructure:"model_coefficients"`
+}
+
+// KiroCostAccountingConfig defines real account procurement cost accounting and downstream credit floor guard.
+type KiroCostAccountingConfig struct {
+	PackageCostRMB       float64 `json:"package_cost_rmb" yaml:"package_cost_rmb" mapstructure:"package_cost_rmb"`
+	PackageCredits       float64 `json:"package_credits" yaml:"package_credits" mapstructure:"package_credits"`
+	RiskLossRate         float64 `json:"risk_loss_rate" yaml:"risk_loss_rate" mapstructure:"risk_loss_rate"`
+	MinUSDQuotaPerCredit float64 `json:"min_usd_quota_per_credit" yaml:"min_usd_quota_per_credit" mapstructure:"min_usd_quota_per_credit"`
+}
+
+// KiroModelCoefficientRule defines linear credit slopes (Credits / 1M Tokens) for a model pattern.
+type KiroModelCoefficientRule struct {
+	Pattern string  `json:"pattern" yaml:"pattern" mapstructure:"pattern"`
+	KMiss   float64 `json:"k_miss" yaml:"k_miss" mapstructure:"k_miss"`
+	KCache  float64 `json:"k_cache" yaml:"k_cache" mapstructure:"k_cache"`
+	KOut    float64 `json:"k_out" yaml:"k_out" mapstructure:"k_out"`
+}
+
+// KiroBillingAuditMeta captures request-level Kiro cache inversion & billing floor diagnostics
+// for persistence in usage_logs and admin inspection.
+type KiroBillingAuditMeta struct {
+	UpstreamCredits          float64  `json:"upstream_credits,omitempty"`
+	EstimatedCostRMB         *float64 `json:"estimated_cost_rmb,omitempty"`
+	RawInputTokens           int      `json:"raw_input_tokens"`
+	InferredCacheTokens      int      `json:"inferred_cache_tokens"`
+	InferredCacheRatio       float64  `json:"inferred_cache_ratio"`
+	UsageSource              string   `json:"usage_source,omitempty"`
+	FloorGuardTriggered      bool     `json:"floor_guard_triggered"`
+	MatchedCoefficientRule   string   `json:"matched_coefficient_rule,omitempty"`
+	UpstreamEstContextTokens *int     `json:"upstream_est_context_tokens,omitempty"`
+}
+
+// KiroCacheInversionRequest supplies runtime request signals into ParseNonStreamingEventStreamWithContext
+// and StreamEventStreamAsAnthropicWithContext when dynamic billing estimation is active.
+type KiroCacheInversionRequest struct {
+	Config              KiroBillingEstimationConfig
+	RawInputTokens      int
+	IsMultiTurn         bool
+	PrefixMatchedTokens int
+}
+
+// KiroCacheInversionInput represents all inputs to InvertKiroCacheFromMetering.
+type KiroCacheInversionInput struct {
+	// RawInputTokens is the unscaled local tokenizer input estimate (system + tools + messages).
+	RawInputTokens int
+	// OutputTokens is the final output token count (plain text + thinking + serialized tool_use arguments).
+	OutputTokens int
+	// Credits is the actual credits reported by meteringEvent (C).
+	Credits float64
+	// HasMetering indicates whether a valid positive meteringEvent was observed.
+	HasMetering bool
+	// ModelCandidates lists candidate model identifiers (e.g. requested model, mapped model, upstream model ID).
+	ModelCandidates []string
+	// IsMultiTurn reports whether messages contain historical assistant turns.
+	IsMultiTurn bool
+	// PrefixMatchedTokens is an optional local prefix-match token count for multi-turn fallback.
+	PrefixMatchedTokens int
+	// HasContextUsage indicates whether contextUsageEvent.contextUsagePercentage was received.
+	HasContextUsage bool
+	// ContextUsagePercentage is the raw contextUsageEvent percentage p in [0, 100].
+	ContextUsagePercentage float64
+	// ContextWindowTokens is the known upstream context window W for diagnostic logging.
+	ContextWindowTokens int
+}
+
+// KiroCacheInversionResult holds the inverted token buckets and diagnostic audit metadata.
+type KiroCacheInversionResult struct {
+	CalibratedInputTokens    int
+	UncachedInputTokens      int // N_miss -> Anthropic input_tokens
+	CacheReadInputTokens     int // N_cache -> Anthropic cache_read_input_tokens / OpenAI cached_tokens
+	CacheCreationInputTokens int // always 0 under Kiro implicit prefix caching
+	OutputTokens             int // N_out
+	TotalPromptTokens        int // N_in = N_miss + N_cache -> OpenAI prompt_tokens
+	TheoreticalMaxCredits    float64
+	RawUnclampedCacheTokens  float64
+	UsageSource              string
+	MatchedPattern           string
+	UpstreamEstContextTokens *int
+	AuditMeta                KiroBillingAuditMeta
+}
+
+// DefaultKiroModelCoefficients returns the default calibrated Opus credit regression slopes (Credits / 1M Tokens).
+func DefaultKiroModelCoefficients() []KiroModelCoefficientRule {
+	return []KiroModelCoefficientRule{
+		{
+			Pattern: "claude-opus-4-[56]*",
+			KMiss:   6.78,
+			KCache:  3.57,
+			KOut:    328.0,
+		},
+		{
+			Pattern: "claude-opus-4-[78]*",
+			KMiss:   11.09,
+			KCache:  5.84,
+			KOut:    656.0,
+		},
+		{
+			Pattern: "claude-opus-5*",
+			KMiss:   19.64,
+			KCache:  5.31,
+			KOut:    593.0,
+		},
+	}
+}
+
+// DefaultKiroBillingEstimationConfig returns the out-of-the-box Kiro dynamic cache inversion & cost guard configuration.
+func DefaultKiroBillingEstimationConfig() KiroBillingEstimationConfig {
+	return KiroBillingEstimationConfig{
+		Enabled:                 true,
+		MinInversionInputTokens: DefaultKiroMinInversionInputTokens,
+		FallbackCacheRatio:      DefaultKiroFallbackCacheRatio,
+		TokenizerScaleFactor:    DefaultKiroTokenizerScaleFactor,
+		ShortMultiTurnStrategy:  KiroShortMultiTurnZero,
+		AllowUnmappedPrefixHit:  true,
+		CostAccounting: KiroCostAccountingConfig{
+			PackageCostRMB:       DefaultKiroPackageCostRMB,
+			PackageCredits:       DefaultKiroPackageCredits,
+			RiskLossRate:         DefaultKiroRiskLossRate,
+			MinUSDQuotaPerCredit: DefaultKiroMinUSDQuotaPerCredit,
+		},
+		ModelCoefficients: DefaultKiroModelCoefficients(),
+	}
+}
+
+// NormalizeAndValidate sanitizes bounds and validates a KiroBillingEstimationConfig.
+func (c KiroBillingEstimationConfig) Normalize() KiroBillingEstimationConfig {
+	out := c
+	if out.MinInversionInputTokens < 0 {
+		out.MinInversionInputTokens = DefaultKiroMinInversionInputTokens
+	}
+	if math.IsNaN(out.FallbackCacheRatio) || math.IsInf(out.FallbackCacheRatio, 0) || out.FallbackCacheRatio < 0 {
+		out.FallbackCacheRatio = 0
+	} else if out.FallbackCacheRatio > 1 {
+		out.FallbackCacheRatio = 1
+	}
+	if math.IsNaN(out.TokenizerScaleFactor) || math.IsInf(out.TokenizerScaleFactor, 0) || out.TokenizerScaleFactor <= 0 {
+		out.TokenizerScaleFactor = DefaultKiroTokenizerScaleFactor
+	}
+	switch strings.ToLower(strings.TrimSpace(out.ShortMultiTurnStrategy)) {
+	case KiroShortMultiTurnPrefixOverlap:
+		out.ShortMultiTurnStrategy = KiroShortMultiTurnPrefixOverlap
+	default:
+		out.ShortMultiTurnStrategy = KiroShortMultiTurnZero
+	}
+	if math.IsNaN(out.CostAccounting.PackageCostRMB) || math.IsInf(out.CostAccounting.PackageCostRMB, 0) || out.CostAccounting.PackageCostRMB < 0 {
+		out.CostAccounting.PackageCostRMB = 0
+	}
+	if math.IsNaN(out.CostAccounting.PackageCredits) || math.IsInf(out.CostAccounting.PackageCredits, 0) || out.CostAccounting.PackageCredits < 0 {
+		out.CostAccounting.PackageCredits = 0
+	}
+	if math.IsNaN(out.CostAccounting.RiskLossRate) || math.IsInf(out.CostAccounting.RiskLossRate, 0) || out.CostAccounting.RiskLossRate < 0 {
+		out.CostAccounting.RiskLossRate = 0
+	} else if out.CostAccounting.RiskLossRate >= 1 {
+		out.CostAccounting.RiskLossRate = 0.99
+	}
+	if math.IsNaN(out.CostAccounting.MinUSDQuotaPerCredit) || math.IsInf(out.CostAccounting.MinUSDQuotaPerCredit, 0) || out.CostAccounting.MinUSDQuotaPerCredit < 0 {
+		out.CostAccounting.MinUSDQuotaPerCredit = 0
+	}
+	cleaned := make([]KiroModelCoefficientRule, 0, len(out.ModelCoefficients))
+	for _, rule := range out.ModelCoefficients {
+		p := strings.TrimSpace(rule.Pattern)
+		if p == "" {
+			continue
+		}
+		if math.IsNaN(rule.KMiss) || math.IsInf(rule.KMiss, 0) ||
+			math.IsNaN(rule.KCache) || math.IsInf(rule.KCache, 0) ||
+			math.IsNaN(rule.KOut) || math.IsInf(rule.KOut, 0) {
+			continue
+		}
+		cleaned = append(cleaned, KiroModelCoefficientRule{
+			Pattern: p,
+			KMiss:   rule.KMiss,
+			KCache:  rule.KCache,
+			KOut:    rule.KOut,
+		})
+	}
+	out.ModelCoefficients = cleaned
+	return out
+}
+
+// ValidateKiroBillingEstimationConfig validates user-supplied config before saving to settings.
+func ValidateKiroBillingEstimationConfig(cfg KiroBillingEstimationConfig) error {
+	if cfg.MinInversionInputTokens < 0 {
+		return fmt.Errorf("min_inversion_input_tokens must be >= 0")
+	}
+	if math.IsNaN(cfg.FallbackCacheRatio) || math.IsInf(cfg.FallbackCacheRatio, 0) || cfg.FallbackCacheRatio < 0 || cfg.FallbackCacheRatio > 1 {
+		return fmt.Errorf("fallback_cache_ratio must be in [0, 1]")
+	}
+	if math.IsNaN(cfg.TokenizerScaleFactor) || math.IsInf(cfg.TokenizerScaleFactor, 0) || cfg.TokenizerScaleFactor <= 0 || cfg.TokenizerScaleFactor > 10 {
+		return fmt.Errorf("tokenizer_scale_factor must be in (0, 10]")
+	}
+	if math.IsNaN(cfg.CostAccounting.RiskLossRate) || math.IsInf(cfg.CostAccounting.RiskLossRate, 0) || cfg.CostAccounting.RiskLossRate < 0 || cfg.CostAccounting.RiskLossRate >= 1 {
+		return fmt.Errorf("cost_accounting.risk_loss_rate must be in [0, 1)")
+	}
+	if math.IsNaN(cfg.CostAccounting.PackageCostRMB) || math.IsInf(cfg.CostAccounting.PackageCostRMB, 0) || cfg.CostAccounting.PackageCostRMB < 0 {
+		return fmt.Errorf("cost_accounting.package_cost_rmb must be >= 0")
+	}
+	if math.IsNaN(cfg.CostAccounting.PackageCredits) || math.IsInf(cfg.CostAccounting.PackageCredits, 0) || cfg.CostAccounting.PackageCredits < 0 {
+		return fmt.Errorf("cost_accounting.package_credits must be >= 0")
+	}
+	if math.IsNaN(cfg.CostAccounting.MinUSDQuotaPerCredit) || math.IsInf(cfg.CostAccounting.MinUSDQuotaPerCredit, 0) || cfg.CostAccounting.MinUSDQuotaPerCredit < 0 {
+		return fmt.Errorf("cost_accounting.min_usd_quota_per_credit must be >= 0")
+	}
+	for i, rule := range cfg.ModelCoefficients {
+		pattern := strings.TrimSpace(rule.Pattern)
+		if pattern == "" {
+			return fmt.Errorf("model_coefficients[%d].pattern must not be empty", i)
+		}
+		if _, err := compileKiroCoefficientPattern(pattern); err != nil {
+			return fmt.Errorf("model_coefficients[%d].pattern %q is invalid: %w", i, pattern, err)
+		}
+		if rule.KMiss <= 0 || rule.KCache < 0 || rule.KOut < 0 {
+			return fmt.Errorf("model_coefficients[%d] rates must be positive (k_miss > 0, k_cache >= 0, k_out >= 0)", i)
+		}
+		if rule.KMiss <= rule.KCache {
+			return fmt.Errorf("model_coefficients[%d] must satisfy k_miss > k_cache", i)
+		}
+	}
+	return nil
+}
+
+// ParseKiroBillingEstimationJSON parses a JSON string into KiroBillingEstimationConfig,
+// returning fallback if raw is empty.
+func ParseKiroBillingEstimationJSON(raw string, fallback KiroBillingEstimationConfig) (KiroBillingEstimationConfig, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return fallback.Normalize(), nil
+	}
+	cfg := fallback
+	// Reset slice so explicit empty list in JSON replaces default coefficients rather than merging.
+	cfg.ModelCoefficients = nil
+	if err := json.Unmarshal([]byte(trimmed), &cfg); err != nil {
+		return fallback.Normalize(), err
+	}
+	return cfg.Normalize(), nil
+}
+
+// CalculateEffectiveCreditPriceRMB returns single-credit effective RMB cost:
+// p_credit = package_cost_rmb / (package_credits * (1 - risk_loss_rate))
+func CalculateEffectiveCreditPriceRMB(costCfg KiroCostAccountingConfig) (float64, bool) {
+	if costCfg.PackageCostRMB <= 0 || costCfg.PackageCredits <= 0 ||
+		costCfg.RiskLossRate < 0 || costCfg.RiskLossRate >= 1 ||
+		math.IsNaN(costCfg.PackageCostRMB) || math.IsNaN(costCfg.PackageCredits) || math.IsNaN(costCfg.RiskLossRate) {
+		return 0, false
+	}
+	denom := costCfg.PackageCredits * (1.0 - costCfg.RiskLossRate)
+	if denom <= 0 {
+		return 0, false
+	}
+	p := costCfg.PackageCostRMB / denom
+	if math.IsNaN(p) || math.IsInf(p, 0) || p <= 0 {
+		return 0, false
+	}
+	return p, true
+}
+
+// CalculateKiroEstimatedCostRMB returns Cost_RMB = C * p_credit when credits > 0 and cost config is valid.
+func CalculateKiroEstimatedCostRMB(credits float64, costCfg KiroCostAccountingConfig) (*float64, bool) {
+	if credits <= 0 || math.IsNaN(credits) || math.IsInf(credits, 0) {
+		return nil, false
+	}
+	unitPriceRMB, ok := CalculateEffectiveCreditPriceRMB(costCfg)
+	if !ok {
+		return nil, false
+	}
+	cost := credits * unitPriceRMB
+	if math.IsNaN(cost) || math.IsInf(cost, 0) {
+		return nil, false
+	}
+	return &cost, true
+}
+
+// CalculateKiroCreditFloorUSD computes Quota_floor = C * min_usd_quota_per_credit
+// and returns (finalUSD, floorUSD, triggered).
+// When min_usd_quota_per_credit <= 0 or credits <= 0, floor guard is inactive and quotaTokenUSD is returned unchanged.
+func CalculateKiroCreditFloorUSD(quotaTokenUSD, credits, minUSDQuotaPerCredit float64) (finalUSD, floorUSD float64, triggered bool) {
+	if credits <= 0 || minUSDQuotaPerCredit <= 0 ||
+		math.IsNaN(credits) || math.IsInf(credits, 0) ||
+		math.IsNaN(minUSDQuotaPerCredit) || math.IsInf(minUSDQuotaPerCredit, 0) {
+		return quotaTokenUSD, 0, false
+	}
+	floorUSD = credits * minUSDQuotaPerCredit
+	if floorUSD > quotaTokenUSD {
+		return floorUSD, floorUSD, true
+	}
+	return quotaTokenUSD, floorUSD, false
+}
+
+// InvertKiroCacheFromMetering executes dynamic cache hit inversion from meteringEvent credits C,
+// local input token count N_in, and local output token count N_out, applying all 4 noise-suppression
+// and edge-case protection rules.
+func InvertKiroCacheFromMetering(in KiroCacheInversionInput, rawCfg KiroBillingEstimationConfig) KiroCacheInversionResult {
+	cfg := rawCfg.Normalize()
+
+	rawIn := max(in.RawInputTokens, 0)
+	calibratedIn := rawIn
+	if rawIn > 0 && cfg.TokenizerScaleFactor > 0 && cfg.TokenizerScaleFactor != 1.0 {
+		calibratedIn = max(int(math.Round(float64(rawIn)*cfg.TokenizerScaleFactor)), 0)
+	}
+	outTokens := max(in.OutputTokens, 0)
+
+	var upstreamEstCtx *int
+	if in.HasContextUsage && in.ContextUsagePercentage > 0 && !math.IsNaN(in.ContextUsagePercentage) && !math.IsInf(in.ContextUsagePercentage, 0) {
+		window := in.ContextWindowTokens
+		if window <= 0 {
+			for _, candidate := range in.ModelCandidates {
+				if strings.TrimSpace(candidate) != "" {
+					window = KiroContextWindowTokens(candidate)
+					break
+				}
+			}
+		}
+		if window > 0 {
+			est := int(math.Round(in.ContextUsagePercentage / 100.0 * float64(window)))
+			upstreamEstCtx = &est
+		}
+	}
+
+	hasValidCredits := in.HasMetering && in.Credits > 0 && !math.IsNaN(in.Credits) && !math.IsInf(in.Credits, 0)
+	var creditsVal float64
+	if hasValidCredits {
+		creditsVal = in.Credits
+	}
+
+	buildResult := func(nCache int, usageSource, matchedPattern string, cMax, rawUnclamped float64) KiroCacheInversionResult {
+		if nCache < 0 {
+			nCache = 0
+		}
+		if nCache > calibratedIn {
+			nCache = calibratedIn
+		}
+		nMiss := calibratedIn - nCache
+		ratio := 0.0
+		if calibratedIn > 0 {
+			ratio = float64(nCache) / float64(calibratedIn)
+		}
+		estCostRMB, _ := CalculateKiroEstimatedCostRMB(creditsVal, cfg.CostAccounting)
+		meta := KiroBillingAuditMeta{
+			UpstreamCredits:          creditsVal,
+			EstimatedCostRMB:         estCostRMB,
+			RawInputTokens:           calibratedIn,
+			InferredCacheTokens:      nCache,
+			InferredCacheRatio:       ratio,
+			UsageSource:              usageSource,
+			FloorGuardTriggered:      false,
+			MatchedCoefficientRule:   matchedPattern,
+			UpstreamEstContextTokens: upstreamEstCtx,
+		}
+		return KiroCacheInversionResult{
+			CalibratedInputTokens:    calibratedIn,
+			UncachedInputTokens:      nMiss,
+			CacheReadInputTokens:     nCache,
+			CacheCreationInputTokens: 0,
+			OutputTokens:             outTokens,
+			TotalPromptTokens:        calibratedIn,
+			TheoreticalMaxCredits:    cMax,
+			RawUnclampedCacheTokens:  rawUnclamped,
+			UsageSource:              usageSource,
+			MatchedPattern:           matchedPattern,
+			UpstreamEstContextTokens: upstreamEstCtx,
+			AuditMeta:                meta,
+		}
+	}
+
+	// Guard 1 (§4.2): Missing meteringEvent or C <= 0 -> fallback_no_metering
+	// Single-turn requests force 0.0 to prevent single-shot batch arbitrage.
+	if !hasValidCredits {
+		fallbackCache := 0
+		if in.IsMultiTurn && cfg.FallbackCacheRatio > 0 && calibratedIn > 0 {
+			fallbackCache = int(math.Round(float64(calibratedIn) * cfg.FallbackCacheRatio))
+		}
+		return buildResult(fallbackCache, KiroUsageSourceFallbackNoMetering, "", 0, 0)
+	}
+
+	// Guard 2 (§4.2): Lookup model regression coefficients top-to-bottom.
+	rule, matched := MatchKiroModelCoefficients(cfg.ModelCoefficients, in.ModelCandidates...)
+	deltaK := rule.KMiss - rule.KCache
+	if !matched || deltaK <= 0 {
+		fallbackCache := 0
+		if in.IsMultiTurn && calibratedIn > 0 {
+			if cfg.FallbackCacheRatio > 0 {
+				fallbackCache = int(math.Round(float64(calibratedIn) * cfg.FallbackCacheRatio))
+			} else if cfg.AllowUnmappedPrefixHit && in.PrefixMatchedTokens > 0 {
+				fallbackCache = min(calibratedIn, in.PrefixMatchedTokens)
+			}
+		}
+		return buildResult(fallbackCache, KiroUsageSourceFallbackUnmappedModel, "", 0, 0)
+	}
+
+	// Guard 3 (§4.1): Short context noise threshold (N_in < min_inversion_input_tokens).
+	if calibratedIn < cfg.MinInversionInputTokens {
+		shortCache := 0
+		if in.IsMultiTurn && cfg.ShortMultiTurnStrategy == KiroShortMultiTurnPrefixOverlap && in.PrefixMatchedTokens > 0 {
+			shortCache = min(calibratedIn, in.PrefixMatchedTokens)
+		}
+		return buildResult(shortCache, KiroUsageSourceShortContextSkip, rule.Pattern, 0, 0)
+	}
+
+	// Step 1 (§3.3): Zero-cache theoretical maximum credits C_max:
+	// C_max = (k_miss * N_in + k_out * N_out) / 1e6
+	numeratorMTok := rule.KMiss*float64(calibratedIn) + rule.KOut*float64(outTokens)
+	cMax := numeratorMTok / 1e6
+
+	// Step 2 (§3.3): Invert raw cache hit tokens:
+	// N_hat_cache = (k_miss * N_in + k_out * N_out - 1e6 * C) / (k_miss - k_cache)
+	nHatCache := (numeratorMTok - 1e6*creditsVal) / deltaK
+	if math.IsNaN(nHatCache) || math.IsInf(nHatCache, 0) {
+		nHatCache = 0
+	}
+
+	// Step 3 (§3.3): Clamp to [0, N_in] and round:
+	clamped := math.Min(float64(calibratedIn), math.Max(0.0, nHatCache))
+	nCache := int(math.Round(clamped))
+
+	return buildResult(nCache, KiroUsageSourceMeteringInversion, rule.Pattern, cMax, nHatCache)
+}
+
+// MatchKiroModelCoefficients evaluates rules top-to-bottom against candidate model names
+// (supporting both glob wildcards like "claude-opus-4-[56]*" / "claude-opus-5*" and explicit regexes,
+// as well as dotted vs hyphenated Kiro version IDs like "claude-opus-4.8" <-> "claude-opus-4-8").
+func MatchKiroModelCoefficients(rules []KiroModelCoefficientRule, modelCandidates ...string) (KiroModelCoefficientRule, bool) {
+	if len(rules) == 0 || len(modelCandidates) == 0 {
+		return KiroModelCoefficientRule{}, false
+	}
+	variants := expandKiroModelMatchVariants(modelCandidates)
+	if len(variants) == 0 {
+		return KiroModelCoefficientRule{}, false
+	}
+	for _, rule := range rules {
+		re, err := compileKiroCoefficientPattern(rule.Pattern)
+		if err != nil {
+			continue
+		}
+		for _, candidate := range variants {
+			if re.MatchString(candidate) {
+				return rule, true
+			}
+		}
+	}
+	return KiroModelCoefficientRule{}, false
+}
+
+var kiroVersionDotBetweenDigitsRe = regexp.MustCompile(`(\d)\.(\d)`)
+
+func expandKiroModelMatchVariants(candidates []string) []string {
+	seen := make(map[string]struct{}, len(candidates)*3)
+	out := make([]string, 0, len(candidates)*3)
+	add := func(s string) {
+		s = strings.TrimSpace(strings.ToLower(s))
+		if s == "" {
+			return
+		}
+		if _, ok := seen[s]; ok {
+			return
+		}
+		seen[s] = struct{}{}
+		out = append(out, s)
+	}
+	for _, raw := range candidates {
+		trimmed := strings.TrimSpace(strings.ToLower(raw))
+		if trimmed == "" {
+			continue
+		}
+		add(trimmed)
+		// Normalize version dots between digits (e.g. "claude-opus-4.8" -> "claude-opus-4-8")
+		hyphenated := kiroVersionDotBetweenDigitsRe.ReplaceAllString(trimmed, "$1-$2")
+		add(hyphenated)
+		// Also include Kiro canonical key (e.g. "claude-opus-4-8-20260601" -> "claude-opus-4.8" -> "claude-opus-4-8")
+		canonical := normalizeKiroModelKey(trimmed)
+		add(canonical)
+		add(kiroVersionDotBetweenDigitsRe.ReplaceAllString(canonical, "$1-$2"))
+	}
+	return out
+}
+
+// compileKiroCoefficientPattern supports both shell/glob wildcards (e.g. "claude-opus-4-[56]*", "claude-opus-5*")
+// and full regular expressions (prefixed with "re:", anchored with "^"/"$", or containing regex-only operators like ".*", "(", "|", "\").
+func compileKiroCoefficientPattern(pattern string) (*regexp.Regexp, error) {
+	p := strings.TrimSpace(pattern)
+	if p == "" {
+		return nil, fmt.Errorf("empty pattern")
+	}
+	if strings.HasPrefix(strings.ToLower(p), "re:") {
+		rawRe := strings.TrimSpace(p[3:])
+		return regexp.Compile("(?i)" + rawRe)
+	}
+	if isExplicitRegexCoefficientPattern(p) {
+		return regexp.Compile("(?i)" + p)
+	}
+	// Glob/wildcard conversion:
+	// '*' -> '.*'
+	// '?' -> '.'
+	// '[...]' -> character class '[...]'
+	// Other regex metacharacters escaped literally, anchored '^...$'.
+	var sb strings.Builder
+	sb.WriteString("(?i)^")
+	inClass := false
+	for i := 0; i < len(p); i++ {
+		ch := p[i]
+		if inClass {
+			if ch == ']' {
+				inClass = false
+			}
+			sb.WriteByte(ch)
+			continue
+		}
+		switch ch {
+		case '*':
+			sb.WriteString(".*")
+		case '?':
+			sb.WriteByte('.')
+		case '[':
+			if closeIdx := strings.IndexByte(p[i+1:], ']'); closeIdx >= 0 {
+				inClass = true
+				sb.WriteByte('[')
+			} else {
+				sb.WriteString(`\[`)
+			}
+		case '.', '+', '^', '$', '(', ')', '{', '}', '|', '\\':
+			sb.WriteByte('\\')
+			sb.WriteByte(ch)
+		default:
+			sb.WriteByte(ch)
+		}
+	}
+	sb.WriteByte('$')
+	return regexp.Compile(sb.String())
+}
+
+func isExplicitRegexCoefficientPattern(p string) bool {
+	if strings.HasPrefix(p, "^") || strings.HasSuffix(p, "$") {
+		return true
+	}
+	if strings.Contains(p, ".*") || strings.Contains(p, ".+") ||
+		strings.Contains(p, "\\") || strings.Contains(p, "|") ||
+		strings.Contains(p, "(") || strings.Contains(p, ")") {
+		return true
+	}
+	return false
+}

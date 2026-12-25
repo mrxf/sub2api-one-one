@@ -362,6 +362,17 @@ func (s *GatewayService) buildOAuthMetadataUserID(parsed *ParsedRequest, account
 	return FormatMetadataUserID(userID, accountUUID, sessionID, uaVersion)
 }
 
+// shouldMimicClaudeCodeForAccount reports whether a request sent through an OAuth
+// account to a non-Claude-Code client should apply Anthropic Claude Code mimicry.
+// Kiro accounts target AWS CodeWhisperer / Kiro runtime rather than Anthropic API,
+// so injecting Claude Code identity or rewriting system prompts must be skipped.
+func shouldMimicClaudeCodeForAccount(account *Account, isClaudeCodeClient bool) bool {
+	if account == nil || isClaudeCodeClient {
+		return false
+	}
+	return account.IsOAuth() && !account.IsKiro()
+}
+
 // applyClaudeCodeOAuthMimicryToBody 将"非 Claude Code 客户端 + Claude OAuth 账号"
 // 路径上原本只在 /v1/messages 里做的完整伪装应用到任意 body 上。
 //

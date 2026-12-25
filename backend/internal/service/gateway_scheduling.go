@@ -18,8 +18,10 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/kirocooldown"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
+	"github.com/cespare/xxhash/v2"
 )
 
 // SelectAccount 选择账号（粘性会话+优先级）
@@ -132,6 +134,9 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	group, groupID, err := s.checkClaudeCodeRestriction(ctx, groupID)
 	if err != nil {
 		return nil, err
+	}
+	if group == nil && groupID != nil {
+		group, _ = s.resolveGroupByID(ctx, *groupID)
 	}
 	if derefGroupID(groupID) != origGroupID {
 		ctx = WithoutCompositeRouteContext(ctx)
@@ -548,6 +553,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	}
 
 	// ============ Layer 1.5: 粘性会话（仅在无模型路由配置时生效） ============
+	preserveHealthySticky := false
 	if len(routingAccountIDs) == 0 && sessionHash != "" && stickyAccountID > 0 && !isExcluded(stickyAccountID) {
 		accountID := stickyAccountID
 		if accountID > 0 && !isExcluded(accountID) {
@@ -592,7 +598,14 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 					"rpm_ok", rpmOK,
 				)
 
-				if !clearSticky && platformOK && profitOK && modelSupported && channelOK && modelSchedulable && quotaOK && windowCostOK && rpmOK && schedulable {
+				healthyGate := !clearSticky && platformOK && profitOK && modelSupported && channelOK && modelSchedulable && quotaOK && schedulable
+				if healthyGate {
+					// 粘性账号本身健康且支持当前模型：若因并发槽/等待队列/RPM 临时饱和溢出到 Layer 2，
+					// 不覆盖原粘性绑定，以便下一轮恢复后继续命中原账号的上下文缓存与签名。
+					preserveHealthySticky = true
+				}
+
+				if healthyGate && windowCostOK && rpmOK {
 					result, err := s.tryAcquireAccountSlot(ctx, accountID, account.Concurrency)
 					if err == nil && result.Acquired {
 						// 会话数量限制检查
@@ -610,7 +623,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 								"result", "slot_acquired",
 							)
 							if s.cache != nil {
-								_ = s.cache.RefreshSessionTTL(ctx, derefGroupID(groupID), sessionHash, stickySessionTTL)
+								_ = s.cache.RefreshSessionTTL(ctx, derefGroupID(groupID), sessionHash, s.stickySessionTTLForGroupID(ctx, groupID))
 							}
 							return s.newSelectionResult(ctx, groupID, account, true, result.ReleaseFunc, nil)
 						}
@@ -669,10 +682,11 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 		)
 	}
 
-	// ============ Layer 2: 负载感知选择 ============
+	// ============ Layer 2: 负载感知选择（含平台占用比例分桶） ============
 	slog.Debug("sticky.layer2_fallback",
 		"session", shortSessionHash(sessionHash),
 		"sticky_account_id", stickyAccountID,
+		"preserve_healthy_sticky", preserveHealthySticky,
 		"reason", "sticky_not_used_falling_back_to_load_balance",
 		"total_accounts", len(accounts),
 	)
@@ -721,6 +735,10 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	}
 
 	if len(candidates) == 0 {
+		if s.tryRecoverKiroCooldownPool(ctx, accounts, requestedModel, excludedIDs, useMixed) {
+			retryCtx := context.WithValue(ctx, kiroCooldownRecoveryAttemptedKey, true)
+			return s.SelectAccountWithLoadAwareness(retryCtx, groupID, sessionHash, requestedModel, excludedIDs, metadataUserID, sub2apiUserID)
+		}
 		if channelRestrictedCount > 0 {
 			slog.Warn("channel pricing restriction blocked request",
 				"group_id", derefGroupID(groupID),
@@ -742,7 +760,7 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 
 	loadMap, err := s.concurrencyService.GetAccountsLoadBatch(ctx, accountLoads)
 	if err != nil {
-		if result, ok, legacyErr := s.tryAcquireByLegacyOrder(ctx, candidates, groupID, sessionHash, preferOAuth); legacyErr != nil {
+		if result, ok, legacyErr := s.tryAcquireByLegacyOrder(ctx, candidates, groupID, group, sessionHash, preferOAuth, preserveHealthySticky); legacyErr != nil {
 			return nil, legacyErr
 		} else if ok {
 			return result, nil
@@ -762,18 +780,20 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 			}
 		}
 
-		// 分层过滤选择：优先级 →（可选）最早重置 → 负载率 → LRU
+		// 分层过滤选择：（可选）平台流量比例桶 → 优先级 →（可选）最早重置 → 负载率 → LRU
 		for len(available) > 0 {
+			// 0. 若分组配置了多平台流量占用比例，先按确定性会话桶锁定最高顺位平台
+			pool := filterAvailableByTopTrafficPlatformBucket(available, group, sessionHash)
 			// 1. 取优先级最小的集合
-			candidates := filterByMinPriority(available)
+			bucketCandidates := filterByMinPriority(pool)
 			// 2. （可选）use-it-or-lose-it：优先选用会话窗口最早重置的账号
 			if cfg.PreferSoonestReset {
-				candidates = filterBySoonestReset(candidates)
+				bucketCandidates = filterBySoonestReset(bucketCandidates)
 			}
 			// 3. 取负载率最低的集合
-			candidates = filterByMinLoadRate(candidates)
+			bucketCandidates = filterByMinLoadRate(bucketCandidates)
 			// 4. LRU 选择最久未用的账号
-			selected := selectByLRU(candidates, preferOAuth)
+			selected := selectByLRU(bucketCandidates, preferOAuth)
 			if selected == nil {
 				break
 			}
@@ -784,14 +804,14 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 				if !s.checkAndRegisterSession(ctx, selected.account, sessionHash) {
 					result.ReleaseFunc() // 释放槽位，继续尝试下一个账号
 				} else {
-					if sessionHash != "" && s.cache != nil {
+					if !preserveHealthySticky && sessionHash != "" && s.cache != nil {
 						_ = s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, selected.account.ID)
 					}
 					return s.newSelectionResult(ctx, groupID, selected.account, true, result.ReleaseFunc, nil)
 				}
 			}
 
-			// 移除已尝试的账号，重新进行分层过滤
+			// 移除已尝试的账号，重新进行分层过滤（当前平台桶耗尽后自动滑落至下一平台桶及 0 权重兜底平台）
 			selectedID := selected.account.ID
 			newAvailable := make([]accountWithLoad, 0, len(available)-1)
 			for _, acc := range available {
@@ -805,6 +825,11 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 
 	// ============ Layer 3: 兜底排队 ============
 	s.sortCandidatesForFallback(candidates, preferOAuth, cfg.FallbackSelectionMode)
+	if ranks := buildPlatformTrafficRanksForAccounts(candidates, group, sessionHash); ranks != nil {
+		sort.SliceStable(candidates, func(i, j int) bool {
+			return ranks[candidates[i].Platform] < ranks[candidates[j].Platform]
+		})
+	}
 	for _, acc := range candidates {
 		// 会话数量限制检查（等待计划也需要占用会话配额）
 		if !s.checkAndRegisterSession(ctx, acc, sessionHash) {
@@ -820,9 +845,14 @@ func (s *GatewayService) SelectAccountWithLoadAwareness(ctx context.Context, gro
 	return nil, ErrNoAvailableAccounts
 }
 
-func (s *GatewayService) tryAcquireByLegacyOrder(ctx context.Context, candidates []*Account, groupID *int64, sessionHash string, preferOAuth bool) (*AccountSelectionResult, bool, error) {
+func (s *GatewayService) tryAcquireByLegacyOrder(ctx context.Context, candidates []*Account, groupID *int64, group *Group, sessionHash string, preferOAuth bool, preserveHealthySticky bool) (*AccountSelectionResult, bool, error) {
 	ordered := append([]*Account(nil), candidates...)
 	sortAccountsByPriorityAndLastUsed(ordered, preferOAuth)
+	if ranks := buildPlatformTrafficRanksForAccounts(ordered, group, sessionHash); ranks != nil {
+		sort.SliceStable(ordered, func(i, j int) bool {
+			return ranks[ordered[i].Platform] < ranks[ordered[j].Platform]
+		})
+	}
 
 	for _, acc := range ordered {
 		result, err := s.tryAcquireAccountSlot(ctx, acc.ID, acc.Concurrency)
@@ -832,7 +862,7 @@ func (s *GatewayService) tryAcquireByLegacyOrder(ctx context.Context, candidates
 				result.ReleaseFunc() // 释放槽位，继续尝试下一个账号
 				continue
 			}
-			if sessionHash != "" && s.cache != nil {
+			if !preserveHealthySticky && sessionHash != "" && s.cache != nil {
 				_ = s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, acc.ID)
 			}
 			selection, err := s.newSelectionResult(ctx, groupID, acc, true, result.ReleaseFunc, nil)
@@ -962,7 +992,7 @@ func ShouldEnforceClaudeCodeOnlyForRequest(ctx context.Context, group *Group) bo
 		return true
 	}
 	if resolved, ok := ResolvedTargetPlatformFromContext(ctx); ok && resolved != "" {
-		if resolved == PlatformAnthropic {
+		if resolved == PlatformAnthropic || resolved == PlatformKiro {
 			return true
 		}
 		if pubModel, ok := RequestedPublicModelFromContext(ctx); ok && pubModel != "" {
@@ -972,7 +1002,7 @@ func ShouldEnforceClaudeCodeOnlyForRequest(ctx context.Context, group *Group) bo
 	}
 	if candidates := CompositeCandidatePlatformsFromContext(ctx); len(candidates) > 0 {
 		for _, p := range candidates {
-			if p == PlatformAnthropic {
+			if p == PlatformAnthropic || p == PlatformKiro {
 				return true
 			}
 		}
@@ -1127,6 +1157,9 @@ func (s *GatewayService) listSchedulableAccounts(ctx context.Context, groupID *i
 	useMixed := (platform == PlatformAnthropic || platform == PlatformGemini) && !hasForcePlatform
 	if useMixed {
 		platforms := []string{platform, PlatformAntigravity}
+		if platform == PlatformAnthropic {
+			platforms = append(platforms, PlatformKiro)
+		}
 		var accounts []Account
 		var err error
 		if groupID != nil {
@@ -1145,7 +1178,7 @@ func (s *GatewayService) listSchedulableAccounts(ctx context.Context, groupID *i
 		}
 		filtered := make([]Account, 0, len(accounts))
 		for _, acc := range accounts {
-			if acc.Platform == PlatformAntigravity && !acc.IsMixedSchedulingEnabled() {
+			if acc.Platform != platform && !isMixedSchedulingAccountForPlatform(&acc, platform) {
 				continue
 			}
 			if !IsAccountAllowedForRequestContext(ctx, &acc) {
@@ -1294,6 +1327,134 @@ func (s *GatewayService) isSingleAntigravityAccountGroup(ctx context.Context, gr
 	return len(accounts) == 1
 }
 
+func isMixedSchedulingAccountForPlatform(acc *Account, targetPlatform string) bool {
+	if acc == nil || !acc.IsMixedSchedulingEnabled() {
+		return false
+	}
+	switch acc.Platform {
+	case PlatformAntigravity:
+		return targetPlatform == PlatformAnthropic || targetPlatform == PlatformGemini
+	case PlatformKiro:
+		return targetPlatform == PlatformAnthropic
+	default:
+		return false
+	}
+}
+
+func trafficWeightSampleForSession(groupID int64, sessionHash string) float64 {
+	trimmed := strings.TrimSpace(sessionHash)
+	if trimmed == "" {
+		return mathrand.Float64()
+	}
+	sum := xxhash.Sum64String(fmt.Sprintf("traffic-weight-v1|%d|%s", groupID, trimmed))
+	return float64(sum>>11) / float64(uint64(1)<<53)
+}
+
+func filterAvailableByTopTrafficPlatformBucket(available []accountWithLoad, group *Group, sessionHash string) []accountWithLoad {
+	if group == nil || len(group.PlatformTrafficWeights) == 0 || len(available) <= 1 {
+		return available
+	}
+	seen := make(map[string]struct{}, 4)
+	platforms := make([]string, 0, 4)
+	for i := range available {
+		p := available[i].account.Platform
+		if _, ok := seen[p]; !ok {
+			seen[p] = struct{}{}
+			platforms = append(platforms, p)
+		}
+	}
+	if len(platforms) <= 1 {
+		return available
+	}
+	ordered := domain.OrderPlatformsByTrafficWeight(group.PlatformTrafficWeights, platforms, trafficWeightSampleForSession(group.ID, sessionHash))
+	if len(ordered) == 0 {
+		return available
+	}
+	topPlatform := ordered[0]
+	bucket := make([]accountWithLoad, 0, len(available))
+	for i := range available {
+		if available[i].account.Platform == topPlatform {
+			bucket = append(bucket, available[i])
+		}
+	}
+	if len(bucket) == 0 {
+		return available
+	}
+	return bucket
+}
+
+func buildPlatformTrafficRanksForAccounts(candidates []*Account, group *Group, sessionHash string) map[string]int {
+	if group == nil || len(group.PlatformTrafficWeights) == 0 || len(candidates) <= 1 {
+		return nil
+	}
+	seen := make(map[string]struct{}, 4)
+	platforms := make([]string, 0, 4)
+	for _, acc := range candidates {
+		if acc == nil {
+			continue
+		}
+		if _, ok := seen[acc.Platform]; !ok {
+			seen[acc.Platform] = struct{}{}
+			platforms = append(platforms, acc.Platform)
+		}
+	}
+	if len(platforms) <= 1 {
+		return nil
+	}
+	ordered := domain.OrderPlatformsByTrafficWeight(group.PlatformTrafficWeights, platforms, trafficWeightSampleForSession(group.ID, sessionHash))
+	ranks := make(map[string]int, len(ordered))
+	for idx, p := range ordered {
+		ranks[p] = idx
+	}
+	return ranks
+}
+
+func selectBestAccountWithTrafficWeights(eligible []*Account, group *Group, sessionHash string, preferOAuth bool, geminiOnlyOAuthTieBreak bool) *Account {
+	if len(eligible) == 0 {
+		return nil
+	}
+	ranks := buildPlatformTrafficRanksForAccounts(eligible, group, sessionHash)
+	var selected *Account
+	for _, acc := range eligible {
+		if selected == nil {
+			selected = acc
+			continue
+		}
+		if ranks != nil {
+			rAcc := ranks[acc.Platform]
+			rSel := ranks[selected.Platform]
+			if rAcc < rSel {
+				selected = acc
+				continue
+			}
+			if rAcc > rSel {
+				continue
+			}
+		}
+		if acc.Priority < selected.Priority {
+			selected = acc
+		} else if acc.Priority == selected.Priority {
+			switch {
+			case acc.LastUsedAt == nil && selected.LastUsedAt != nil:
+				selected = acc
+			case acc.LastUsedAt != nil && selected.LastUsedAt == nil:
+				// keep selected (never used is preferred)
+			case acc.LastUsedAt == nil && selected.LastUsedAt == nil:
+				if preferOAuth && acc.Type != selected.Type && acc.Type == AccountTypeOAuth {
+					if !geminiOnlyOAuthTieBreak || (acc.Platform == PlatformGemini && selected.Platform == PlatformGemini) {
+						selected = acc
+					}
+				}
+			default:
+				if acc.LastUsedAt.Before(*selected.LastUsedAt) {
+					selected = acc
+				}
+			}
+		}
+	}
+	return selected
+}
+
 func (s *GatewayService) isAccountAllowedForPlatform(account *Account, platform string, useMixed bool) bool {
 	if account == nil {
 		return false
@@ -1302,7 +1463,7 @@ func (s *GatewayService) isAccountAllowedForPlatform(account *Account, platform 
 		if account.Platform == platform {
 			return true
 		}
-		return account.Platform == PlatformAntigravity && account.IsMixedSchedulingEnabled()
+		return isMixedSchedulingAccountForPlatform(account, platform)
 	}
 	return account.Platform == platform
 }
@@ -1366,14 +1527,91 @@ func (s *GatewayService) isAccountSchedulableForSelection(account *Account) bool
 	if account == nil {
 		return false
 	}
-	return account.IsSchedulable()
+	if !account.IsSchedulable() {
+		return false
+	}
+	return s.isKiroRuntimeSchedulable(context.Background(), account)
 }
 
 func (s *GatewayService) isAccountSchedulableForModelSelection(ctx context.Context, account *Account, requestedModel string) bool {
 	if account == nil {
 		return false
 	}
-	return account.IsSchedulableForModelWithContext(ctx, requestedModel)
+	if !account.IsSchedulableForModelWithContext(ctx, requestedModel) {
+		return false
+	}
+	return s.isKiroRuntimeSchedulable(ctx, account)
+}
+
+func (s *GatewayService) isKiroRuntimeSchedulable(ctx context.Context, account *Account) bool {
+	if !isKiroDirectModeAccount(account) || s == nil || s.kiroCooldownStore == nil {
+		return true
+	}
+	state, err := s.getKiroCooldownState(ctx, buildKiroAccountKey(account))
+	if err != nil {
+		return true
+	}
+	return state == nil || !state.Active
+}
+
+func (s *GatewayService) tryRecoverKiroCooldownPool(ctx context.Context, accounts []Account, requestedModel string, excludedIDs map[int64]struct{}, allowMixedScheduling bool) bool {
+	if s == nil || s.kiroCooldownStore == nil || ctx.Value(kiroCooldownRecoveryAttemptedKey) == true {
+		return false
+	}
+	tokenKeys := s.kiroTransientCooldownRecoveryKeys(ctx, accounts, requestedModel, excludedIDs, allowMixedScheduling)
+	if len(tokenKeys) == 0 {
+		return false
+	}
+	cleared, err := s.kiroCooldownStore.ClearEarliestTransientCooldown(ctx, tokenKeys)
+	if err != nil {
+		logger.LegacyPrintf("service.gateway", "Kiro cooldown pool recovery failed: %v", err)
+		return false
+	}
+	if cleared {
+		logger.LegacyPrintf("service.gateway", "Kiro cooldown pool recovery cleared one transient cooldown")
+	}
+	return cleared
+}
+
+func (s *GatewayService) kiroTransientCooldownRecoveryKeys(ctx context.Context, accounts []Account, requestedModel string, excludedIDs map[int64]struct{}, allowMixedScheduling bool) []string {
+	tokenKeys := make([]string, 0, len(accounts))
+	eligible := 0
+	for i := range accounts {
+		acc := &accounts[i]
+		if !isKiroDirectModeAccount(acc) {
+			if allowMixedScheduling {
+				continue
+			}
+			return nil
+		}
+		if _, excluded := excludedIDs[acc.ID]; excluded {
+			continue
+		}
+		if !acc.IsSchedulable() {
+			continue
+		}
+		if requestedModel != "" && !s.isModelSupportedByAccountWithContext(ctx, acc, requestedModel) {
+			continue
+		}
+		if !s.isAccountSchedulableForQuota(acc) ||
+			!s.isAccountSchedulableForWindowCost(ctx, acc, false) ||
+			!s.isAccountSchedulableForRPM(ctx, acc, false) {
+			continue
+		}
+		eligible++
+		state, err := s.getKiroCooldownState(ctx, buildKiroAccountKey(acc))
+		if err != nil || state == nil || !state.Active {
+			return nil
+		}
+		if state.Reason != kirocooldown.CooldownReason429 {
+			return nil
+		}
+		tokenKeys = append(tokenKeys, buildKiroAccountKey(acc))
+	}
+	if eligible == 0 || len(tokenKeys) != eligible {
+		return nil
+	}
+	return tokenKeys
 }
 
 // isAccountInGroup checks if the account belongs to the specified group.
@@ -2242,6 +2480,7 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 	}
 
 	// 1. 查询粘性会话
+	preserveHealthySticky := false
 	if sessionHash != "" && s.cache != nil {
 		accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 		if err == nil && accountID > 0 {
@@ -2253,15 +2492,19 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 					if clearSticky {
 						_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 					}
-					if !clearSticky && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && s.gatewaySchedulingPlatformMatchesAccount(ctx, account, platform, false) && (requestedModel == "" || s.gatewaySchedulingModelSupported(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
-						return account, nil
+					gateOK := !clearSticky && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && s.gatewaySchedulingPlatformMatchesAccount(ctx, account, platform, false) && (requestedModel == "" || s.gatewaySchedulingModelSupported(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account)
+					if gateOK {
+						if s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
+							return account, nil
+						}
+						preserveHealthySticky = true
 					}
 				}
 			}
 		}
 	}
 
-	// 2. 获取可调度账号列表（单平台）
+	// 2. 获取可调度账号列表（单平台或 composite 账号池）
 	if !accountsLoaded {
 		forcePlatform, hasForcePlatform := ctx.Value(ctxkey.ForcePlatform).(string)
 		if hasForcePlatform && forcePlatform == "" {
@@ -2278,11 +2521,11 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 	ctx = s.withWindowCostPrefetch(ctx, accounts)
 	ctx = s.withRPMPrefetch(ctx, accounts)
 
-	// 3. 按优先级+最久未用选择（考虑模型支持）
+	// 3. 按平台占用比例桶（若配置）+ 优先级 + 最久未用选择（考虑模型支持）
 	// needsUpstreamCheck 仅在主选择循环中使用；粘性会话命中时跳过此检查，
 	// 因为粘性会话优先保持连接一致性，且 upstream 计费基准极少使用。
 	needsUpstreamCheck := s.needsUpstreamChannelRestrictionCheck(ctx, groupID)
-	var selected *Account
+	eligible := make([]*Account, 0, len(accounts))
 	for i := range accounts {
 		acc := &accounts[i]
 		if _, excluded := excludedIDs[acc.ID]; excluded {
@@ -2320,40 +2563,24 @@ func (s *GatewayService) selectAccountForModelWithPlatform(ctx context.Context, 
 		if !s.isAccountSchedulableForRPM(ctx, acc, false) {
 			continue
 		}
-		if selected == nil {
-			selected = acc
-			continue
-		}
-		if acc.Priority < selected.Priority {
-			selected = acc
-		} else if acc.Priority == selected.Priority {
-			switch {
-			case acc.LastUsedAt == nil && selected.LastUsedAt != nil:
-				selected = acc
-			case acc.LastUsedAt != nil && selected.LastUsedAt == nil:
-				// keep selected (never used is preferred)
-			case acc.LastUsedAt == nil && selected.LastUsedAt == nil:
-				if preferOAuth && acc.Type != selected.Type && acc.Type == AccountTypeOAuth {
-					selected = acc
-				}
-			default:
-				if acc.LastUsedAt.Before(*selected.LastUsedAt) {
-					selected = acc
-				}
-			}
-		}
+		eligible = append(eligible, acc)
 	}
 
+	selected := selectBestAccountWithTrafficWeights(eligible, schedGroup, sessionHash, preferOAuth, false)
 	if selected == nil {
 		stats := s.logDetailedSelectionFailure(ctx, groupID, sessionHash, requestedModel, platform, accounts, excludedIDs, false)
+		if s.tryRecoverKiroCooldownPool(ctx, accounts, requestedModel, excludedIDs, false) {
+			retryCtx := context.WithValue(ctx, kiroCooldownRecoveryAttemptedKey, true)
+			return s.selectAccountForModelWithPlatform(retryCtx, groupID, sessionHash, requestedModel, excludedIDs, platform)
+		}
 		if requestedModel != "" {
 			return nil, fmt.Errorf("%w supporting model: %s (%s)", ErrNoAvailableAccounts, requestedModel, summarizeSelectionFailureStats(stats))
 		}
 		return nil, ErrNoAvailableAccounts
 	}
 
-	// 4. 建立粘性绑定
-	if sessionHash != "" && s.cache != nil {
+	// 4. 建立粘性绑定（若原粘性账号仅因临时窗口/RPM 饱和被溢出，则保留原健康绑定）
+	if !preserveHealthySticky && sessionHash != "" && s.cache != nil {
 		if err := s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, selected.ID); err != nil {
 			logger.LegacyPrintf("service.gateway", "set session account failed: session=%s account_id=%d err=%v", sessionHash, selected.ID, err)
 		}
@@ -2396,7 +2623,7 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 							_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 						}
 						if !clearSticky && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
-							if account.Platform == nativePlatform || (account.Platform == PlatformAntigravity && account.IsMixedSchedulingEnabled()) {
+							if account.Platform == nativePlatform || isMixedSchedulingAccountForPlatform(account, nativePlatform) {
 								if s.debugModelRoutingEnabled() {
 									logger.LegacyPrintf("service.gateway", "[ModelRoutingDebug] legacy mixed routed sticky hit: group_id=%v model=%s session=%s account=%d", derefGroupID(groupID), requestedModel, shortSessionHash(sessionHash), accountID)
 								}
@@ -2450,8 +2677,8 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 					fmt.Sprintf("Privacy not set, required by group [%s]", schedGroup.Name))
 				continue
 			}
-			// 过滤：原生平台直接通过，antigravity 需要启用混合调度
-			if acc.Platform == PlatformAntigravity && !acc.IsMixedSchedulingEnabled() {
+			// 过滤：原生平台直接通过，antigravity / kiro 需要启用混合调度
+			if acc.Platform != nativePlatform && !isMixedSchedulingAccountForPlatform(acc, nativePlatform) {
 				continue
 			}
 			if requestedModel != "" && !s.isModelSupportedByAccountWithContext(ctx, acc, requestedModel) {
@@ -2508,21 +2735,25 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 	}
 
 	// 1. 查询粘性会话
+	preserveHealthySticky := false
 	if sessionHash != "" && s.cache != nil {
 		accountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 		if err == nil && accountID > 0 {
 			if _, excluded := excludedIDs[accountID]; !excluded {
 				account, err := s.getSchedulableAccount(ctx, accountID)
-				// 检查账号分组归属和有效性：原生平台直接匹配，antigravity 需要启用混合调度
+				// 检查账号分组归属和有效性：原生平台直接匹配，antigravity / kiro 需要启用混合调度
 				if err == nil {
 					clearSticky := shouldClearStickySession(account, requestedModel)
 					if clearSticky {
 						_ = s.cache.DeleteSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 					}
-					if !clearSticky && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) && !s.isStickyAccountUpstreamRestricted(ctx, groupID, account, requestedModel) {
-						if account.Platform == nativePlatform || (account.Platform == PlatformAntigravity && account.IsMixedSchedulingEnabled()) {
+					platformMatch := account.Platform == nativePlatform || isMixedSchedulingAccountForPlatform(account, nativePlatform)
+					gateOK := !clearSticky && platformMatch && s.isGatewayAccountProfitEligible(ctx, account) && s.isAccountInGroup(account, groupID) && (requestedModel == "" || s.isModelSupportedByAccountWithContext(ctx, account, requestedModel)) && s.isAccountSchedulableForModelSelection(ctx, account, requestedModel) && s.isAccountSchedulableForQuota(account) && !s.isStickyAccountUpstreamRestricted(ctx, groupID, account, requestedModel)
+					if gateOK {
+						if s.isAccountSchedulableForWindowCost(ctx, account, true) && s.isAccountSchedulableForRPM(ctx, account, true) {
 							return account, nil
 						}
+						preserveHealthySticky = true
 					}
 				}
 			}
@@ -2542,10 +2773,10 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 	ctx = s.withWindowCostPrefetch(ctx, accounts)
 	ctx = s.withRPMPrefetch(ctx, accounts)
 
-	// 3. 按优先级+最久未用选择（考虑模型支持和混合调度）
+	// 3. 按平台占用比例桶（若配置）+ 优先级 + 最久未用选择（考虑模型支持和混合调度）
 	// needsUpstreamCheck 仅在主选择循环中使用；粘性会话命中时跳过此检查。
 	needsUpstreamCheck := s.needsUpstreamChannelRestrictionCheck(ctx, groupID)
-	var selected *Account
+	eligible := make([]*Account, 0, len(accounts))
 	for i := range accounts {
 		acc := &accounts[i]
 		if _, excluded := excludedIDs[acc.ID]; excluded {
@@ -2565,8 +2796,8 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 				fmt.Sprintf("Privacy not set, required by group [%s]", schedGroup.Name))
 			continue
 		}
-		// 过滤：原生平台直接通过，antigravity 需要启用混合调度
-		if acc.Platform == PlatformAntigravity && !acc.IsMixedSchedulingEnabled() {
+		// 过滤：原生平台直接通过，antigravity / kiro 需要启用混合调度
+		if acc.Platform != nativePlatform && !isMixedSchedulingAccountForPlatform(acc, nativePlatform) {
 			continue
 		}
 		if requestedModel != "" && !s.isModelSupportedByAccountWithContext(ctx, acc, requestedModel) {
@@ -2587,40 +2818,24 @@ func (s *GatewayService) selectAccountWithMixedScheduling(ctx context.Context, g
 		if !s.isAccountSchedulableForRPM(ctx, acc, false) {
 			continue
 		}
-		if selected == nil {
-			selected = acc
-			continue
-		}
-		if acc.Priority < selected.Priority {
-			selected = acc
-		} else if acc.Priority == selected.Priority {
-			switch {
-			case acc.LastUsedAt == nil && selected.LastUsedAt != nil:
-				selected = acc
-			case acc.LastUsedAt != nil && selected.LastUsedAt == nil:
-				// keep selected (never used is preferred)
-			case acc.LastUsedAt == nil && selected.LastUsedAt == nil:
-				if preferOAuth && acc.Platform == PlatformGemini && selected.Platform == PlatformGemini && acc.Type != selected.Type && acc.Type == AccountTypeOAuth {
-					selected = acc
-				}
-			default:
-				if acc.LastUsedAt.Before(*selected.LastUsedAt) {
-					selected = acc
-				}
-			}
-		}
+		eligible = append(eligible, acc)
 	}
 
+	selected := selectBestAccountWithTrafficWeights(eligible, schedGroup, sessionHash, preferOAuth, true)
 	if selected == nil {
 		stats := s.logDetailedSelectionFailure(ctx, groupID, sessionHash, requestedModel, nativePlatform, accounts, excludedIDs, true)
+		if s.tryRecoverKiroCooldownPool(ctx, accounts, requestedModel, excludedIDs, true) {
+			retryCtx := context.WithValue(ctx, kiroCooldownRecoveryAttemptedKey, true)
+			return s.selectAccountWithMixedScheduling(retryCtx, groupID, sessionHash, requestedModel, excludedIDs, nativePlatform)
+		}
 		if requestedModel != "" {
 			return nil, fmt.Errorf("%w supporting model: %s (%s)", ErrNoAvailableAccounts, requestedModel, summarizeSelectionFailureStats(stats))
 		}
 		return nil, ErrNoAvailableAccounts
 	}
 
-	// 4. 建立粘性绑定
-	if sessionHash != "" && s.cache != nil {
+	// 4. 建立粘性绑定（若原粘性账号仅因临时窗口/RPM 饱和被溢出，则保留原健康绑定）
+	if !preserveHealthySticky && sessionHash != "" && s.cache != nil {
 		if err := s.bindGatewayStickySessionDuringSelection(ctx, groupID, sessionHash, selected.ID); err != nil {
 			logger.LegacyPrintf("service.gateway", "set session account failed: session=%s account_id=%d err=%v", sessionHash, selected.ID, err)
 		}
@@ -2810,10 +3025,10 @@ func isPlatformFilteredForSelection(acc *Account, platform string, allowMixedSch
 		return true
 	}
 	if allowMixedScheduling {
-		if acc.Platform == PlatformAntigravity {
-			return !acc.IsMixedSchedulingEnabled()
+		if acc.Platform == platform {
+			return false
 		}
-		return acc.Platform != platform
+		return !isMixedSchedulingAccountForPlatform(acc, platform)
 	}
 	if strings.TrimSpace(platform) == "" {
 		return false
@@ -2886,11 +3101,11 @@ func formatSelectionFailureReasonCounts(counts map[string]int) string {
 // 单目标（anthropic / gemini）的候选集：antigravity 账号的平台默认映射不构成 composite
 // 声明，其可服务性按混合调度原语义由下方映射判定，不受 account_model 归属层级否决。
 func compositeMixedSchedulingExpandedAccount(ctx context.Context, account *Account) bool {
-	if account == nil || account.Platform != PlatformAntigravity || !account.IsMixedSchedulingEnabled() {
+	resolved, ok := ResolvedTargetPlatformFromContext(ctx)
+	if !ok {
 		return false
 	}
-	resolved, ok := ResolvedTargetPlatformFromContext(ctx)
-	return ok && (resolved == PlatformAnthropic || resolved == PlatformGemini)
+	return isMixedSchedulingAccountForPlatform(account, resolved)
 }
 
 // isModelSupportedByAccountWithContext 根据账户平台检查模型支持（带 context）

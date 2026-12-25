@@ -181,6 +181,16 @@ func (UsageLog) Fields() []ent.Field {
 			Optional().
 			Nillable().
 			Comment("提交时请求的视频时长（秒），按秒计费的乘数"),
+		// Kiro 上游 meteringEvent 实扣 Credit 计量与动态反推审计元数据
+		field.Float("kiro_credits").
+			Optional().
+			Nillable().
+			SchemaType(map[string]string{dialect.Postgres: "decimal(20,8)"}).
+			Comment("Kiro 上游请求消耗的 Credits（meteringEvent.usage）"),
+		field.JSON("kiro_billing_meta", map[string]any{}).
+			Optional().
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
+			Comment("Kiro 动态缓存命中反推与积分保底锁计费审计元数据"),
 		// Cache TTL Override 标记（管理员强制替换了缓存 TTL 计费）
 		field.Bool("cache_ttl_overridden").
 			Default(false),

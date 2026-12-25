@@ -551,6 +551,35 @@
                 }).toFixed(8) }}
               </span>
             </div>
+            <!-- 本次消耗的上游积分（Kiro）及按账号单价/号池人民币成本估算 -->
+            <div v-if="(tooltipData?.upstream_credits ?? 0) > 0" class="flex items-center justify-between gap-6" data-testid="usage-upstream-credits">
+              <span class="text-gray-400">{{ t('usage.upstreamCredits') }}</span>
+              <span class="font-semibold text-amber-300">
+                {{ formatUpstreamCredits(tooltipData?.upstream_credits) }}
+                <span v-if="(tooltipData?.upstream_credit_cost ?? 0) > 0" class="font-medium text-gray-300">
+                  ({{ t('usage.upstreamCreditCostApprox', { amount: '$' + (tooltipData?.upstream_credit_cost ?? 0).toFixed(6) }) }})
+                </span>
+              </span>
+            </div>
+            <div v-if="(tooltipData?.estimated_cost_rmb ?? 0) > 0" class="flex items-center justify-between gap-6" data-testid="usage-kiro-cost-rmb">
+              <span class="text-gray-400">{{ t('usage.kiroEstimatedCostRmb') }}</span>
+              <span class="font-semibold text-orange-300">¥{{ (tooltipData?.estimated_cost_rmb ?? 0).toFixed(4) }}</span>
+            </div>
+            <div v-if="tooltipData?.inferred_cache_ratio != null && (tooltipData?.raw_input_tokens ?? 0) > 0" class="flex items-center justify-between gap-6" data-testid="usage-kiro-inferred-cache">
+              <span class="text-gray-400">{{ t('usage.kiroInferredCacheHit') }}</span>
+              <span class="font-medium text-cyan-300">
+                {{ ((tooltipData?.inferred_cache_ratio ?? 0) * 100).toFixed(1) }}%
+                <span class="text-gray-400">({{ tooltipData?.inferred_cache_tokens ?? 0 }} / {{ tooltipData?.raw_input_tokens ?? 0 }})</span>
+              </span>
+            </div>
+            <div v-if="tooltipData?.usage_source" class="flex items-center justify-between gap-6" data-testid="usage-kiro-source">
+              <span class="text-gray-400">{{ t('usage.kiroUsageSource') }}</span>
+              <span class="font-medium text-gray-200">{{ formatKiroUsageSource(tooltipData?.usage_source) }}</span>
+            </div>
+            <div v-if="tooltipData?.floor_guard_triggered" class="flex items-center justify-between gap-6" data-testid="usage-kiro-floor-guard">
+              <span class="text-gray-400">{{ t('usage.kiroFloorGuardTriggered') }}</span>
+              <span class="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-semibold text-amber-300">ON</span>
+            </div>
           </template>
         </div>
         <div class="absolute right-full top-1/2 h-0 w-0 -translate-y-1/2 border-b-[6px] border-r-[6px] border-t-[6px] border-b-transparent border-r-gray-900 border-t-transparent dark:border-r-gray-800"></div>
@@ -647,6 +676,24 @@ const { t } = useI18n()
 const appStore = useAppStore()
 const copiedRequestId = ref<string | null>(null)
 const showAccountBilling = props.showAccountBilling
+
+// 上游积分最多保留 2 位小数（Kiro credits 有小数）。
+const formatUpstreamCredits = (value: number | null | undefined): string =>
+  Number(value ?? 0).toLocaleString(undefined, { maximumFractionDigits: 2 })
+const formatKiroUsageSource = (source: string | null | undefined): string => {
+  switch (source) {
+    case 'metering_inversion':
+      return t('usage.kiroUsageSourceInversion')
+    case 'short_context_skip':
+      return t('usage.kiroUsageSourceShortSkip')
+    case 'fallback_no_metering':
+      return t('usage.kiroUsageSourceNoMetering')
+    case 'fallback_unmapped_model':
+      return t('usage.kiroUsageSourceUnmappedModel')
+    default:
+      return source || '-'
+  }
+}
 const showUpstreamEndpoint = props.showUpstreamEndpoint
 const ipGeoBatchLoading = ref(false)
 

@@ -199,6 +199,16 @@ type AdminGroup struct {
 	// MCP XML 协议注入（仅 antigravity 平台使用）
 	MCPXMLInject bool `json:"mcp_xml_inject"`
 
+	// Kiro 模拟缓存与直连配置（仅管理端可见）
+	KiroCacheEmulationEnabled       bool    `json:"kiro_cache_emulation_enabled"`
+	KiroAutoStickyEnabled           bool    `json:"kiro_auto_sticky_enabled"`
+	KiroStickySessionTTLSeconds     int     `json:"kiro_sticky_session_ttl_seconds"`
+	KiroCacheEmulationRatio         float64 `json:"kiro_cache_emulation_ratio"`
+	KiroCacheEmulationMode          string  `json:"kiro_cache_emulation_mode"`
+	KiroCacheCreationEmulationRatio float64 `json:"kiro_cache_creation_emulation_ratio"`
+	KiroCacheReadEmulationRatio     float64 `json:"kiro_cache_read_emulation_ratio"`
+	KiroEndpointMode                string  `json:"kiro_endpoint_mode"`
+
 	// OpenAI Messages 调度配置（仅 openai 平台使用）
 	DefaultMappedModel          string                                   `json:"default_mapped_model"`
 	MessagesDispatchModelConfig domain.OpenAIMessagesDispatchModelConfig `json:"messages_dispatch_model_config"`
@@ -208,13 +218,14 @@ type AdminGroup struct {
 
 	// 支持的模型系列（仅 antigravity 平台使用）
 	SupportedModelScopes []string `json:"supported_model_scopes"`
-	// 差异化配额消耗权重与平台专项占比上限（仅管理端可编辑）
-	QuotaWeights            []service.GroupQuotaWeight     `json:"quota_weights,omitempty"`
-	PlatformSubLimits       service.GroupPlatformSubLimits `json:"platform_sub_limits,omitempty"`
-	AccountGroups           []AccountGroup                 `json:"account_groups,omitempty"`
-	AccountCount            int64                          `json:"account_count,omitempty"`
-	ActiveAccountCount      int64                          `json:"active_account_count,omitempty"`
-	RateLimitedAccountCount int64                          `json:"rate_limited_account_count,omitempty"`
+	// 差异化配额消耗权重、平台专项占比上限与多平台流量占用比例（仅管理端可编辑）
+	QuotaWeights            []service.GroupQuotaWeight         `json:"quota_weights,omitempty"`
+	PlatformSubLimits       service.GroupPlatformSubLimits     `json:"platform_sub_limits,omitempty"`
+	PlatformTrafficWeights  service.GroupPlatformTrafficWeights `json:"platform_traffic_weights,omitempty"`
+	AccountGroups           []AccountGroup                     `json:"account_groups,omitempty"`
+	AccountCount            int64                              `json:"account_count,omitempty"`
+	ActiveAccountCount      int64                              `json:"active_account_count,omitempty"`
+	RateLimitedAccountCount int64                              `json:"rate_limited_account_count,omitempty"`
 
 	// 分组排序
 	SortOrder int `json:"sort_order"`
@@ -256,6 +267,12 @@ type Account struct {
 
 	TempUnschedulableUntil  *time.Time `json:"temp_unschedulable_until"`
 	TempUnschedulableReason string     `json:"temp_unschedulable_reason"`
+	KiroQuotaState          string     `json:"kiro_quota_state,omitempty"`
+	KiroQuotaReason         string     `json:"kiro_quota_reason,omitempty"`
+	KiroQuotaResetAt        *time.Time `json:"kiro_quota_reset_at,omitempty"`
+	KiroRuntimeState        string     `json:"kiro_runtime_state,omitempty"`
+	KiroRuntimeReason       string     `json:"kiro_runtime_reason,omitempty"`
+	KiroRuntimeResetAt      *time.Time `json:"kiro_runtime_reset_at,omitempty"`
 
 	SessionWindowStart  *time.Time `json:"session_window_start"`
 	SessionWindowEnd    *time.Time `json:"session_window_end"`
@@ -759,6 +776,17 @@ type AdminUsageLog struct {
 	AccountRateMultiplier *float64 `json:"account_rate_multiplier"`
 	// AccountStatsCost 自定义定价规则计算的账号统计费用（nil 表示使用默认公式）
 	AccountStatsCost *float64 `json:"account_stats_cost,omitempty"`
+	// UpstreamCredits 本次请求消耗的上游积分（Kiro credits），仅管理端可见。
+	UpstreamCredits *float64 `json:"upstream_credits,omitempty"`
+	// UpstreamCreditCost 按账号当前积分单价估算的上游成本（USD）；未设单价时为 nil。
+	UpstreamCreditCost *float64 `json:"upstream_credit_cost,omitempty"`
+	// Kiro 动态缓存反推与真实积分成本核算审计字段（Spec §5.3），仅管理端可见。
+	EstimatedCostRMB    *float64 `json:"estimated_cost_rmb,omitempty"`
+	RawInputTokens      *int     `json:"raw_input_tokens,omitempty"`
+	InferredCacheTokens *int     `json:"inferred_cache_tokens,omitempty"`
+	InferredCacheRatio  *float64 `json:"inferred_cache_ratio,omitempty"`
+	UsageSource         *string  `json:"usage_source,omitempty"`
+	FloorGuardTriggered *bool    `json:"floor_guard_triggered,omitempty"`
 
 	// IPAddress 用户请求 IP
 	IPAddress *string `json:"ip_address,omitempty"`

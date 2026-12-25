@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	kiropkg "github.com/Wei-Shaw/sub2api/internal/pkg/kiro"
 )
 
 const (
@@ -175,6 +177,10 @@ type UsageLog struct {
 	AccountRateMultiplier *float64
 	// AccountStatsCost 账号统计定价预计算费用（nil = 使用默认公式 total_cost × account_rate_multiplier）
 	AccountStatsCost *float64
+	// KiroCredits records Kiro credit consumption for Kiro account usage.
+	KiroCredits *float64
+	// KiroBillingMeta records dynamic cache inversion & floor guard audit metadata for Kiro requests.
+	KiroBillingMeta *kiropkg.KiroBillingAuditMeta
 
 	BillingType        int8
 	RequestType        RequestType

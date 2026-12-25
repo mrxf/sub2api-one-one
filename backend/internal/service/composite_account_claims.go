@@ -74,6 +74,15 @@ func CompositeAccountClaimStrength(account *Account, model string) CompositeClai
 		// 「anthropic + 混合调度 antigravity」会被静默改成账号池，antigravity 按自身
 		// 平台计配额，绕过 anthropic 配额。
 		mapping = stringMappingFromRaw(account.Credentials["model_mapping"])
+	} else if account.Platform == PlatformKiro {
+		// Kiro 账号若有显式配置的 model_mapping（如一键导入/同步上游模型），直接按显式声明参与 composite 账号池；
+		// 若无显式映射且开启了 mixed_scheduling，则跟随 Antigravity 混合调度语义挂靠在 anthropic 单目标下；
+		// 若无显式映射且未开启 mixed_scheduling，则使用 DefaultKiroModelMapping 声明。
+		if raw := stringMappingFromRaw(account.Credentials["model_mapping"]); len(raw) > 0 {
+			mapping = raw
+		} else if account.IsMixedSchedulingEnabled() {
+			mapping = nil
+		}
 	} else if account.Platform == PlatformGrok {
 		// grok 空 mapping 时保留原生 Grok 模型目录，但剔除全局 grok_cross_client_model_map_enabled
 		// 默认开启所注入的跨客户端桥接通配（gpt-* / claude-* / codex-* / o1* / o3* / o4*）：

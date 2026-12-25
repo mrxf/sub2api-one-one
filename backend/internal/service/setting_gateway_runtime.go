@@ -12,7 +12,9 @@ import (
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/anthropictokenizer"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
+	kiropkg "github.com/Wei-Shaw/sub2api/internal/pkg/kiro"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"golang.org/x/sync/singleflight"
 )
@@ -55,6 +57,9 @@ const backendModeDBTimeout = 5 * time.Second
 // cachedGatewayForwardingSettings 缓存网关转发行为设置（进程内缓存，60s TTL）
 type cachedGatewayForwardingSettings struct {
 	openAITTFTMode                   string
+	kiroTokenizer                    anthropictokenizer.Algorithm
+	kiroCacheScopeClient             bool
+	kiroBillingEstimation            kiropkg.KiroBillingEstimationConfig
 	fingerprintUnification           bool
 	metadataPassthrough              bool
 	cchSigning                       bool
@@ -860,10 +865,20 @@ func (s *SettingService) IsBackendModeEnabled(ctx context.Context) bool {
 
 type gatewayForwardingSettingsResult struct {
 	openAITTFTMode                                                                        string
+	kiroTokenizer                                                                         anthropictokenizer.Algorithm
+	kiroCacheScopeClient                                                                  bool
+	kiroBillingEstimation                                                                 kiropkg.KiroBillingEstimationConfig
 	fp, mp, cch, claudeOAuthSystemPromptInjection, cacheTTL1h, rewriteMessageCacheControl bool
 	clientDatelineNormalization, acceptLanguageSanitization                               bool
 	clientDatelineTimezone                                                                string
 	claudeOAuthSystemPrompt, claudeOAuthSystemPromptBlocks                                string
+}
+
+func (s *SettingService) defaultKiroBillingEstimation() kiropkg.KiroBillingEstimationConfig {
+	if s != nil && s.cfg != nil && s.cfg.KiroBillingEstimationConfigured {
+		return s.cfg.KiroBillingEstimation.ToKiroPkgConfig()
+	}
+	return kiropkg.DefaultKiroBillingEstimationConfig()
 }
 
 func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context) gatewayForwardingSettingsResult {
@@ -871,6 +886,9 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 		if time.Now().UnixNano() < cached.expiresAt {
 			return gatewayForwardingSettingsResult{
 				openAITTFTMode:                   cached.openAITTFTMode,
+				kiroTokenizer:                    cached.kiroTokenizer,
+				kiroCacheScopeClient:             cached.kiroCacheScopeClient,
+				kiroBillingEstimation:            cached.kiroBillingEstimation,
 				fp:                               cached.fingerprintUnification,
 				mp:                               cached.metadataPassthrough,
 				cch:                              cached.cchSigning,
@@ -890,6 +908,9 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 			if time.Now().UnixNano() < cached.expiresAt {
 				return gatewayForwardingSettingsResult{
 					openAITTFTMode:                   cached.openAITTFTMode,
+					kiroTokenizer:                    cached.kiroTokenizer,
+					kiroCacheScopeClient:             cached.kiroCacheScopeClient,
+					kiroBillingEstimation:            cached.kiroBillingEstimation,
 					fp:                               cached.fingerprintUnification,
 					mp:                               cached.metadataPassthrough,
 					cch:                              cached.cchSigning,
@@ -904,6 +925,7 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 				}, nil
 			}
 		}
+		fallbackKiroBilling := s.defaultKiroBillingEstimation()
 		dbCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), gatewayForwardingDBTimeout)
 		defer cancel()
 		values, err := s.settingRepo.GetMultiple(dbCtx, []string{
@@ -919,11 +941,16 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 			SettingKeyEnableClientDatelineNormalization,
 			SettingKeyClientDatelineTimezone,
 			SettingKeyEnableAcceptLanguageSanitization,
+			SettingKeyGatewayKiroTokenizer,
+			SettingKeyGatewayKiroCacheScopeClient,
+			SettingKeyGatewayKiroBillingEstimation,
 		})
 		if err != nil {
 			slog.Warn("failed to get gateway forwarding settings", "error", err)
 			gatewayForwardingCache.Store(&cachedGatewayForwardingSettings{
 				openAITTFTMode:                   OpenAITTFTModeSemantic,
+				kiroTokenizer:                    anthropictokenizer.AlgorithmOfficial,
+				kiroBillingEstimation:            fallbackKiroBilling,
 				fingerprintUnification:           true,
 				metadataPassthrough:              false,
 				cchSigning:                       false,
@@ -937,6 +964,8 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 			})
 			return gatewayForwardingSettingsResult{
 				openAITTFTMode:                   OpenAITTFTModeSemantic,
+				kiroTokenizer:                    anthropictokenizer.AlgorithmOfficial,
+				kiroBillingEstimation:            fallbackKiroBilling,
 				fp:                               true,
 				claudeOAuthSystemPromptInjection: true,
 				rewriteMessageCacheControl:       s.defaultRewriteMessageCacheControl(),
@@ -971,8 +1000,18 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 		if v, ok := values[SettingKeyEnableAcceptLanguageSanitization]; ok && v != "" {
 			acceptLanguageSanitization = v == "true"
 		}
+		kiroTokenizer := anthropictokenizer.ParseAlgorithm(values[SettingKeyGatewayKiroTokenizer])
+		kiroCacheScopeClient := values[SettingKeyGatewayKiroCacheScopeClient] == "true"
+		kiroBillingEstimation, parseErr := kiropkg.ParseKiroBillingEstimationJSON(values[SettingKeyGatewayKiroBillingEstimation], fallbackKiroBilling)
+		if parseErr != nil {
+			slog.Warn("failed to parse gateway_kiro_billing_estimation setting; using default", "error", parseErr)
+			kiroBillingEstimation = fallbackKiroBilling
+		}
 		gatewayForwardingCache.Store(&cachedGatewayForwardingSettings{
 			openAITTFTMode:                   ttftMode,
+			kiroTokenizer:                    kiroTokenizer,
+			kiroCacheScopeClient:             kiroCacheScopeClient,
+			kiroBillingEstimation:            kiroBillingEstimation,
 			fingerprintUnification:           fp,
 			metadataPassthrough:              mp,
 			cchSigning:                       cch,
@@ -988,6 +1027,9 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 		})
 		return gatewayForwardingSettingsResult{
 			openAITTFTMode:                   ttftMode,
+			kiroTokenizer:                    kiroTokenizer,
+			kiroCacheScopeClient:             kiroCacheScopeClient,
+			kiroBillingEstimation:            kiroBillingEstimation,
 			fp:                               fp,
 			mp:                               mp,
 			cch:                              cch,
@@ -1004,12 +1046,37 @@ func (s *SettingService) getGatewayForwardingSettingsCached(ctx context.Context)
 	if r, ok := val.(gatewayForwardingSettingsResult); ok {
 		return r
 	}
-	return gatewayForwardingSettingsResult{fp: true, claudeOAuthSystemPromptInjection: true, clientDatelineNormalization: true, acceptLanguageSanitization: true}
+	return gatewayForwardingSettingsResult{
+		fp:                               true,
+		claudeOAuthSystemPromptInjection: true,
+		clientDatelineNormalization:      true,
+		acceptLanguageSanitization:       true,
+		kiroTokenizer:                    anthropictokenizer.AlgorithmOfficial,
+		kiroBillingEstimation:            s.defaultKiroBillingEstimation(),
+	}
 }
 
 // GetOpenAITTFTMode 返回 Responses first_token_ms 的统计口径。
 func (s *SettingService) GetOpenAITTFTMode(ctx context.Context) string {
 	return s.getGatewayForwardingSettingsCached(ctx).openAITTFTMode
+}
+
+// IsGatewayKiroCacheScopeClientEnabled 返回 Kiro 缓存模拟是否按「API key + 会话」分桶（默认 false）。
+func (s *SettingService) IsGatewayKiroCacheScopeClientEnabled(ctx context.Context) bool {
+	return s.getGatewayForwardingSettingsCached(ctx).kiroCacheScopeClient
+}
+
+// GetGatewayKiroTokenizer 返回 Kiro 渠道的 token 计量算法（默认 official）。
+func (s *SettingService) GetGatewayKiroTokenizer(ctx context.Context) anthropictokenizer.Algorithm {
+	return s.getGatewayForwardingSettingsCached(ctx).kiroTokenizer
+}
+
+// GetGatewayKiroBillingEstimation 返回 Kiro 动态缓存命中反推与积分保底配置（60s 进程内缓存）。
+func (s *SettingService) GetGatewayKiroBillingEstimation(ctx context.Context) kiropkg.KiroBillingEstimationConfig {
+	if s == nil || s.settingRepo == nil {
+		return s.defaultKiroBillingEstimation()
+	}
+	return s.getGatewayForwardingSettingsCached(ctx).kiroBillingEstimation
 }
 
 // GetGatewayForwardingSettings returns cached gateway forwarding settings.

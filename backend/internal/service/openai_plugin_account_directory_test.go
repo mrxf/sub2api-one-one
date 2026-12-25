@@ -91,7 +91,7 @@ func TestAccountReadableSnapshot_DenylistTripwire(t *testing.T) {
 	// (refresh_token) not handed out by ResolveOutboundIdentity. Groups/AccountGroups
 	// = relational graphs with back-references that would cycle under encoding/json.
 	stripped := map[string]struct{}{
-		"Credentials": {}, "Groups": {}, "AccountGroups": {},
+		"Credentials": {}, "BuyoutInfo": {}, "Groups": {}, "AccountGroups": {},
 	}
 	// Fields intentionally exposed as readable metadata (incl. Extra and Proxy —
 	// the proxy password is already handed out via ResolveOutboundIdentity's URL).
@@ -103,8 +103,14 @@ func TestAccountReadableSnapshot_DenylistTripwire(t *testing.T) {
 		"AutoPauseOnExpired": {}, "CreatedAt": {}, "UpdatedAt": {}, "Schedulable": {},
 		"RateLimitedAt": {}, "RateLimitResetAt": {}, "OverloadUntil": {},
 		"TempUnschedulableUntil": {}, "TempUnschedulableReason": {},
+		"KiroQuotaState": {}, "KiroQuotaReason": {}, "KiroQuotaResetAt": {},
+		"KiroRuntimeState": {}, "KiroRuntimeReason": {}, "KiroRuntimeResetAt": {},
 		"SessionWindowStart": {}, "SessionWindowEnd": {}, "SessionWindowStatus": {},
 		"ParentAccountID": {}, "QuotaDimension": {}, "GroupIDs": {},
+		"OwnerUserID": {}, "OwnerUserEmail": {}, "DisplayAlias": {},
+		"SaleStatus": {}, "SalePrice": {}, "DailyPriceDecay": {}, "MinSalePrice": {},
+		"ListedAt": {}, "SoldAt": {}, "SoldPrice": {}, "SaleDescription": {},
+		"LockedByOrderID": {}, "LockedUntil": {}, "BuyoutPrice": {}, "BoughtOutAt": {},
 	}
 	tp := reflect.TypeOf(Account{})
 	for i := 0; i < tp.NumField(); i++ {

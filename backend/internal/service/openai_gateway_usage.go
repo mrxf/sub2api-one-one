@@ -14,6 +14,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
+	kiropkg "github.com/Wei-Shaw/sub2api/internal/pkg/kiro"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
@@ -455,6 +456,19 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		}
 	}
 
+	// Kiro credit floor guard (Spec §5.2): when OpenAIGatewayService bills a Kiro account
+	// directly with positive upstream credits, enforce Quota_final = max(Quota_token, C * min_usd_quota_per_credit).
+	kiroFloorTriggered := false
+	if account != nil && account.Platform == PlatformKiro && result.Usage.KiroCredits > 0 {
+		isZeroRateFreeGroup := apiKey != nil && apiKey.Group != nil && apiKey.Group.RateMultiplier == 0 && !apiKey.Group.IsSubscriptionType()
+		if !isZeroRateFreeGroup {
+			kiroCfg := s.kiroBillingEstimationConfig(ctx)
+			if kiroCfg.Enabled && kiroCfg.CostAccounting.MinUSDQuotaPerCredit > 0 {
+				cost, kiroFloorTriggered = ApplyKiroCreditFloorGuard(cost, result.Usage.KiroCredits, kiroCfg.CostAccounting.MinUSDQuotaPerCredit, multiplier)
+			}
+		}
+	}
+
 	// Determine billing type
 	isDedicatedBilling := isDedicatedAccountBilling(apiKey, user, account)
 	isSubscriptionBilling := !isDedicatedBilling && subscription != nil && apiKey.Group != nil && apiKey.Group.IsSubscriptionType()
@@ -464,6 +478,7 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		if cost != nil {
 			cost.ActualCost = 0
 		}
+		kiroFloorTriggered = false
 	} else if isSubscriptionBilling {
 		billingType = BillingTypeSubscription
 	}
@@ -554,6 +569,25 @@ func (s *OpenAIGatewayService) RecordUsage(ctx context.Context, input *OpenAIRec
 		usageLog.VideoResolution = optionalTrimmedStringPtr(NormalizeVideoBillingResolutionOrDefault(result.VideoResolution))
 		videoDurationSeconds := NormalizeVideoBillingDurationSecondsOrDefault(result.VideoDurationSeconds)
 		usageLog.VideoDurationSeconds = &videoDurationSeconds
+	}
+	if account.Platform == PlatformKiro && result.Usage.KiroCredits > 0 {
+		kiroCredits := result.Usage.KiroCredits
+		usageLog.KiroCredits = &kiroCredits
+		rawIn := max(actualInputTokens, 0) + max(result.Usage.CacheReadInputTokens, 0) + max(result.Usage.CacheCreationInputTokens, 0)
+		meta := kiropkg.KiroBillingAuditMeta{
+			UpstreamCredits:     kiroCredits,
+			RawInputTokens:      rawIn,
+			InferredCacheTokens: max(result.Usage.CacheReadInputTokens, 0),
+			FloorGuardTriggered: kiroFloorTriggered,
+		}
+		if rawIn > 0 {
+			meta.InferredCacheRatio = float64(meta.InferredCacheTokens) / float64(rawIn)
+		}
+		kiroCfg := s.kiroBillingEstimationConfig(ctx)
+		if estRMB, ok := kiropkg.CalculateKiroEstimatedCostRMB(kiroCredits, kiroCfg.CostAccounting); ok {
+			meta.EstimatedCostRMB = estRMB
+		}
+		usageLog.KiroBillingMeta = &meta
 	}
 	if cost != nil {
 		usageLog.InputCost = cost.InputCost

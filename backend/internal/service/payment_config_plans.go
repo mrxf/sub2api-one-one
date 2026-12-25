@@ -111,6 +111,10 @@ func inferCompositeIncludedPlatforms(g *dbent.Group) []string {
 			seen[PlatformGemini] = struct{}{}
 			return
 		}
+		if p == PlatformKiro {
+			seen[PlatformAnthropic] = struct{}{}
+			return
+		}
 		seen[p] = struct{}{}
 	}
 	for _, ag := range g.Edges.AccountGroups {

@@ -1,6 +1,22 @@
 package service
 
-import "time"
+import (
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/domain"
+)
+
+var userErrorKiroTokenPattern = regexp.MustCompile(`(?i)\bkiro\b`)
+
+func maskKiroProviderTextForUser(rawPlatform, text string) string {
+	text = RedactUpstreamSensitiveText(text)
+	if text == "" || !strings.EqualFold(strings.TrimSpace(rawPlatform), PlatformKiro) {
+		return text
+	}
+	return userErrorKiroTokenPattern.ReplaceAllString(text, "Claude")
+}
 
 // UserErrorRequest 是面向终端用户的"错误请求"精简脱敏视图（白名单）。
 // 严禁包含 account / api_key_prefix / upstream_endpoint / user_email 等
@@ -109,8 +125,8 @@ func ToUserErrorRequest(e *OpsErrorLog) *UserErrorRequest {
 		InboundEndpoint: e.InboundEndpoint,
 		StatusCode:      e.StatusCode,
 		Category:        MapUserErrorCategory(e.Phase, e.Type),
-		Platform:        e.Platform,
-		Message:         RedactUpstreamSensitiveText(e.Message),
+		Platform:        domain.MaskKiroPlatformForUser(e.Platform, model),
+		Message:         maskKiroProviderTextForUser(e.Platform, e.Message),
 		KeyName:         RedactUpstreamSensitiveText(e.APIKeyName),
 		KeyDeleted:      e.APIKeyDeleted,
 		ClientIP:        clientIP,
@@ -138,7 +154,7 @@ func ToUserErrorRequestDetail(e *OpsErrorLogDetail) *UserErrorRequestDetail {
 	base := ToUserErrorRequest(&e.OpsErrorLog)
 	return &UserErrorRequestDetail{
 		UserErrorRequest:   *base,
-		ErrorBody:          RedactUpstreamSensitiveText(e.ErrorBody),
+		ErrorBody:          maskKiroProviderTextForUser(e.Platform, e.ErrorBody),
 		UpstreamStatusCode: e.UpstreamStatusCode,
 	}
 }

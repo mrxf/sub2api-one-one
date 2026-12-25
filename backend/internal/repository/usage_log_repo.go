@@ -36,6 +36,26 @@ const usageLogSuccessFilterUL = "ul.actual_cost > 0"
 // 配套要求查询里 LEFT JOIN groups g ON g.id = ul.group_id 与 LEFT JOIN accounts a ON a.id = ul.account_id。
 const usageLogEffectivePlatformExpr = "CASE WHEN g.platform = 'composite' THEN a.platform ELSE COALESCE(NULLIF(g.platform,''), a.platform) END"
 
+// usageLogUserFacingModelExpr 提取用户视角请求的公开模型名（小写），用于把底层 kiro 渠道按模型家族归并到用户可感知的公开供应商。
+const usageLogUserFacingModelExpr = "LOWER(TRIM(COALESCE(NULLIF(TRIM(ul.requested_model), ''), ul.model, '')))"
+
+// usageLogUserFacingPlatformExpr 仅用于面向终端用户的仪表盘按平台统计（GetUserDashboardStats）：
+// 当底层实际命中 kiro 账号时，按请求模型家族自动归并展示为 anthropic / openai / gemini 等公开平台（默认 anthropic），
+// 对终端用户隐藏内部 kiro 逆向渠道；管理员侧统计（GetBatchUserUsageStats、ops 等）继续使用 usageLogEffectivePlatformExpr 保留真实 kiro 独立统计。
+const usageLogUserFacingPlatformExpr = "CASE WHEN LOWER(" + usageLogEffectivePlatformExpr + ") = 'kiro' THEN " +
+	"CASE " +
+	"WHEN " + usageLogUserFacingModelExpr + " LIKE 'gpt-%' OR " + usageLogUserFacingModelExpr + " LIKE 'gpt5%' OR " + usageLogUserFacingModelExpr + " LIKE 'gpt6%' OR " +
+	usageLogUserFacingModelExpr + " LIKE 'o1%' OR " + usageLogUserFacingModelExpr + " LIKE 'o3%' OR " + usageLogUserFacingModelExpr + " LIKE 'o4%' OR " + usageLogUserFacingModelExpr + " LIKE 'o5%' OR " +
+	usageLogUserFacingModelExpr + " LIKE '%codex%' THEN 'openai' " +
+	"WHEN " + usageLogUserFacingModelExpr + " LIKE 'gemini%' THEN 'gemini' " +
+	"WHEN " + usageLogUserFacingModelExpr + " = 'grok' OR " + usageLogUserFacingModelExpr + " LIKE 'grok-%' THEN 'grok' " +
+	"WHEN " + usageLogUserFacingModelExpr + " LIKE 'deepseek%' THEN 'deepseek' " +
+	"WHEN " + usageLogUserFacingModelExpr + " LIKE 'kimi-%' OR " + usageLogUserFacingModelExpr + " LIKE 'moonshot-%' THEN 'kimi' " +
+	"WHEN " + usageLogUserFacingModelExpr + " LIKE 'minimax-%' THEN 'minimax' " +
+	"WHEN " + usageLogUserFacingModelExpr + " LIKE 'glm-%' THEN 'zhipu' " +
+	"ELSE 'anthropic' END " +
+	"ELSE (" + usageLogEffectivePlatformExpr + ") END"
+
 // dateFormatWhitelist 将 granularity 参数映射为 PostgreSQL TO_CHAR 格式字符串，防止外部输入直接拼入 SQL
 var dateFormatWhitelist = map[string]string{
 	"hour":  "YYYY-MM-DD HH24:00",

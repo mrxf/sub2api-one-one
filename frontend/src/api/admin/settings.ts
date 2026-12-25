@@ -82,6 +82,114 @@ export function sanitizeAccountSchedulingThresholdsMap(
   return normalizeAccountSchedulingThresholdsMap(input)
 }
 
+export interface KiroCostAccountingConfig {
+  package_cost_rmb: number;
+  package_credits: number;
+  risk_loss_rate: number;
+  min_usd_quota_per_credit: number;
+}
+
+export interface KiroModelCoefficientRule {
+  pattern: string;
+  k_miss: number;
+  k_cache: number;
+  k_out: number;
+}
+
+export interface KiroBillingEstimationConfig {
+  enabled: boolean;
+  min_inversion_input_tokens: number;
+  fallback_cache_ratio: number;
+  tokenizer_scale_factor: number;
+  short_multi_turn_strategy?: string;
+  allow_unmapped_prefix_hit: boolean;
+  cost_accounting: KiroCostAccountingConfig;
+  model_coefficients: KiroModelCoefficientRule[];
+}
+
+export function defaultKiroModelCoefficients(): KiroModelCoefficientRule[] {
+  return [
+    { pattern: "claude-opus-4-[56]*", k_miss: 6.78, k_cache: 3.57, k_out: 328.0 },
+    { pattern: "claude-opus-4-[78]*", k_miss: 11.09, k_cache: 5.84, k_out: 656.0 },
+    { pattern: "claude-opus-5*", k_miss: 19.64, k_cache: 5.31, k_out: 593.0 },
+  ];
+}
+
+export function defaultKiroBillingEstimationConfig(): KiroBillingEstimationConfig {
+  return {
+    enabled: true,
+    min_inversion_input_tokens: 10000,
+    fallback_cache_ratio: 0.0,
+    tokenizer_scale_factor: 1.0,
+    short_multi_turn_strategy: "zero",
+    allow_unmapped_prefix_hit: true,
+    cost_accounting: {
+      package_cost_rmb: 130.0,
+      package_credits: 10000.0,
+      risk_loss_rate: 0.15,
+      min_usd_quota_per_credit: 0.04,
+    },
+    model_coefficients: defaultKiroModelCoefficients(),
+  };
+}
+
+export function normalizeKiroBillingEstimationConfig(
+  input?: Partial<KiroBillingEstimationConfig> | null,
+): KiroBillingEstimationConfig {
+  const def = defaultKiroBillingEstimationConfig();
+  if (!input || typeof input !== "object") {
+    return def;
+  }
+  const finiteOr = (v: unknown, fallback: number): number =>
+    typeof v === "number" && Number.isFinite(v) ? v : fallback;
+  const cost = input.cost_accounting;
+  const rules = Array.isArray(input.model_coefficients)
+    ? input.model_coefficients
+        .filter((r) => r && typeof r === "object")
+        .map((r) => ({
+          pattern: typeof r.pattern === "string" ? r.pattern.trim() : "",
+          k_miss: finiteOr(r.k_miss, 0),
+          k_cache: finiteOr(r.k_cache, 0),
+          k_out: finiteOr(r.k_out, 0),
+        }))
+    : def.model_coefficients;
+
+  return {
+    enabled: typeof input.enabled === "boolean" ? input.enabled : def.enabled,
+    min_inversion_input_tokens: Math.max(
+      0,
+      Math.trunc(finiteOr(input.min_inversion_input_tokens, def.min_inversion_input_tokens)),
+    ),
+    fallback_cache_ratio: Math.min(
+      1,
+      Math.max(0, finiteOr(input.fallback_cache_ratio, def.fallback_cache_ratio)),
+    ),
+    tokenizer_scale_factor: Math.max(
+      0.01,
+      finiteOr(input.tokenizer_scale_factor, def.tokenizer_scale_factor),
+    ),
+    short_multi_turn_strategy:
+      input.short_multi_turn_strategy === "prefix_overlap" ? "prefix_overlap" : "zero",
+    allow_unmapped_prefix_hit:
+      typeof input.allow_unmapped_prefix_hit === "boolean"
+        ? input.allow_unmapped_prefix_hit
+        : def.allow_unmapped_prefix_hit,
+    cost_accounting: {
+      package_cost_rmb: Math.max(0, finiteOr(cost?.package_cost_rmb, def.cost_accounting.package_cost_rmb)),
+      package_credits: Math.max(0, finiteOr(cost?.package_credits, def.cost_accounting.package_credits)),
+      risk_loss_rate: Math.min(
+        0.999,
+        Math.max(0, finiteOr(cost?.risk_loss_rate, def.cost_accounting.risk_loss_rate)),
+      ),
+      min_usd_quota_per_credit: Math.max(
+        0,
+        finiteOr(cost?.min_usd_quota_per_credit, def.cost_accounting.min_usd_quota_per_credit),
+      ),
+    },
+    model_coefficients: rules.length > 0 ? rules : def.model_coefficients,
+  };
+}
+
 /** 归一化为全部平台 × 3 窗口（缺失填 null），供模板非空绑定；保留输入中的未知平台 key */
 export function normalizePlatformQuotasMap(input?: DefaultPlatformQuotasMap | null): DefaultPlatformQuotasMap {
   const normalizeOne = (src?: PlatformQuotaLimits): PlatformQuotaLimits => ({
@@ -653,6 +761,9 @@ export interface SystemSettings {
 
   // Gateway forwarding behavior
   openai_ttft_mode: string;
+  gateway_kiro_tokenizer?: string;
+  gateway_kiro_cache_scope_client?: boolean;
+  gateway_kiro_billing_estimation?: KiroBillingEstimationConfig;
   enable_fingerprint_unification: boolean;
   enable_metadata_passthrough: boolean;
   enable_cch_signing: boolean;
@@ -983,6 +1094,9 @@ export interface UpdateSettingsRequest {
   max_claude_code_version?: string;
   allow_ungrouped_key_scheduling?: boolean;
   openai_ttft_mode?: string;
+  gateway_kiro_tokenizer?: string;
+  gateway_kiro_cache_scope_client?: boolean;
+  gateway_kiro_billing_estimation?: KiroBillingEstimationConfig;
   enable_fingerprint_unification?: boolean;
   enable_metadata_passthrough?: boolean;
   enable_cch_signing?: boolean;

@@ -17,6 +17,7 @@ type ReasoningEffortMapping = domain.ReasoningEffortMapping
 type GroupQuotaWeight = domain.GroupQuotaWeight
 type GroupPlatformSubLimit = domain.GroupPlatformSubLimit
 type GroupPlatformSubLimits = domain.GroupPlatformSubLimits
+type GroupPlatformTrafficWeights = domain.GroupPlatformTrafficWeights
 type SubscriptionPlatformWindowUsage = domain.SubscriptionPlatformWindowUsage
 type SubscriptionPlatformUsageMap = domain.SubscriptionPlatformUsageMap
 
@@ -40,15 +41,16 @@ type Group struct {
 	// an already committed one-click copy. It must never be mapped to API DTOs.
 	DuplicateOperationID string
 
-	SubscriptionType    string
-	FiveHourLimitUSD    *float64
-	DailyLimitUSD       *float64
-	WeeklyLimitUSD      *float64
-	MonthlyLimitUSD     *float64
-	HideUSDQuota        bool
-	QuotaWeights        []GroupQuotaWeight
-	PlatformSubLimits   GroupPlatformSubLimits
-	DefaultValidityDays int
+	SubscriptionType       string
+	FiveHourLimitUSD       *float64
+	DailyLimitUSD          *float64
+	WeeklyLimitUSD         *float64
+	MonthlyLimitUSD        *float64
+	HideUSDQuota           bool
+	QuotaWeights           []GroupQuotaWeight
+	PlatformSubLimits      GroupPlatformSubLimits
+	PlatformTrafficWeights GroupPlatformTrafficWeights
+	DefaultValidityDays    int
 
 	// 图片生成计费配置（antigravity 和 gemini 平台使用）
 	AllowImageGeneration         bool
@@ -114,7 +116,7 @@ type Group struct {
 	ForceOpenAIFast             bool // 强制 OpenAI 网关请求使用 service_tier=priority
 	ForceOpenAIUltrafast        bool // 对支持 Ultrafast 的模型强制 service_tier=ultrafast，优先于 ForceOpenAIFast
 	FreeOpenAIFast              bool // OpenAI Fast 请求按 Standard 价格向用户计费
-	RequireOAuthOnly            bool // 仅允许非 apikey 类型账号关联（OpenAI/Antigravity/Anthropic/Gemini）
+	RequireOAuthOnly            bool // 仅允许非 apikey 类型账号关联（OpenAI/Antigravity/Anthropic/Gemini/Kiro）
 	RequirePrivacySet           bool // 调度时仅允许 privacy 已成功设置的账号（OpenAI/Antigravity/Anthropic/Gemini）
 	DefaultMappedModel          string
 	MessagesDispatchModelConfig OpenAIMessagesDispatchModelConfig
@@ -135,6 +137,20 @@ type Group struct {
 	MaxReasoningEffortOverLimit string
 	// ReasoningEffortMappings rewrites explicit request values before applying the ceiling.
 	ReasoningEffortMappings []ReasoningEffortMapping
+
+	// Kiro 运行时、粘性会话与缓存模拟配置（kiro 及 anthropic/composite 混合分组可用）
+	KiroCacheEmulationEnabled       bool
+	KiroAutoStickyEnabled           bool
+	KiroStickySessionTTLSeconds     int
+	KiroCacheEmulationRatio         float64
+	KiroCacheEmulationMode          string
+	KiroCacheCreationEmulationRatio float64
+	KiroCacheReadEmulationRatio     float64
+	// KiroEndpointMode:
+	// "krs"  = Kiro Runtime Service (runtime.{region}.kiro.dev)，2026 默认
+	// "auto" = KRS 优先，可重试上游错误时回退 Amazon Q
+	// "q"    = 仅 AWS Q (q.{region}.amazonaws.com)
+	KiroEndpointMode string
 
 	// 分组利润控制（五个 token 计费平台可启用）。
 	// 调度准入条件：账号倍率 U 满足 U <= D*(1-margin-buffer)，
@@ -157,6 +173,203 @@ type Group struct {
 // surfaced and bound to accounts while running in simple mode.
 func IsGroupBindableInSimpleMode(group *Group) bool {
 	return group != nil && group.Platform != PlatformComposite
+}
+
+func groupAllowsKiroSettings(platform string) bool {
+	switch platform {
+	case PlatformKiro, PlatformAnthropic, PlatformComposite:
+		return true
+	default:
+		return false
+	}
+}
+
+func (g *Group) EffectiveKiroCacheEmulationEnabled() bool {
+	if g == nil || !groupAllowsKiroSettings(g.Platform) || !g.KiroCacheEmulationEnabled {
+		return false
+	}
+	creationRatio, readRatio := g.EffectiveKiroCacheEmulationRatios()
+	return creationRatio > 0 || readRatio > 0
+}
+
+func (g *Group) EffectiveKiroAutoStickyEnabled() bool {
+	return g != nil && groupAllowsKiroSettings(g.Platform) && g.KiroAutoStickyEnabled
+}
+
+const (
+	DefaultKiroStickySessionTTLSeconds = 3600
+	MinKiroStickySessionTTLSeconds     = 60
+	MaxKiroStickySessionTTLSeconds     = 86400
+)
+
+func (g *Group) EffectiveKiroStickySessionTTLSeconds() int {
+	if g == nil || !groupAllowsKiroSettings(g.Platform) {
+		return 0
+	}
+	return normalizeKiroStickySessionTTLSeconds(g.KiroStickySessionTTLSeconds)
+}
+
+func (g *Group) EffectiveKiroStickySessionTTL() time.Duration {
+	seconds := g.EffectiveKiroStickySessionTTLSeconds()
+	if seconds <= 0 {
+		return stickySessionTTL
+	}
+	return time.Duration(seconds) * time.Second
+}
+
+func (g *Group) EffectiveKiroCacheEmulationRatio() float64 {
+	if g == nil || !groupAllowsKiroSettings(g.Platform) || !g.KiroCacheEmulationEnabled {
+		return 0
+	}
+	return normalizeKiroCacheEmulationRatio(g.KiroCacheEmulationRatio)
+}
+
+const (
+	KiroCacheEmulationModeUniform     = "uniform"
+	KiroCacheEmulationModeIndependent = "independent"
+)
+
+func (g *Group) EffectiveKiroCacheEmulationMode() string {
+	if g == nil || !groupAllowsKiroSettings(g.Platform) {
+		return KiroCacheEmulationModeUniform
+	}
+	return normalizeKiroCacheEmulationMode(g.KiroCacheEmulationMode)
+}
+
+func (g *Group) EffectiveKiroCacheCreationEmulationRatio() float64 {
+	if g == nil || !groupAllowsKiroSettings(g.Platform) || !g.KiroCacheEmulationEnabled {
+		return 0
+	}
+	if g.EffectiveKiroCacheEmulationMode() == KiroCacheEmulationModeUniform {
+		return g.EffectiveKiroCacheEmulationRatio()
+	}
+	return normalizeKiroCacheEmulationRatio(g.KiroCacheCreationEmulationRatio)
+}
+
+func (g *Group) EffectiveKiroCacheReadEmulationRatio() float64 {
+	if g == nil || !groupAllowsKiroSettings(g.Platform) || !g.KiroCacheEmulationEnabled {
+		return 0
+	}
+	if g.EffectiveKiroCacheEmulationMode() == KiroCacheEmulationModeUniform {
+		return g.EffectiveKiroCacheEmulationRatio()
+	}
+	return normalizeKiroCacheEmulationRatio(g.KiroCacheReadEmulationRatio)
+}
+
+func (g *Group) EffectiveKiroCacheEmulationRatios() (creationRatio, readRatio float64) {
+	return g.EffectiveKiroCacheCreationEmulationRatio(), g.EffectiveKiroCacheReadEmulationRatio()
+}
+
+func normalizeKiroStickySessionTTLSeconds(seconds int) int {
+	if seconds <= 0 {
+		return DefaultKiroStickySessionTTLSeconds
+	}
+	if seconds < MinKiroStickySessionTTLSeconds {
+		return MinKiroStickySessionTTLSeconds
+	}
+	if seconds > MaxKiroStickySessionTTLSeconds {
+		return MaxKiroStickySessionTTLSeconds
+	}
+	return seconds
+}
+
+func normalizeKiroCacheEmulationRatio(ratio float64) float64 {
+	if math.IsNaN(ratio) || math.IsInf(ratio, 0) {
+		return 0
+	}
+	if ratio < 0 {
+		return 0
+	}
+	if ratio > 1 {
+		return 1
+	}
+	if ratio == 0 {
+		return 0
+	}
+	return ratio
+}
+
+func normalizeKiroCacheEmulationMode(mode string) string {
+	switch mode {
+	case KiroCacheEmulationModeIndependent:
+		return KiroCacheEmulationModeIndependent
+	default:
+		return KiroCacheEmulationModeUniform
+	}
+}
+
+func normalizeKiroCacheEmulationFields(g *Group) {
+	if g == nil {
+		return
+	}
+	if !groupAllowsKiroSettings(g.Platform) {
+		g.KiroAutoStickyEnabled = false
+		g.KiroStickySessionTTLSeconds = 0
+		g.KiroCacheEmulationEnabled = false
+		g.KiroCacheEmulationRatio = 0
+		g.KiroCacheEmulationMode = KiroCacheEmulationModeUniform
+		g.KiroCacheCreationEmulationRatio = 0
+		g.KiroCacheReadEmulationRatio = 0
+		return
+	}
+	g.KiroStickySessionTTLSeconds = normalizeKiroStickySessionTTLSeconds(g.KiroStickySessionTTLSeconds)
+	g.KiroCacheEmulationMode = normalizeKiroCacheEmulationMode(g.KiroCacheEmulationMode)
+	g.KiroCacheEmulationRatio = normalizeKiroCacheEmulationRatio(g.KiroCacheEmulationRatio)
+	if g.KiroCacheEmulationMode == KiroCacheEmulationModeUniform {
+		g.KiroCacheCreationEmulationRatio = g.KiroCacheEmulationRatio
+		g.KiroCacheReadEmulationRatio = g.KiroCacheEmulationRatio
+	}
+	g.KiroCacheCreationEmulationRatio = normalizeKiroCacheEmulationRatio(g.KiroCacheCreationEmulationRatio)
+	g.KiroCacheReadEmulationRatio = normalizeKiroCacheEmulationRatio(g.KiroCacheReadEmulationRatio)
+}
+
+// Kiro 推理 endpoint 模式取值。
+const (
+	KiroEndpointModeQ    = "q"
+	KiroEndpointModeKRS  = "krs"
+	KiroEndpointModeAuto = "auto"
+)
+
+// EffectiveKiroEndpointMode 返回当前 group 实际使用的 Kiro endpoint 模式。
+// 2026 默认使用 KRS (runtime.{region}.kiro.dev)；仅当显式配置为 "q" 或 "auto" 时切换。
+func (g *Group) EffectiveKiroEndpointMode() string {
+	if g == nil || !groupAllowsKiroSettings(g.Platform) {
+		return KiroEndpointModeKRS
+	}
+	switch g.KiroEndpointMode {
+	case KiroEndpointModeQ:
+		return KiroEndpointModeQ
+	case KiroEndpointModeAuto:
+		return KiroEndpointModeAuto
+	default:
+		return KiroEndpointModeKRS
+	}
+}
+
+// KiroKRSEnabled 报告该 group 是否启用了 Kiro KRS endpoint。
+func (g *Group) KiroKRSEnabled() bool {
+	return g.EffectiveKiroEndpointMode() == KiroEndpointModeKRS
+}
+
+func normalizeKiroEndpointFields(g *Group) {
+	if g == nil {
+		return
+	}
+	if !groupAllowsKiroSettings(g.Platform) {
+		g.KiroEndpointMode = ""
+		return
+	}
+	switch g.KiroEndpointMode {
+	case KiroEndpointModeQ, KiroEndpointModeAuto, KiroEndpointModeKRS:
+		// 合法值保留
+	default:
+		g.KiroEndpointMode = KiroEndpointModeKRS
+	}
+}
+
+func NormalizeGroupRuntimeFields(g *Group) {
+	normalizeKiroCacheEmulationFields(g)
+	normalizeKiroEndpointFields(g)
 }
 
 func (g *Group) IsActive() bool {

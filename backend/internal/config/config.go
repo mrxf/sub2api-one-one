@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	kiropkg "github.com/Wei-Shaw/sub2api/internal/pkg/kiro"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/sysutil"
 	"github.com/spf13/viper"
 	"golang.org/x/net/http/httpguts"
@@ -113,6 +114,51 @@ type Config struct {
 
 	// Enforce only API-key spending windows in simple mode.
 	SimpleModeKeyRateLimitEnabled bool `mapstructure:"simple_mode_key_rate_limit_enabled" yaml:"simple_mode_key_rate_limit_enabled"`
+
+	// Kiro dynamic cache hit inversion & credit floor billing configuration (Spec §6).
+	KiroBillingEstimation           KiroBillingEstimationConfig `mapstructure:"kiro_billing_estimation" yaml:"kiro_billing_estimation"`
+	KiroBillingEstimationConfigured bool                        `mapstructure:"-" yaml:"-"`
+}
+
+// KiroBillingEstimationConfig configures dynamic cache hit inversion from meteringEvent credits
+// and real cost floor protection for Kiro upstream accounts.
+type KiroBillingEstimationConfig struct {
+	Enabled                 bool                                 `mapstructure:"enabled" yaml:"enabled" json:"enabled"`
+	MinInversionInputTokens int                                  `mapstructure:"min_inversion_input_tokens" yaml:"min_inversion_input_tokens" json:"min_inversion_input_tokens"`
+	FallbackCacheRatio      float64                              `mapstructure:"fallback_cache_ratio" yaml:"fallback_cache_ratio" json:"fallback_cache_ratio"`
+	TokenizerScaleFactor    float64                              `mapstructure:"tokenizer_scale_factor" yaml:"tokenizer_scale_factor" json:"tokenizer_scale_factor"`
+	ShortMultiTurnStrategy  string                               `mapstructure:"short_multi_turn_strategy" yaml:"short_multi_turn_strategy,omitempty" json:"short_multi_turn_strategy,omitempty"`
+	AllowUnmappedPrefixHit  bool                                 `mapstructure:"allow_unmapped_prefix_hit" yaml:"allow_unmapped_prefix_hit" json:"allow_unmapped_prefix_hit"`
+	CostAccounting          kiropkg.KiroCostAccountingConfig     `mapstructure:"cost_accounting" yaml:"cost_accounting" json:"cost_accounting"`
+	ModelCoefficients       []kiropkg.KiroModelCoefficientRule   `mapstructure:"model_coefficients" yaml:"model_coefficients" json:"model_coefficients"`
+}
+
+// ToKiroPkgConfig converts config.KiroBillingEstimationConfig into normalized kiropkg.KiroBillingEstimationConfig.
+func (c KiroBillingEstimationConfig) ToKiroPkgConfig() kiropkg.KiroBillingEstimationConfig {
+	return (kiropkg.KiroBillingEstimationConfig{
+		Enabled:                 c.Enabled,
+		MinInversionInputTokens: c.MinInversionInputTokens,
+		FallbackCacheRatio:      c.FallbackCacheRatio,
+		TokenizerScaleFactor:    c.TokenizerScaleFactor,
+		ShortMultiTurnStrategy:  c.ShortMultiTurnStrategy,
+		AllowUnmappedPrefixHit:  c.AllowUnmappedPrefixHit,
+		CostAccounting:          c.CostAccounting,
+		ModelCoefficients:       c.ModelCoefficients,
+	}).Normalize()
+}
+
+func defaultConfigKiroBillingEstimation() KiroBillingEstimationConfig {
+	d := kiropkg.DefaultKiroBillingEstimationConfig()
+	return KiroBillingEstimationConfig{
+		Enabled:                 d.Enabled,
+		MinInversionInputTokens: d.MinInversionInputTokens,
+		FallbackCacheRatio:      d.FallbackCacheRatio,
+		TokenizerScaleFactor:    d.TokenizerScaleFactor,
+		ShortMultiTurnStrategy:  d.ShortMultiTurnStrategy,
+		AllowUnmappedPrefixHit:  d.AllowUnmappedPrefixHit,
+		CostAccounting:          d.CostAccounting,
+		ModelCoefficients:       d.ModelCoefficients,
+	}
 }
 
 // SimpleModeConfig controls optional behavior in simple mode.
@@ -1062,6 +1108,9 @@ type GatewayConfig struct {
 	// MinOutputTokens is the minimum max_output_tokens used when
 	// converting Chat Completions or Anthropic requests to Responses.
 	MinOutputTokens int `mapstructure:"min_output_tokens"`
+	// KiroCacheEmulationRedisEnabled shares Kiro cache emulation prefix state
+	// via Redis across instances instead of per-process memory. Default false.
+	KiroCacheEmulationRedisEnabled bool `mapstructure:"kiro_cache_emulation_redis_enabled"`
 	// 等待上游响应头的超时时间（秒），0表示无超时
 	// 注意：这不影响流式数据传输，只控制等待响应头的时间
 	ResponseHeaderTimeout int `mapstructure:"response_header_timeout"`
@@ -1173,6 +1222,8 @@ type GatewayConfig struct {
 	StreamDataIntervalTimeout int `mapstructure:"stream_data_interval_timeout"`
 	// StreamKeepaliveInterval: 流式 keepalive 间隔（秒），0表示禁用
 	StreamKeepaliveInterval int `mapstructure:"stream_keepalive_interval"`
+	// KiroStreamKeepaliveInterval: Kiro 流式 keepalive 间隔（秒），0使用默认 25 秒
+	KiroStreamKeepaliveInterval int `mapstructure:"kiro_stream_keepalive_interval"`
 	// ImageStreamDataIntervalTimeout: 图片流数据间隔超时（秒），0表示禁用
 	ImageStreamDataIntervalTimeout int `mapstructure:"image_stream_data_interval_timeout"`
 	// ImageStreamKeepaliveInterval: 图片流式 keepalive 间隔（秒），0表示禁用
@@ -2010,6 +2061,10 @@ func load(allowMissingJWTSecret bool) (*Config, error) {
 	if !cfg.Gateway.OpenAIScheduler.StickyEscapeEnabled && !viper.IsSet("gateway.openai_scheduler.sticky_escape_enabled") {
 		cfg.Gateway.OpenAIScheduler.StickyEscapeEnabled = true
 	}
+	cfg.KiroBillingEstimationConfigured = true
+	if len(cfg.KiroBillingEstimation.ModelCoefficients) == 0 && !viper.InConfig("kiro_billing_estimation.model_coefficients") {
+		cfg.KiroBillingEstimation.ModelCoefficients = kiropkg.DefaultKiroModelCoefficients()
+	}
 
 	cfg.RunMode = NormalizeRunMode(cfg.RunMode)
 	cfg.Server.Mode = strings.ToLower(strings.TrimSpace(cfg.Server.Mode))
@@ -2686,6 +2741,7 @@ func setDefaults() {
 	viper.SetDefault("gateway.concurrency_slot_ttl_minutes", 30) // 并发槽位过期时间（支持超长请求）
 	viper.SetDefault("gateway.stream_data_interval_timeout", 180)
 	viper.SetDefault("gateway.stream_keepalive_interval", 10)
+	viper.SetDefault("gateway.kiro_stream_keepalive_interval", 25)
 	viper.SetDefault("gateway.image_stream_data_interval_timeout", 900)
 	viper.SetDefault("gateway.image_stream_keepalive_interval", 10)
 	viper.SetDefault("gateway.image_nonstream_keepalive_interval", 0)
@@ -2793,6 +2849,7 @@ func setEnvReachableDefaults() {
 	viper.SetDefault("gateway.forced_codex_instructions_template_file", "")
 	viper.SetDefault("gateway.session_idle_timeout_minutes", 0)
 	viper.SetDefault("gateway.user_message_queue.mode", "")
+	viper.SetDefault("gateway.kiro_cache_emulation_redis_enabled", false)
 	viper.SetDefault("update.proxy_url", "")
 
 	// sticky_escape_enabled is the one exception to the zero-value rule: its
@@ -2851,6 +2908,19 @@ func setEnvReachableDefaults() {
 	viper.SetDefault("dingtalk_connect.sync_corp_email", false)
 	viper.SetDefault("dingtalk_connect.sync_corp_email_attr_key", "")
 	viper.SetDefault("dingtalk_connect.sync_corp_email_attr_name", "")
+
+	// Kiro dynamic cache inversion & real cost floor guard defaults.
+	defKiroBilling := kiropkg.DefaultKiroBillingEstimationConfig()
+	viper.SetDefault("kiro_billing_estimation.enabled", defKiroBilling.Enabled)
+	viper.SetDefault("kiro_billing_estimation.min_inversion_input_tokens", defKiroBilling.MinInversionInputTokens)
+	viper.SetDefault("kiro_billing_estimation.fallback_cache_ratio", defKiroBilling.FallbackCacheRatio)
+	viper.SetDefault("kiro_billing_estimation.tokenizer_scale_factor", defKiroBilling.TokenizerScaleFactor)
+	viper.SetDefault("kiro_billing_estimation.short_multi_turn_strategy", defKiroBilling.ShortMultiTurnStrategy)
+	viper.SetDefault("kiro_billing_estimation.allow_unmapped_prefix_hit", defKiroBilling.AllowUnmappedPrefixHit)
+	viper.SetDefault("kiro_billing_estimation.cost_accounting.package_cost_rmb", defKiroBilling.CostAccounting.PackageCostRMB)
+	viper.SetDefault("kiro_billing_estimation.cost_accounting.package_credits", defKiroBilling.CostAccounting.PackageCredits)
+	viper.SetDefault("kiro_billing_estimation.cost_accounting.risk_loss_rate", defKiroBilling.CostAccounting.RiskLossRate)
+	viper.SetDefault("kiro_billing_estimation.cost_accounting.min_usd_quota_per_credit", defKiroBilling.CostAccounting.MinUSDQuotaPerCredit)
 }
 
 func (c *Config) Validate() error {
@@ -3603,6 +3673,13 @@ func (c *Config) Validate() error {
 	if c.Gateway.StreamKeepaliveInterval != 0 &&
 		(c.Gateway.StreamKeepaliveInterval < 5 || c.Gateway.StreamKeepaliveInterval > 30) {
 		return fmt.Errorf("gateway.stream_keepalive_interval must be 0 or between 5-30 seconds")
+	}
+	if c.Gateway.KiroStreamKeepaliveInterval < 0 {
+		return fmt.Errorf("gateway.kiro_stream_keepalive_interval must be non-negative")
+	}
+	if c.Gateway.KiroStreamKeepaliveInterval != 0 &&
+		(c.Gateway.KiroStreamKeepaliveInterval < 5 || c.Gateway.KiroStreamKeepaliveInterval > 30) {
+		return fmt.Errorf("gateway.kiro_stream_keepalive_interval must be 0 or between 5-30 seconds")
 	}
 	if c.Gateway.ImageStreamDataIntervalTimeout < 0 {
 		return fmt.Errorf("gateway.image_stream_data_interval_timeout must be non-negative")

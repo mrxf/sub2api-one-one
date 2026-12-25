@@ -95,6 +95,7 @@
           >
             <option value="">{{ t("admin.groups.quotaPolicy.anyPlatform") }}</option>
             <option value="anthropic">Claude (anthropic)</option>
+            <option value="kiro">Kiro (kiro)</option>
             <option value="openai">GPT (openai)</option>
             <option value="gemini">Gemini (gemini)</option>
             <option value="antigravity">Antigravity</option>
@@ -232,6 +233,7 @@ const weights = computed(() => props.quotaWeights || []);
 
 const corePlatforms = [
   { key: "anthropic", label: "Claude (Anthropic)", dotClass: "bg-orange-500" },
+  { key: "kiro", label: "Kiro (AWS / Claude)", dotClass: "bg-violet-500" },
   { key: "openai", label: "GPT (OpenAI)", dotClass: "bg-emerald-500" },
   { key: "gemini", label: "Gemini (Google)", dotClass: "bg-blue-500" },
 ];

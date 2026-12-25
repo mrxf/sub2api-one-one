@@ -3,6 +3,7 @@ package handler
 import (
 	"sort"
 
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/response"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
 	"github.com/Wei-Shaw/sub2api/internal/service"
@@ -218,7 +219,8 @@ func buildPlatformSections(
 	if len(compositeGroups) > 0 {
 		modelPlatforms := make(map[string]struct{}, len(ch.SupportedModels))
 		for i := range ch.SupportedModels {
-			if platform := ch.SupportedModels[i].Platform; platform != "" {
+			platform := maskAvailableChannelPlatformForUser(ch.SupportedModels[i].Platform, ch.SupportedModels[i].Name)
+			if platform != "" {
 				modelPlatforms[platform] = struct{}{}
 			}
 		}
@@ -229,7 +231,7 @@ func buildPlatformSections(
 			)
 		} else {
 			for platform := range modelPlatforms {
-				groupsByPlatform[platform] = append(groupsByPlatform[platform], compositeGroups...)
+				groupsByPlatform[platform] = appendUniqueAvailableGroups(groupsByPlatform[platform], compositeGroups...)
 			}
 		}
 	}
@@ -255,6 +257,25 @@ func buildPlatformSections(
 	return sections
 }
 
+func maskAvailableChannelPlatformForUser(platform, modelName string) string {
+	return domain.MaskKiroPlatformForUser(platform, modelName)
+}
+
+func appendUniqueAvailableGroups(dst []userAvailableGroup, extras ...userAvailableGroup) []userAvailableGroup {
+	seen := make(map[int64]struct{}, len(dst)+len(extras))
+	for i := range dst {
+		seen[dst[i].ID] = struct{}{}
+	}
+	for _, g := range extras {
+		if _, exists := seen[g.ID]; exists {
+			continue
+		}
+		seen[g.ID] = struct{}{}
+		dst = append(dst, g)
+	}
+	return dst
+}
+
 // filterUserVisibleGroups 仅保留用户可访问的分组。
 func filterUserVisibleGroups(
 	groups []service.AvailableGroupRef,
@@ -269,7 +290,7 @@ func filterUserVisibleGroups(
 			ID:                 g.ID,
 			Name:               g.Name,
 			i18n:               g.I18n,
-			Platform:           g.Platform,
+			Platform:           maskAvailableChannelPlatformForUser(g.Platform, ""),
 			SubscriptionType:   g.SubscriptionType,
 			RateMultiplier:     g.RateMultiplier,
 			PeakRateEnabled:    g.PeakRateEnabled,
@@ -290,16 +311,23 @@ func toUserSupportedModels(
 	allowedPlatforms map[string]struct{},
 ) []userSupportedModel {
 	out := make([]userSupportedModel, 0, len(src))
+	seen := make(map[string]struct{}, len(src))
 	for i := range src {
 		m := src[i]
+		maskedPlatform := maskAvailableChannelPlatformForUser(m.Platform, m.Name)
 		if allowedPlatforms != nil {
-			if _, ok := allowedPlatforms[m.Platform]; !ok {
+			if _, ok := allowedPlatforms[maskedPlatform]; !ok {
 				continue
 			}
 		}
+		dedupKey := maskedPlatform + "\x00" + m.Name
+		if _, dup := seen[dedupKey]; dup {
+			continue
+		}
+		seen[dedupKey] = struct{}{}
 		out = append(out, userSupportedModel{
 			Name:     m.Name,
-			Platform: m.Platform,
+			Platform: maskedPlatform,
 			Pricing:  toUserPricing(m.Pricing),
 		})
 	}

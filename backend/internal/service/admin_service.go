@@ -104,6 +104,8 @@ type AdminService interface {
 	EnsureOpenAIPrivacy(ctx context.Context, account *Account) string
 	// EnsureAntigravityPrivacy 检查 Antigravity OAuth 账号 privacy_mode，未设置则调用 setUserSettings 并持久化。
 	EnsureAntigravityPrivacy(ctx context.Context, account *Account) string
+	// EnsureKiroProfileArn 检查 Kiro OAuth 账号 profile_arn，缺失时解析并持久化。
+	EnsureKiroProfileArn(ctx context.Context, account *Account) string
 	// ForceOpenAIPrivacy 强制重新设置 OpenAI OAuth 账号隐私，无论当前状态。
 	ForceOpenAIPrivacy(ctx context.Context, account *Account) string
 	// ForceAntigravityPrivacy 强制重新设置 Antigravity OAuth 账号隐私，无论当前状态。
@@ -248,9 +250,10 @@ type CreateGroupInput struct {
 	DailyLimitUSD             *float64 // 日限额 (USD)
 	WeeklyLimitUSD            *float64 // 周限额 (USD)
 	MonthlyLimitUSD           *float64 // 月限额 (USD)
-	HideUSDQuota              bool                   // 托管席位模式：对用户侧隐藏底层 USD 额度，仅展示百分比与重置倒计时
-	QuotaWeights              []GroupQuotaWeight     // 按平台/模型模式叠加的消耗权重倍率
-	PlatformSubLimits         GroupPlatformSubLimits // 按平台家族设置的窗口占比硬上限（比例 ∈ (0,1]）
+	HideUSDQuota              bool                        // 托管席位模式：对用户侧隐藏底层 USD 额度，仅展示百分比与重置倒计时
+	QuotaWeights              []GroupQuotaWeight          // 按平台/模型模式叠加的消耗权重倍率
+	PlatformSubLimits         GroupPlatformSubLimits      // 按平台家族设置的窗口占比硬上限（比例 ∈ (0,1]）
+	PlatformTrafficWeights    GroupPlatformTrafficWeights // 按具体平台配置的新会话流量占用比例权重
 	LongContextPricingEnabled bool
 	ModelPricing              []ChannelModelPricing
 	// 图片生成计费配置（仅 antigravity 平台使用）
@@ -315,6 +318,15 @@ type CreateGroupInput struct {
 	MaxReasoningEffortOverLimit string
 	// ReasoningEffortMappings Anthropic/OpenAI 推理强度映射，可按模型精确名、前缀或后缀限定。
 	ReasoningEffortMappings []ReasoningEffortMapping
+	// Kiro 运行时、粘性会话与缓存模拟配置
+	KiroCacheEmulationEnabled       bool
+	KiroAutoStickyEnabled           *bool
+	KiroStickySessionTTLSeconds     *int
+	KiroCacheEmulationRatio         *float64
+	KiroCacheEmulationMode          *string
+	KiroCacheCreationEmulationRatio *float64
+	KiroCacheReadEmulationRatio     *float64
+	KiroEndpointMode                *string
 	// 分组利润控制（五个 token 平台分组可启用；margin/buffer 为小数，nil 按 0 处理）
 	ProfitControlEnabled bool
 	ProfitMinMargin      *float64
@@ -336,9 +348,10 @@ type UpdateGroupInput struct {
 	DailyLimitUSD             *float64 // 日限额 (USD)
 	WeeklyLimitUSD            *float64 // 周限额 (USD)
 	MonthlyLimitUSD           *float64 // 月限额 (USD)
-	HideUSDQuota              *bool                   // 托管席位模式：对用户侧隐藏底层 USD 额度，仅展示百分比与重置倒计时
-	QuotaWeights              *[]GroupQuotaWeight     // 按平台/模型模式叠加的消耗权重倍率（nil 表示不修改）
-	PlatformSubLimits         *GroupPlatformSubLimits // 按平台家族设置的窗口占比硬上限（nil 表示不修改）
+	HideUSDQuota              *bool                        // 托管席位模式：对用户侧隐藏底层 USD 额度，仅展示百分比与重置倒计时
+	QuotaWeights              *[]GroupQuotaWeight          // 按平台/模型模式叠加的消耗权重倍率（nil 表示不修改）
+	PlatformSubLimits         *GroupPlatformSubLimits      // 按平台家族设置的窗口占比硬上限（nil 表示不修改）
+	PlatformTrafficWeights    *GroupPlatformTrafficWeights // 按具体平台配置的新会话流量占用比例权重（nil 表示不修改）
 	LongContextPricingEnabled *bool
 	ModelPricing              *[]ChannelModelPricing
 	// 图片生成计费配置（仅 antigravity 平台使用）
@@ -403,6 +416,15 @@ type UpdateGroupInput struct {
 	MaxReasoningEffortOverLimit *string
 	// ReasoningEffortMappings nil 表示不修改，空数组表示清空，非空数组表示替换。
 	ReasoningEffortMappings *[]ReasoningEffortMapping
+	// Kiro 运行时、粘性会话与缓存模拟配置（nil 表示不修改）
+	KiroCacheEmulationEnabled       *bool
+	KiroAutoStickyEnabled           *bool
+	KiroStickySessionTTLSeconds     *int
+	KiroCacheEmulationRatio         *float64
+	KiroCacheEmulationMode          *string
+	KiroCacheCreationEmulationRatio *float64
+	KiroCacheReadEmulationRatio     *float64
+	KiroEndpointMode                *string
 	// 分组利润控制（nil 表示不修改；margin/buffer 为小数）
 	ProfitControlEnabled *bool
 	ProfitMinMargin      *float64

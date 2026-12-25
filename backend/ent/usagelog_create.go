@@ -637,6 +637,26 @@ func (_c *UsageLogCreate) SetNillableVideoDurationSeconds(v *int) *UsageLogCreat
 	return _c
 }
 
+// SetKiroCredits sets the "kiro_credits" field.
+func (_c *UsageLogCreate) SetKiroCredits(v float64) *UsageLogCreate {
+	_c.mutation.SetKiroCredits(v)
+	return _c
+}
+
+// SetNillableKiroCredits sets the "kiro_credits" field if the given value is not nil.
+func (_c *UsageLogCreate) SetNillableKiroCredits(v *float64) *UsageLogCreate {
+	if v != nil {
+		_c.SetKiroCredits(*v)
+	}
+	return _c
+}
+
+// SetKiroBillingMeta sets the "kiro_billing_meta" field.
+func (_c *UsageLogCreate) SetKiroBillingMeta(v map[string]interface{}) *UsageLogCreate {
+	_c.mutation.SetKiroBillingMeta(v)
+	return _c
+}
+
 // SetCacheTTLOverridden sets the "cache_ttl_overridden" field.
 func (_c *UsageLogCreate) SetCacheTTLOverridden(v bool) *UsageLogCreate {
 	_c.mutation.SetCacheTTLOverridden(v)
@@ -1176,6 +1196,14 @@ func (_c *UsageLogCreate) createSpec() (*UsageLog, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.VideoDurationSeconds(); ok {
 		_spec.SetField(usagelog.FieldVideoDurationSeconds, field.TypeInt, value)
 		_node.VideoDurationSeconds = &value
+	}
+	if value, ok := _c.mutation.KiroCredits(); ok {
+		_spec.SetField(usagelog.FieldKiroCredits, field.TypeFloat64, value)
+		_node.KiroCredits = &value
+	}
+	if value, ok := _c.mutation.KiroBillingMeta(); ok {
+		_spec.SetField(usagelog.FieldKiroBillingMeta, field.TypeJSON, value)
+		_node.KiroBillingMeta = value
 	}
 	if value, ok := _c.mutation.CacheTTLOverridden(); ok {
 		_spec.SetField(usagelog.FieldCacheTTLOverridden, field.TypeBool, value)
@@ -2153,6 +2181,48 @@ func (u *UsageLogUpsert) AddVideoDurationSeconds(v int) *UsageLogUpsert {
 // ClearVideoDurationSeconds clears the value of the "video_duration_seconds" field.
 func (u *UsageLogUpsert) ClearVideoDurationSeconds() *UsageLogUpsert {
 	u.SetNull(usagelog.FieldVideoDurationSeconds)
+	return u
+}
+
+// SetKiroCredits sets the "kiro_credits" field.
+func (u *UsageLogUpsert) SetKiroCredits(v float64) *UsageLogUpsert {
+	u.Set(usagelog.FieldKiroCredits, v)
+	return u
+}
+
+// UpdateKiroCredits sets the "kiro_credits" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateKiroCredits() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldKiroCredits)
+	return u
+}
+
+// AddKiroCredits adds v to the "kiro_credits" field.
+func (u *UsageLogUpsert) AddKiroCredits(v float64) *UsageLogUpsert {
+	u.Add(usagelog.FieldKiroCredits, v)
+	return u
+}
+
+// ClearKiroCredits clears the value of the "kiro_credits" field.
+func (u *UsageLogUpsert) ClearKiroCredits() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldKiroCredits)
+	return u
+}
+
+// SetKiroBillingMeta sets the "kiro_billing_meta" field.
+func (u *UsageLogUpsert) SetKiroBillingMeta(v map[string]interface{}) *UsageLogUpsert {
+	u.Set(usagelog.FieldKiroBillingMeta, v)
+	return u
+}
+
+// UpdateKiroBillingMeta sets the "kiro_billing_meta" field to the value that was provided on create.
+func (u *UsageLogUpsert) UpdateKiroBillingMeta() *UsageLogUpsert {
+	u.SetExcluded(usagelog.FieldKiroBillingMeta)
+	return u
+}
+
+// ClearKiroBillingMeta clears the value of the "kiro_billing_meta" field.
+func (u *UsageLogUpsert) ClearKiroBillingMeta() *UsageLogUpsert {
+	u.SetNull(usagelog.FieldKiroBillingMeta)
 	return u
 }
 
@@ -3183,6 +3253,55 @@ func (u *UsageLogUpsertOne) UpdateVideoDurationSeconds() *UsageLogUpsertOne {
 func (u *UsageLogUpsertOne) ClearVideoDurationSeconds() *UsageLogUpsertOne {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearVideoDurationSeconds()
+	})
+}
+
+// SetKiroCredits sets the "kiro_credits" field.
+func (u *UsageLogUpsertOne) SetKiroCredits(v float64) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetKiroCredits(v)
+	})
+}
+
+// AddKiroCredits adds v to the "kiro_credits" field.
+func (u *UsageLogUpsertOne) AddKiroCredits(v float64) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddKiroCredits(v)
+	})
+}
+
+// UpdateKiroCredits sets the "kiro_credits" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateKiroCredits() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateKiroCredits()
+	})
+}
+
+// ClearKiroCredits clears the value of the "kiro_credits" field.
+func (u *UsageLogUpsertOne) ClearKiroCredits() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearKiroCredits()
+	})
+}
+
+// SetKiroBillingMeta sets the "kiro_billing_meta" field.
+func (u *UsageLogUpsertOne) SetKiroBillingMeta(v map[string]interface{}) *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetKiroBillingMeta(v)
+	})
+}
+
+// UpdateKiroBillingMeta sets the "kiro_billing_meta" field to the value that was provided on create.
+func (u *UsageLogUpsertOne) UpdateKiroBillingMeta() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateKiroBillingMeta()
+	})
+}
+
+// ClearKiroBillingMeta clears the value of the "kiro_billing_meta" field.
+func (u *UsageLogUpsertOne) ClearKiroBillingMeta() *UsageLogUpsertOne {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearKiroBillingMeta()
 	})
 }
 
@@ -4381,6 +4500,55 @@ func (u *UsageLogUpsertBulk) UpdateVideoDurationSeconds() *UsageLogUpsertBulk {
 func (u *UsageLogUpsertBulk) ClearVideoDurationSeconds() *UsageLogUpsertBulk {
 	return u.Update(func(s *UsageLogUpsert) {
 		s.ClearVideoDurationSeconds()
+	})
+}
+
+// SetKiroCredits sets the "kiro_credits" field.
+func (u *UsageLogUpsertBulk) SetKiroCredits(v float64) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetKiroCredits(v)
+	})
+}
+
+// AddKiroCredits adds v to the "kiro_credits" field.
+func (u *UsageLogUpsertBulk) AddKiroCredits(v float64) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.AddKiroCredits(v)
+	})
+}
+
+// UpdateKiroCredits sets the "kiro_credits" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateKiroCredits() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateKiroCredits()
+	})
+}
+
+// ClearKiroCredits clears the value of the "kiro_credits" field.
+func (u *UsageLogUpsertBulk) ClearKiroCredits() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearKiroCredits()
+	})
+}
+
+// SetKiroBillingMeta sets the "kiro_billing_meta" field.
+func (u *UsageLogUpsertBulk) SetKiroBillingMeta(v map[string]interface{}) *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.SetKiroBillingMeta(v)
+	})
+}
+
+// UpdateKiroBillingMeta sets the "kiro_billing_meta" field to the value that was provided on create.
+func (u *UsageLogUpsertBulk) UpdateKiroBillingMeta() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.UpdateKiroBillingMeta()
+	})
+}
+
+// ClearKiroBillingMeta clears the value of the "kiro_billing_meta" field.
+func (u *UsageLogUpsertBulk) ClearKiroBillingMeta() *UsageLogUpsertBulk {
+	return u.Update(func(s *UsageLogUpsert) {
+		s.ClearKiroBillingMeta()
 	})
 }
 

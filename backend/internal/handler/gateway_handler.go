@@ -21,6 +21,7 @@ import (
 	pkgerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/geminicli"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ip"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/kiro"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
@@ -31,12 +32,37 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/service"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 )
 
 const gatewayCompatibilityMetricsLogInterval = 1024
 
 var gatewayCompatibilityMetricsLogCounter atomic.Uint64
+
+var stickySessionHeaderNames = []string{
+	"X-Session-ID",
+	"Anthropic-Session-Id",
+	"X-Claude-Code-Session-Id",
+	"X-OpenCode-Session",
+	"X-Session-Affinity",
+	"X-Conversation-ID",
+	"Session-Id",
+	"session_id",
+	"conversation_id",
+}
+
+func explicitStickySessionIDFromHeaders(c *gin.Context) string {
+	if c == nil {
+		return ""
+	}
+	for _, name := range stickySessionHeaderNames {
+		if value := strings.TrimSpace(c.GetHeader(name)); value != "" {
+			return value
+		}
+	}
+	return ""
+}
 
 // GatewayHandler handles API gateway requests
 type GatewayHandler struct {
@@ -246,6 +272,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		return
 	}
 
+	originalUserQuery := service.ExtractWebSearchQueryFromBody(body)
+	parsedReq.OriginalUserQuery = &originalUserQuery
+
 	// Track if we've started streaming (for error handling)
 	streamStarted := false
 
@@ -294,8 +323,9 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 	}
 	defer inflightRelease()
 
-	// 设置请求所属分组 ID（用于渠道级功能判断，如 WebSearch 模拟）
+	// 设置请求所属分组 ID（用于渠道级功能判断，如 WebSearch 模拟与多源粘性策略）
 	parsedReq.GroupID = apiKey.GroupID
+	parsedReq.Group = apiKey.Group
 
 	// 计算粘性会话hash
 	parsedReq.SessionContext = &service.SessionContext{
@@ -303,6 +333,7 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		UserAgent: c.GetHeader("User-Agent"),
 		APIKeyID:  apiKey.ID,
 	}
+	parsedReq.ExplicitSessionID = explicitStickySessionIDFromHeaders(c)
 	sessionHash := h.gatewayService.GenerateSessionHash(parsedReq)
 
 	// [DEBUG-STICKY] 打印会话 hash 生成结果
@@ -325,10 +356,47 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 		sessionKey = "gemini:" + sessionHash
 	}
 
-	// 查询粘性会话绑定的账号 ID
+	// 查询粘性会话绑定的账号 ID（含第 3 层无 Header 客户端对话前缀摘要链亲和匹配）
 	var sessionBoundAccountID int64
+	var anthropicDigestChain, anthropicPrefixHash, anthropicSessionUUID, matchedAnthropicDigestChain string
+	if platform != service.PlatformGemini && !h.gatewayService.HasStableSessionAnchor(parsedReq) {
+		anthropicDigestChain = service.BuildAnthropicDigestChain(parsedReq)
+		if anthropicDigestChain != "" {
+			anthropicPrefixHash = service.GenerateGeminiPrefixHash(
+				subject.UserID,
+				apiKey.ID,
+				ip.GetClientIP(c),
+				c.GetHeader("User-Agent"),
+				platform,
+				"",
+			)
+			foundUUID, foundAccountID, foundMatchedChain, found := h.gatewayService.FindAnthropicSession(
+				c.Request.Context(),
+				derefGroupID(apiKey.GroupID),
+				anthropicPrefixHash,
+				anthropicDigestChain,
+			)
+			if found {
+				anthropicSessionUUID = foundUUID
+				matchedAnthropicDigestChain = foundMatchedChain
+				sessionBoundAccountID = foundAccountID
+				sessionKey = service.GenerateAnthropicDigestSessionKey(anthropicPrefixHash, foundUUID)
+				_ = h.gatewayService.BindStickySessionForGroup(c.Request.Context(), apiKey.GroupID, sessionKey, foundAccountID, apiKey.Group)
+				reqLog.Info("sticky.digest_chain_matched",
+					zap.String("session_key", sessionKey),
+					zap.Int64("bound_account_id", foundAccountID),
+				)
+			} else {
+				anthropicSessionUUID = uuid.NewString()
+				sessionKey = service.GenerateAnthropicDigestSessionKey(anthropicPrefixHash, anthropicSessionUUID)
+			}
+		}
+	}
+
 	if sessionKey != "" {
-		sessionBoundAccountID, _ = h.gatewayService.GetCachedSessionAccountID(c.Request.Context(), apiKey.GroupID, sessionKey)
+		if sessionBoundAccountID == 0 {
+			sessionBoundAccountID, _ = h.gatewayService.GetCachedSessionAccountID(c.Request.Context(), apiKey.GroupID, sessionKey)
+		}
 		// [DEBUG-STICKY] 打印粘性会话查询结果
 		reqLog.Info("sticky.cache_lookup",
 			zap.String("session_key", sessionKey),
@@ -1053,6 +1121,16 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 				h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
 				return
 			}
+			// 跨平台容灾隔离：当历史轮次曾由 Kiro 账号服务（产生无签名或合成签名的 thinking 块）并发生故障转移至原生 Anthropic 账号时，
+			// 自动剥离未签名/合成签名的 thinking 块（保留真实 Anthropic 签名块不动），避免触发 HTTP 400 Invalid signature in thinking block。
+			if account.Platform == service.PlatformAnthropic {
+				if sanitizedBody, sanitized := kiro.SanitizeAnthropicBodyForPlatformFailover(attemptParsedReq.Body.Bytes(), false); sanitized {
+					if err := attemptParsedReq.ReplaceBody(sanitizedBody); err != nil {
+						h.errorResponse(c, http.StatusBadRequest, "invalid_request_error", "Failed to parse request body")
+						return
+					}
+				}
+			}
 			attemptBody := attemptParsedReq.Body.Bytes()
 
 			// 转发请求 - 根据账号平台分流
@@ -1346,20 +1424,36 @@ func (h *GatewayHandler) Messages(c *gin.Context) {
 			//   下次请求粘性账号恢复后仍可命中
 			// 写入只覆盖缺失的键与本请求在利润门下 failover 掉的账号（准入时本请求自己写过它），
 			// 转发期间别的请求改绑的值不动。
-			failedOverAccountIDs := make([]int64, 0, len(attemptedAccountIDs))
+			failedOverAccountIDs := make([]int64, 0, len(attemptedAccountIDs)+1)
 			for _, attemptedAccountID := range attemptedAccountIDs {
 				if attemptedAccountID != account.ID {
 					failedOverAccountIDs = append(failedOverAccountIDs, attemptedAccountID)
 				}
 			}
-			if sessionKey != "" && (sessionBoundAccountID == 0 || sessionBoundAccountID == account.ID) {
+			_, rawStickyFailed := fs.FailedAccountIDs[sessionBoundAccountID]
+			stickyFailed := rawStickyFailed && currentAPIKey.Group != nil && currentAPIKey.Group.Platform == service.PlatformComposite
+			if stickyFailed && sessionBoundAccountID > 0 && sessionBoundAccountID != account.ID {
+				failedOverAccountIDs = append(failedOverAccountIDs, sessionBoundAccountID)
+			}
+			if sessionKey != "" && (sessionBoundAccountID == 0 || sessionBoundAccountID == account.ID || stickyFailed) {
 				// Forward has completed; finish the bounded write even if the client disconnects.
 				bindCtx, cancelBind := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 5*time.Second)
-				bindErr := h.gatewayService.BindStickySessionUnlessRebound(bindCtx, currentAPIKey.GroupID, sessionKey, account.ID, failedOverAccountIDs)
+				bindErr := h.gatewayService.BindStickySessionUnlessReboundForGroup(bindCtx, currentAPIKey.GroupID, sessionKey, account.ID, failedOverAccountIDs, currentAPIKey.Group)
 				cancelBind()
 				if bindErr != nil {
 					reqLog.Warn("gateway.bind_sticky_session_failed", zap.Int64("account_id", account.ID), zap.Int("failed_over_account_count", len(failedOverAccountIDs)), zap.Error(bindErr))
 				}
+			}
+			if anthropicDigestChain != "" && anthropicPrefixHash != "" && anthropicSessionUUID != "" {
+				_ = h.gatewayService.SaveAnthropicSession(
+					c.Request.Context(),
+					derefGroupID(currentAPIKey.GroupID),
+					anthropicPrefixHash,
+					anthropicDigestChain,
+					anthropicSessionUUID,
+					account.ID,
+					matchedAnthropicDigestChain,
+				)
 			}
 
 			submitForwardUsage(result)
@@ -1469,6 +1563,10 @@ func (h *GatewayHandler) Models(c *gin.Context) {
 		writeModelsList(c, platform, service.DefaultOllamaCloudModelIDs())
 		return
 	}
+	if platform == service.PlatformKiro {
+		writeModelsListResponse(c, kiro.DefaultModels)
+		return
+	}
 
 	writeModelsListResponse(c, claude.DefaultModels)
 }
@@ -1562,9 +1660,8 @@ func (h *GatewayHandler) compositeAvailableModels(ctx context.Context, groupID *
 		}
 		platformModels := h.gatewayService.GetAvailableModels(ctx, groupID, platform)
 		if len(platformModels) == 0 && (platform != service.PlatformOpenAI || platformModels == nil) {
-			// CN 供应商没有静态默认模型列表（defaultModelIDsForPlatform 的
-			// default 分支是 Claude 列表），composite 下只暴露账号映射键。
-			if _, ok := schedulablePlatforms[platform]; ok && !service.IsMultiProtocolAPIKeyProvider(platform) {
+			// CN 供应商与 Kiro 在 composite 下不注入静态全量默认列表，仅暴露组内实际绑定账号的映射模型。
+			if _, ok := schedulablePlatforms[platform]; ok && !service.IsMultiProtocolAPIKeyProvider(platform) && platform != service.PlatformKiro {
 				platformModels = defaultModelIDsForPlatform(platform)
 			}
 		}
@@ -1750,6 +1847,12 @@ func defaultModelIDsForPlatform(platform string) []string {
 			ids = append(ids, model.ID)
 		}
 		return ids
+	case service.PlatformKiro:
+		ids := make([]string, 0, len(kiro.DefaultModels))
+		for _, model := range kiro.DefaultModels {
+			ids = append(ids, model.ID)
+		}
+		return ids
 	case service.PlatformAnthropic:
 		return claude.DefaultModelIDs()
 	case service.PlatformGrok:
@@ -1768,6 +1871,11 @@ func defaultModelIDsForPlatform(platform string) []string {
 			// /v1/systemone, so the static fallback never advertises it to LLM
 			// clients. compositeAvailableModels lists it when the group can serve it.
 			if concretePlatform == service.PlatformTypeSafe {
+				continue
+			}
+			// Kiro is deliberately skipped in static unconfigured composite fallback:
+			// its claude-*/gpt-* model names collide with Anthropic/OpenAI and cannot be inferred by DetectModelPlatform.
+			if concretePlatform == service.PlatformKiro {
 				continue
 			}
 			for _, id := range defaultModelIDsForPlatform(concretePlatform) {
@@ -2513,11 +2621,13 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 	}
 
 	// 计算粘性会话 hash
+	parsedReq.Group = apiKey.Group
 	parsedReq.SessionContext = &service.SessionContext{
 		ClientIP:  ip.GetClientIP(c),
 		UserAgent: c.GetHeader("User-Agent"),
 		APIKeyID:  apiKey.ID,
 	}
+	parsedReq.ExplicitSessionID = explicitStickySessionIDFromHeaders(c)
 	sessionHash := h.gatewayService.GenerateSessionHash(parsedReq)
 
 	// 选择支持该模型的账号。池请求（B1：generic CountTokens 最小池化）选中纯
@@ -2529,6 +2639,10 @@ func (h *GatewayHandler) CountTokens(c *gin.Context) {
 	for {
 		account, err = h.gatewayService.SelectAccountForModelWithExclusions(c.Request.Context(), apiKey.GroupID, sessionHash, parsedReq.Model, excludedAccountIDs)
 		if err != nil {
+			if isPoolRequest && len(excludedAccountIDs) > 0 && errors.Is(err, service.ErrNoAvailableAccounts) {
+				h.errorResponse(c, http.StatusNotFound, "not_found_error", "count_tokens endpoint is not supported for this platform")
+				return
+			}
 			reqLog.Warn("gateway.count_tokens_select_account_failed", zap.Error(err))
 			cls := classifyNoAccountErrorFromGin(c, h.gatewayService, apiKey, parsedReq.Model, parsedReq.Model, service.PlatformAnthropic)
 			if !cls.ModelNotFound {

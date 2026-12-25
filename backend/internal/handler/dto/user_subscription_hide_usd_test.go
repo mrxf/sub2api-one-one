@@ -132,3 +132,39 @@ func TestUserSubscriptionFromService_CompositePlatformSubQuotasHideUSD(t *testin
 	require.Equal(t, 70.0, *adminDTO.PlatformSubQuotas[0].WeeklyLimitUSD)
 }
 
+func TestUserSubscriptionFromService_MasksKiroForUserButKeepsAdminRaw(t *testing.T) {
+	limit7d := 100.0
+	sub := &service.UserSubscription{
+		ID:       901,
+		UserID:   7,
+		GroupID:  44,
+		StartsAt: time.Now().Add(-time.Hour),
+		ExpiresAt: time.Now().Add(7 * 24 * time.Hour),
+		Status:   service.SubscriptionStatusActive,
+		Group: &service.Group{
+			ID:               44,
+			Name:             "Claude Pro + Kiro Mixed",
+			Platform:         service.PlatformComposite,
+			SubscriptionType: service.SubscriptionTypeSubscription,
+			WeeklyLimitUSD:   &limit7d,
+			QuotaWeights: []service.GroupQuotaWeight{
+				{Platform: service.PlatformKiro, Multiplier: 1.0},
+			},
+			PlatformSubLimits: service.GroupPlatformSubLimits{
+				service.PlatformKiro: {WeeklyRatio: 0.5},
+			},
+		},
+	}
+
+	userDTO := UserSubscriptionFromService(sub)
+	require.NotNil(t, userDTO)
+	require.Equal(t, []string{service.PlatformAnthropic}, userDTO.IncludedPlatforms)
+	require.Len(t, userDTO.PlatformSubQuotas, 1)
+	require.Equal(t, service.PlatformAnthropic, userDTO.PlatformSubQuotas[0].Platform)
+
+	adminDTO := UserSubscriptionFromServiceAdmin(sub)
+	require.NotNil(t, adminDTO)
+	require.Len(t, adminDTO.PlatformSubQuotas, 1)
+	require.Equal(t, service.PlatformKiro, adminDTO.PlatformSubQuotas[0].Platform)
+}
+

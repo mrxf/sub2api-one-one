@@ -5340,6 +5340,305 @@
                 </p>
               </div>
 
+              <!-- Kiro 计量算法 -->
+              <div class="border-b border-gray-100 pb-5 dark:border-dark-700 md:col-span-2">
+                <label
+                  for="gateway-kiro-tokenizer"
+                  class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                >
+                  {{ t("admin.settings.gatewayForwarding.kiroTokenizer") }}
+                </label>
+                <Select
+                  v-model="form.gateway_kiro_tokenizer"
+                  :options="kiroTokenizerOptions"
+                  data-testid="gateway-kiro-tokenizer"
+                  class="mt-2"
+                />
+                <p class="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
+                  {{ t("admin.settings.gatewayForwarding.kiroTokenizerHint") }}
+                </p>
+              </div>
+
+              <!-- Kiro 缓存模拟分桶 -->
+              <div class="flex items-center justify-between border-b border-gray-100 pb-5 dark:border-dark-700 md:col-span-2">
+                <div>
+                  <label
+                    class="text-sm font-medium text-gray-700 dark:text-gray-300"
+                  >
+                    {{ t("admin.settings.gatewayForwarding.kiroCacheScopeClient") }}
+                  </label>
+                  <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {{ t("admin.settings.gatewayForwarding.kiroCacheScopeClientHint") }}
+                  </p>
+                </div>
+                <Toggle
+                  v-model="form.gateway_kiro_cache_scope_client"
+                  data-testid="gateway-kiro-cache-scope-client"
+                />
+              </div>
+
+              <!-- Kiro 积分动态反推缓存命中与真实成本保底 -->
+              <div class="space-y-4 border-b border-gray-100 pb-5 dark:border-dark-700 md:col-span-2" data-testid="gateway-kiro-billing-estimation-card">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <label class="text-sm font-medium text-gray-700 dark:text-gray-300">
+                      {{ t("admin.settings.gatewayForwarding.kiroBillingEstimationTitle") }}
+                    </label>
+                    <p class="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.gatewayForwarding.kiroBillingEstimationHint") }}
+                    </p>
+                  </div>
+                  <Toggle
+                    v-model="form.gateway_kiro_billing_estimation.enabled"
+                    data-testid="gateway-kiro-billing-estimation-enabled"
+                  />
+                </div>
+
+                <div
+                  v-if="form.gateway_kiro_billing_estimation.enabled"
+                  class="space-y-4 rounded-xl border border-gray-200 bg-gray-50/60 p-4 dark:border-dark-600 dark:bg-dark-800/60"
+                >
+                  <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <div>
+                      <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingMinInversionTokens") }}
+                      </label>
+                      <input
+                        v-model.number="form.gateway_kiro_billing_estimation.min_inversion_input_tokens"
+                        type="number"
+                        min="0"
+                        step="500"
+                        class="input mt-1 w-full text-sm"
+                        data-testid="kiro-billing-min-inversion-tokens"
+                      />
+                      <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingMinInversionTokensHint") }}
+                      </p>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingFallbackCacheRatio") }}
+                      </label>
+                      <input
+                        v-model.number="form.gateway_kiro_billing_estimation.fallback_cache_ratio"
+                        type="number"
+                        min="0"
+                        max="1"
+                        step="0.05"
+                        class="input mt-1 w-full text-sm"
+                        data-testid="kiro-billing-fallback-cache-ratio"
+                      />
+                      <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingFallbackCacheRatioHint") }}
+                      </p>
+                    </div>
+                    <div>
+                      <label class="block text-xs font-medium text-gray-700 dark:text-gray-300">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingTokenizerScaleFactor") }}
+                      </label>
+                      <input
+                        v-model.number="form.gateway_kiro_billing_estimation.tokenizer_scale_factor"
+                        type="number"
+                        min="0.1"
+                        max="5"
+                        step="0.01"
+                        class="input mt-1 w-full text-sm"
+                        data-testid="kiro-billing-tokenizer-scale"
+                      />
+                      <p class="mt-1 text-[11px] text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingTokenizerScaleFactorHint") }}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div class="flex items-center justify-between border-t border-gray-200 pt-3 dark:border-dark-600">
+                    <div>
+                      <label class="text-xs font-medium text-gray-700 dark:text-gray-300">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingAllowUnmappedPrefixHit") }}
+                      </label>
+                      <p class="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingAllowUnmappedPrefixHitHint") }}
+                      </p>
+                    </div>
+                    <Toggle v-model="form.gateway_kiro_billing_estimation.allow_unmapped_prefix_hit" />
+                  </div>
+
+                  <!-- 号池成本核算与积分保底锁 -->
+                  <div class="space-y-3 border-t border-gray-200 pt-3 dark:border-dark-600">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-xs font-semibold text-gray-800 dark:text-gray-200">
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingCostAccountingTitle") }}
+                      </span>
+                      <span
+                        v-if="kiroEffectiveRmbPerCredit !== null"
+                        class="rounded-md bg-amber-100/80 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-300"
+                      >
+                        {{ t("admin.settings.gatewayForwarding.kiroBillingEffectiveRmbPerCredit", { price: kiroEffectiveRmbPerCredit }) }}
+                      </span>
+                    </div>
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
+                      <div>
+                        <label class="block text-xs text-gray-600 dark:text-gray-400">
+                          {{ t("admin.settings.gatewayForwarding.kiroBillingPackageCostRmb") }}
+                        </label>
+                        <input
+                          v-model.number="form.gateway_kiro_billing_estimation.cost_accounting.package_cost_rmb"
+                          type="number"
+                          min="0"
+                          step="1"
+                          class="input mt-1 w-full text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label class="block text-xs text-gray-600 dark:text-gray-400">
+                          {{ t("admin.settings.gatewayForwarding.kiroBillingPackageCredits") }}
+                        </label>
+                        <input
+                          v-model.number="form.gateway_kiro_billing_estimation.cost_accounting.package_credits"
+                          type="number"
+                          min="0"
+                          step="100"
+                          class="input mt-1 w-full text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label class="block text-xs text-gray-600 dark:text-gray-400">
+                          {{ t("admin.settings.gatewayForwarding.kiroBillingRiskLossRate") }}
+                        </label>
+                        <input
+                          v-model.number="form.gateway_kiro_billing_estimation.cost_accounting.risk_loss_rate"
+                          type="number"
+                          min="0"
+                          max="0.99"
+                          step="0.01"
+                          class="input mt-1 w-full text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label class="block text-xs text-gray-600 dark:text-gray-400">
+                          {{ t("admin.settings.gatewayForwarding.kiroBillingMinUsdPerCredit") }}
+                        </label>
+                        <input
+                          v-model.number="form.gateway_kiro_billing_estimation.cost_accounting.min_usd_quota_per_credit"
+                          type="number"
+                          min="0"
+                          step="0.005"
+                          class="input mt-1 w-full text-sm"
+                          data-testid="kiro-billing-min-usd-per-credit"
+                        />
+                      </div>
+                    </div>
+                    <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                      {{ t("admin.settings.gatewayForwarding.kiroBillingMinUsdPerCreditHint") }}
+                    </p>
+                  </div>
+
+                  <!-- 模型积分斜率系数表 -->
+                  <div class="space-y-3 border-t border-gray-200 pt-3 dark:border-dark-600">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span class="text-xs font-semibold text-gray-800 dark:text-gray-200">
+                          {{ t("admin.settings.gatewayForwarding.kiroBillingModelCoefficientsTitle") }}
+                        </span>
+                        <p class="text-[11px] text-gray-500 dark:text-gray-400">
+                          {{ t("admin.settings.gatewayForwarding.kiroBillingModelCoefficientsHint") }}
+                        </p>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <button
+                          type="button"
+                          class="btn btn-secondary px-2.5 py-1 text-xs"
+                          @click="resetKiroCoefficientRules"
+                        >
+                          {{ t("admin.settings.gatewayForwarding.kiroBillingResetCoefficients") }}
+                        </button>
+                        <button
+                          type="button"
+                          class="btn btn-secondary px-2.5 py-1 text-xs"
+                          @click="addKiroCoefficientRule"
+                        >
+                          + {{ t("admin.settings.gatewayForwarding.kiroBillingAddCoefficient") }}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="space-y-2">
+                      <div
+                        v-for="(rule, idx) in form.gateway_kiro_billing_estimation.model_coefficients"
+                        :key="idx"
+                        class="grid grid-cols-1 items-end gap-2 rounded-lg border border-gray-200 bg-white p-2.5 dark:border-dark-600 dark:bg-dark-900/50 md:grid-cols-12"
+                      >
+                        <div class="md:col-span-4">
+                          <label class="block text-[11px] text-gray-500 dark:text-gray-400">
+                            {{ t("admin.settings.gatewayForwarding.kiroBillingCoefPattern") }}
+                          </label>
+                          <input
+                            v-model="rule.pattern"
+                            type="text"
+                            placeholder="claude-opus-4-[78]*"
+                            class="input mt-0.5 w-full font-mono text-xs"
+                          />
+                        </div>
+                        <div class="md:col-span-2">
+                          <label class="block text-[11px] text-gray-500 dark:text-gray-400">
+                            {{ t("admin.settings.gatewayForwarding.kiroBillingCoefKMiss") }}
+                          </label>
+                          <input
+                            v-model.number="rule.k_miss"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            class="input mt-0.5 w-full text-xs"
+                          />
+                        </div>
+                        <div class="md:col-span-2">
+                          <label class="block text-[11px] text-gray-500 dark:text-gray-400">
+                            {{ t("admin.settings.gatewayForwarding.kiroBillingCoefKCache") }}
+                          </label>
+                          <input
+                            v-model.number="rule.k_cache"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            class="input mt-0.5 w-full text-xs"
+                          />
+                        </div>
+                        <div class="md:col-span-1">
+                          <label class="block text-[11px] text-gray-500 dark:text-gray-400">
+                            {{ t("admin.settings.gatewayForwarding.kiroBillingCoefDeltaK") }}
+                          </label>
+                          <div class="mt-1.5 font-mono text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                            {{ ((Number(rule.k_miss) || 0) - (Number(rule.k_cache) || 0)).toFixed(2) }}
+                          </div>
+                        </div>
+                        <div class="md:col-span-2">
+                          <label class="block text-[11px] text-gray-500 dark:text-gray-400">
+                            {{ t("admin.settings.gatewayForwarding.kiroBillingCoefKOut") }}
+                          </label>
+                          <input
+                            v-model.number="rule.k_out"
+                            type="number"
+                            min="0"
+                            step="0.1"
+                            class="input mt-0.5 w-full text-xs"
+                          />
+                        </div>
+                        <div class="flex justify-end md:col-span-1">
+                          <button
+                            type="button"
+                            class="rounded px-2 py-1 text-xs text-red-600 hover:bg-red-50 disabled:opacity-40 dark:text-red-400 dark:hover:bg-red-900/20"
+                            :disabled="form.gateway_kiro_billing_estimation.model_coefficients.length <= 1"
+                            @click="removeKiroCoefficientRule(idx)"
+                          >
+                            {{ t("admin.settings.gatewayForwarding.kiroBillingRemoveCoefficient") }}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <!-- Fingerprint Unification -->
               <div class="flex items-center justify-between">
                 <div>
@@ -9018,7 +9317,10 @@ import { adminAPI } from "@/api";
 import {
   appendAuthSourceDefaultsToUpdateRequest,
   buildAuthSourceDefaultsState,
+  defaultKiroBillingEstimationConfig,
+  defaultKiroModelCoefficients,
   normalizeAccountSchedulingThresholdsMap,
+  normalizeKiroBillingEstimationConfig,
   normalizePlatformQuotasMap,
   sanitizeAccountSchedulingThresholdsMap,
   sanitizePlatformQuotasMap,
@@ -9031,6 +9333,7 @@ import {
 import type {
   AuthSourceDefaultsState,
   AuthSourceType,
+  KiroBillingEstimationConfig,
   SystemSettings,
   UpdateSettingsRequest,
   DefaultSubscriptionSetting,
@@ -9107,6 +9410,11 @@ import {
 } from "./codexFingerprintSignals";
 
 const { t, locale } = useI18n();
+const kiroTokenizerOptions = computed<SelectOption[]>(() => [
+  { value: "official", label: t("admin.settings.gatewayForwarding.kiroTokenizerOfficial") },
+  { value: "charclass", label: t("admin.settings.gatewayForwarding.kiroTokenizerCharClass") },
+  { value: "weighted", label: t("admin.settings.gatewayForwarding.kiroTokenizerWeighted") },
+]);
 const appStore = useAppStore();
 // 关闭 step-up 开关是敏感操作：后端返回 STEP_UP_REQUIRED 时弹 TOTP 码重试
 const settingsStepUp = useStepUp();
@@ -9802,6 +10110,9 @@ type SettingsForm = Omit<
   // 系统全局平台限额 map；form 内始终归一化为全部平台对象（模板非空绑定依赖此不变量）
   default_platform_quotas: DefaultPlatformQuotasMap;
   account_scheduling_thresholds: ReturnType<typeof normalizeAccountSchedulingThresholdsMap>;
+  gateway_kiro_tokenizer: string;
+  gateway_kiro_cache_scope_client: boolean;
+  gateway_kiro_billing_estimation: KiroBillingEstimationConfig;
 };
 
 const schedulingThresholdPlatforms = SCHEDULING_THRESHOLD_PLATFORMS;
@@ -10054,6 +10365,9 @@ const form = reactive<SettingsForm>({
   openai_advanced_scheduler_weight_session_sticky: "",
   // Gateway forwarding behavior
   openai_ttft_mode: "semantic",
+  gateway_kiro_tokenizer: "official",
+  gateway_kiro_cache_scope_client: false,
+  gateway_kiro_billing_estimation: defaultKiroBillingEstimationConfig(),
   enable_fingerprint_unification: true,
   enable_metadata_passthrough: false,
   enable_cch_signing: false,
@@ -10111,6 +10425,49 @@ const form = reactive<SettingsForm>({
   // Allow user view error requests
   allow_user_view_error_requests: false,
 });
+
+const kiroEffectiveRmbPerCredit = computed<string | null>(() => {
+  const cost = form.gateway_kiro_billing_estimation?.cost_accounting;
+  if (!cost) return null;
+  const pkgCost = Number(cost.package_cost_rmb);
+  const pkgCredits = Number(cost.package_credits);
+  const loss = Number(cost.risk_loss_rate);
+  if (
+    !Number.isFinite(pkgCost) ||
+    !Number.isFinite(pkgCredits) ||
+    !Number.isFinite(loss) ||
+    pkgCost <= 0 ||
+    pkgCredits <= 0 ||
+    loss < 0 ||
+    loss >= 1
+  ) {
+    return null;
+  }
+  const effectiveCredits = pkgCredits * (1 - loss);
+  if (effectiveCredits <= 0) return null;
+  return (pkgCost / effectiveCredits).toFixed(5);
+});
+
+function addKiroCoefficientRule(): void {
+  form.gateway_kiro_billing_estimation.model_coefficients.push({
+    pattern: "claude-opus-4-*",
+    k_miss: 11.09,
+    k_cache: 5.84,
+    k_out: 656.0,
+  });
+}
+
+function removeKiroCoefficientRule(index: number): void {
+  if (form.gateway_kiro_billing_estimation.model_coefficients.length <= 1) {
+    return;
+  }
+  form.gateway_kiro_billing_estimation.model_coefficients.splice(index, 1);
+}
+
+function resetKiroCoefficientRules(): void {
+  form.gateway_kiro_billing_estimation.model_coefficients =
+    defaultKiroModelCoefficients();
+}
 
 // 人机验证 UI 状态：单卡片「总开关 + 服务商单选」，落库仍是三个独立
 // enabled 键（与上游一致），由下面的映射保证同一时间至多一家启用。
@@ -11155,6 +11512,9 @@ async function loadSettings() {
     form.account_scheduling_thresholds = normalizeAccountSchedulingThresholdsMap(
       settings.account_scheduling_thresholds,
     );
+    form.gateway_kiro_billing_estimation = normalizeKiroBillingEstimationConfig(
+      settings.gateway_kiro_billing_estimation,
+    );
     form.backend_mode_enabled = settings.backend_mode_enabled;
     form.default_subscriptions = normalizeDefaultSubscriptionSettings(
       settings.default_subscriptions,
@@ -11701,6 +12061,15 @@ async function saveSettings() {
       allow_ungrouped_key_scheduling: form.allow_ungrouped_key_scheduling,
       openai_ttft_mode:
         form.openai_ttft_mode === "visible" ? "visible" : "semantic",
+      gateway_kiro_tokenizer: ["official", "charclass", "weighted"].includes(
+        form.gateway_kiro_tokenizer,
+      )
+        ? form.gateway_kiro_tokenizer
+        : "official",
+      gateway_kiro_cache_scope_client: form.gateway_kiro_cache_scope_client,
+      gateway_kiro_billing_estimation: normalizeKiroBillingEstimationConfig(
+        form.gateway_kiro_billing_estimation,
+      ),
       enable_fingerprint_unification: form.enable_fingerprint_unification,
       enable_metadata_passthrough: form.enable_metadata_passthrough,
       enable_cch_signing: form.enable_cch_signing,
@@ -11902,6 +12271,9 @@ async function saveSettings() {
     form.default_platform_quotas = normalizePlatformQuotasMap(updated.default_platform_quotas);
     form.account_scheduling_thresholds = normalizeAccountSchedulingThresholdsMap(
       updated.account_scheduling_thresholds,
+    );
+    form.gateway_kiro_billing_estimation = normalizeKiroBillingEstimationConfig(
+      updated.gateway_kiro_billing_estimation,
     );
     registrationEmailSuffixWhitelistTags.value =
       normalizeRegistrationEmailSuffixDomains(

@@ -2,6 +2,7 @@ package admin
 
 import (
 	"log/slog"
+	"reflect"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
 	"github.com/Wei-Shaw/sub2api/internal/server/middleware"
@@ -454,6 +455,15 @@ func diffSettings(before *service.SystemSettings, after *service.SystemSettings,
 	}
 	if before.OpenAITTFTMode != after.OpenAITTFTMode {
 		changed = append(changed, "openai_ttft_mode")
+	}
+	if before.GatewayKiroTokenizer != after.GatewayKiroTokenizer {
+		changed = append(changed, "gateway_kiro_tokenizer")
+	}
+	if before.GatewayKiroCacheScopeClient != after.GatewayKiroCacheScopeClient {
+		changed = append(changed, "gateway_kiro_cache_scope_client")
+	}
+	if !reflect.DeepEqual(before.GatewayKiroBillingEstimation, after.GatewayKiroBillingEstimation) {
+		changed = append(changed, "gateway_kiro_billing_estimation")
 	}
 	if before.EnableMetadataPassthrough != after.EnableMetadataPassthrough {
 		changed = append(changed, "enable_metadata_passthrough")

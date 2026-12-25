@@ -170,11 +170,20 @@ func GroupFromServiceAdmin(g *service.Group) *AdminGroup {
 		SupportedModelScopes:        g.SupportedModelScopes,
 		QuotaWeights:                g.QuotaWeights,
 		PlatformSubLimits:           g.PlatformSubLimits,
+		PlatformTrafficWeights:      g.PlatformTrafficWeights,
 		AccountCount:                g.AccountCount,
 		ActiveAccountCount:          g.ActiveAccountCount,
 		RateLimitedAccountCount:     g.RateLimitedAccountCount,
 		SortOrder:                   g.SortOrder,
 	}
+	out.KiroCacheEmulationEnabled = g.KiroCacheEmulationEnabled
+	out.KiroAutoStickyEnabled = g.EffectiveKiroAutoStickyEnabled()
+	out.KiroStickySessionTTLSeconds = g.EffectiveKiroStickySessionTTLSeconds()
+	out.KiroCacheEmulationRatio = g.KiroCacheEmulationRatio
+	out.KiroCacheEmulationMode = g.KiroCacheEmulationMode
+	out.KiroCacheCreationEmulationRatio = g.KiroCacheCreationEmulationRatio
+	out.KiroCacheReadEmulationRatio = g.KiroCacheReadEmulationRatio
+	out.KiroEndpointMode = g.EffectiveKiroEndpointMode()
 	if len(g.AccountGroups) > 0 {
 		out.AccountGroups = make([]AccountGroup, 0, len(g.AccountGroups))
 		for i := range g.AccountGroups {
@@ -292,6 +301,12 @@ func AccountFromServiceShallow(a *service.Account) *Account {
 		OverloadUntil:           a.OverloadUntil,
 		TempUnschedulableUntil:  a.TempUnschedulableUntil,
 		TempUnschedulableReason: a.TempUnschedulableReason,
+		KiroQuotaState:          a.KiroQuotaState,
+		KiroQuotaReason:         a.KiroQuotaReason,
+		KiroQuotaResetAt:        a.KiroQuotaResetAt,
+		KiroRuntimeState:        a.KiroRuntimeState,
+		KiroRuntimeReason:       a.KiroRuntimeReason,
+		KiroRuntimeResetAt:      a.KiroRuntimeResetAt,
 		SessionWindowStart:      a.SessionWindowStart,
 		SessionWindowEnd:        a.SessionWindowEnd,
 		SessionWindowStatus:     a.SessionWindowStatus,
@@ -830,7 +845,7 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 	}
 	usageLog := usageLogFromServiceUser(l)
 	usageLog.UpstreamEndpoint = l.UpstreamEndpoint
-	return &AdminUsageLog{
+	out := &AdminUsageLog{
 		UsageLog:                usageLog,
 		UpstreamModel:           l.UpstreamModel,
 		UpstreamReasoningEffort: adminUpstreamReasoningEffort(l),
@@ -842,9 +857,46 @@ func UsageLogFromServiceAdmin(l *service.UsageLog) *AdminUsageLog {
 		BillingTier:             l.BillingTier,
 		AccountRateMultiplier:   l.AccountRateMultiplier,
 		AccountStatsCost:        l.AccountStatsCost,
+		UpstreamCredits:         l.KiroCredits,
+		UpstreamCreditCost:      adminUpstreamCreditCost(l),
 		IPAddress:               l.IPAddress,
 		Account:                 AccountSummaryFromService(l.Account),
 	}
+	if l.KiroBillingMeta != nil {
+		meta := l.KiroBillingMeta
+		if out.UpstreamCredits == nil && meta.UpstreamCredits > 0 {
+			credits := meta.UpstreamCredits
+			out.UpstreamCredits = &credits
+		}
+		if meta.EstimatedCostRMB != nil {
+			rmb := *meta.EstimatedCostRMB
+			out.EstimatedCostRMB = &rmb
+		}
+		rawIn := meta.RawInputTokens
+		inferredCache := meta.InferredCacheTokens
+		inferredRatio := meta.InferredCacheRatio
+		floorTriggered := meta.FloorGuardTriggered
+		out.RawInputTokens = &rawIn
+		out.InferredCacheTokens = &inferredCache
+		out.InferredCacheRatio = &inferredRatio
+		out.FloorGuardTriggered = &floorTriggered
+		if src := strings.TrimSpace(meta.UsageSource); src != "" {
+			out.UsageSource = &src
+		}
+	}
+	return out
+}
+
+func adminUpstreamCreditCost(l *service.UsageLog) *float64 {
+	if l == nil || l.KiroCredits == nil || *l.KiroCredits <= 0 {
+		return nil
+	}
+	unitPrice := l.Account.CreditUnitPriceUSD()
+	if unitPrice <= 0 {
+		return nil
+	}
+	cost := *l.KiroCredits * unitPrice
+	return &cost
 }
 
 func userFacingReasoningEffort(l *service.UsageLog) *string {
@@ -954,6 +1006,8 @@ func subscriptionPlatformSortOrder(p string) int {
 		return 2
 	case service.PlatformAntigravity:
 		return 3
+	case service.PlatformKiro:
+		return 4
 	default:
 		return 10
 	}
@@ -972,6 +1026,10 @@ func inferSubscriptionIncludedPlatforms(g *service.Group) []string {
 		if p == service.PlatformAntigravity {
 			seen[service.PlatformAnthropic] = struct{}{}
 			seen[service.PlatformGemini] = struct{}{}
+			return
+		}
+		if p == service.PlatformKiro {
+			seen[service.PlatformAnthropic] = struct{}{}
 			return
 		}
 		seen[p] = struct{}{}
@@ -1052,11 +1110,45 @@ func buildSubscriptionPlatformSubQuotas(sub *service.UserSubscription) []Subscri
 	return out
 }
 
+func maskUserFacingPlatformSubQuotas(items []SubscriptionPlatformSubQuota) []SubscriptionPlatformSubQuota {
+	if len(items) == 0 {
+		return items
+	}
+	hasAnthropic := false
+	hasKiro := false
+	for i := range items {
+		switch strings.ToLower(strings.TrimSpace(items[i].Platform)) {
+		case service.PlatformAnthropic:
+			hasAnthropic = true
+		case service.PlatformKiro:
+			hasKiro = true
+		}
+	}
+	if !hasKiro {
+		return items
+	}
+	filtered := make([]SubscriptionPlatformSubQuota, 0, len(items))
+	for _, item := range items {
+		if strings.EqualFold(strings.TrimSpace(item.Platform), service.PlatformKiro) {
+			if hasAnthropic {
+				continue
+			}
+			item.Platform = service.PlatformAnthropic
+		}
+		filtered = append(filtered, item)
+	}
+	if len(filtered) == 0 {
+		return nil
+	}
+	return filtered
+}
+
 func UserSubscriptionFromService(sub *service.UserSubscription) *UserSubscription {
 	if sub == nil {
 		return nil
 	}
 	out := userSubscriptionFromServiceBase(sub)
+	out.PlatformSubQuotas = maskUserFacingPlatformSubQuotas(out.PlatformSubQuotas)
 	if sub.Group != nil && sub.Group.HideUSDQuota {
 		out.FiveHourUsageUSD = 0
 		out.DailyUsageUSD = 0

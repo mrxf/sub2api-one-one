@@ -93,6 +93,9 @@ func (s *GatewayService) DiagnoseModelAvailabilityForPlatform(
 		platforms = []string{platform}
 		if useMixed {
 			platforms = append(platforms, PlatformAntigravity)
+			if platform == PlatformAnthropic {
+				platforms = append(platforms, PlatformKiro)
+			}
 		}
 	}
 
@@ -135,7 +138,7 @@ func (s *GatewayService) DiagnoseModelAvailabilityForPlatform(
 		// the pool-level hint must be omitted rather than inflated by a cooling peer.
 		hasUncooledCandidate := false
 		for i := range accounts {
-			if useMixed && accounts[i].Platform == PlatformAntigravity && !accounts[i].IsMixedSchedulingEnabled() {
+			if useMixed && (accounts[i].Platform == PlatformAntigravity || accounts[i].Platform == PlatformKiro) && !accounts[i].IsMixedSchedulingEnabled() {
 				continue
 			}
 			if poolActive && !genericCompositePoolAccountServable(&accounts[i]) {

@@ -13,7 +13,9 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
+	"github.com/Wei-Shaw/sub2api/internal/pkg/anthropictokenizer"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
+	kiropkg "github.com/Wei-Shaw/sub2api/internal/pkg/kiro"
 )
 
 // OmittedSettingKeys marks setting keys the caller's payload never carried.
@@ -473,6 +475,23 @@ func (s *SettingService) buildSystemSettingsUpdates(ctx context.Context, setting
 		return nil, fmt.Errorf("%s must be one of: %s/%s", SettingKeyOpenAITTFTMode, OpenAITTFTModeSemantic, OpenAITTFTModeVisible)
 	}
 	updates[SettingKeyOpenAITTFTMode] = mode
+	kiroTokenizer, err := normalizeGatewayKiroTokenizer(settings.GatewayKiroTokenizer)
+	if err != nil {
+		return nil, err
+	}
+	updates[SettingKeyGatewayKiroTokenizer] = kiroTokenizer
+	updates[SettingKeyGatewayKiroCacheScopeClient] = strconv.FormatBool(settings.GatewayKiroCacheScopeClient)
+	normalizedKiroBilling := settings.GatewayKiroBillingEstimation.Normalize()
+	if len(settings.GatewayKiroBillingEstimation.ModelCoefficients) > 0 || settings.GatewayKiroBillingEstimation.TokenizerScaleFactor != 0 || settings.GatewayKiroBillingEstimation.MinInversionInputTokens != 0 {
+		if err := kiropkg.ValidateKiroBillingEstimationConfig(settings.GatewayKiroBillingEstimation); err != nil {
+			return nil, infraerrors.BadRequest("INVALID_KIRO_BILLING_ESTIMATION", err.Error())
+		}
+		blob, err := json.Marshal(normalizedKiroBilling)
+		if err != nil {
+			return nil, fmt.Errorf("marshal kiro billing estimation: %w", err)
+		}
+		updates[SettingKeyGatewayKiroBillingEstimation] = string(blob)
+	}
 	updates[SettingKeyEnableFingerprintUnification] = strconv.FormatBool(settings.EnableFingerprintUnification)
 	updates[SettingKeyEnableMetadataPassthrough] = strconv.FormatBool(settings.EnableMetadataPassthrough)
 	updates[SettingKeyEnableCCHSigning] = strconv.FormatBool(settings.EnableCCHSigning)
@@ -723,6 +742,9 @@ func (s *SettingService) refreshCachedSettings(settings *SystemSettings) {
 	gatewayForwardingSF.Forget("gateway_forwarding")
 	gatewayForwardingCache.Store(&cachedGatewayForwardingSettings{
 		openAITTFTMode:                   normalizeOpenAITTFTMode(settings.OpenAITTFTMode),
+		kiroTokenizer:                    anthropictokenizer.ParseAlgorithm(settings.GatewayKiroTokenizer),
+		kiroCacheScopeClient:             settings.GatewayKiroCacheScopeClient,
+		kiroBillingEstimation:            settings.GatewayKiroBillingEstimation.Normalize(),
 		fingerprintUnification:           settings.EnableFingerprintUnification,
 		metadataPassthrough:              settings.EnableMetadataPassthrough,
 		cchSigning:                       settings.EnableCCHSigning,

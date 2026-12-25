@@ -4,9 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
+	"strings"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 	infraerrors "github.com/Wei-Shaw/sub2api/internal/pkg/errors"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/pagination"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
@@ -295,7 +298,49 @@ func (s *UsageService) GetUserDashboardStats(ctx context.Context, userID int64) 
 	if err != nil {
 		return nil, fmt.Errorf("get user dashboard stats: %w", err)
 	}
+	MergeKiroInUserDashboardStats(stats)
 	return stats, nil
+}
+
+// MergeKiroInUserDashboardStats folds any residual "kiro" platform rows in a
+// user-facing dashboard summary into the public "anthropic" (Claude) card so
+// end users never see the internal Kiro upstream channel. Admin endpoints do
+// not call GetUserDashboardStats and continue to report real Kiro metrics.
+func MergeKiroInUserDashboardStats(stats *usagestats.UserDashboardStats) {
+	if stats == nil || len(stats.ByPlatform) == 0 {
+		return
+	}
+	hasKiro := false
+	for i := range stats.ByPlatform {
+		if strings.EqualFold(strings.TrimSpace(stats.ByPlatform[i].Platform), PlatformKiro) {
+			hasKiro = true
+			break
+		}
+	}
+	if !hasKiro {
+		return
+	}
+	merged := make([]usagestats.PlatformDashboardStats, 0, len(stats.ByPlatform))
+	idxByPlatform := make(map[string]int, len(stats.ByPlatform))
+	for _, row := range stats.ByPlatform {
+		target := domain.MaskKiroPlatformForUser(row.Platform, "")
+		if idx, exists := idxByPlatform[target]; exists {
+			merged[idx].TotalRequests += row.TotalRequests
+			merged[idx].TotalTokens += row.TotalTokens
+			merged[idx].TotalActualCost += row.TotalActualCost
+			merged[idx].TodayRequests += row.TodayRequests
+			merged[idx].TodayTokens += row.TodayTokens
+			merged[idx].TodayActualCost += row.TodayActualCost
+			continue
+		}
+		row.Platform = target
+		idxByPlatform[target] = len(merged)
+		merged = append(merged, row)
+	}
+	sort.SliceStable(merged, func(i, j int) bool {
+		return merged[i].TotalActualCost > merged[j].TotalActualCost
+	})
+	stats.ByPlatform = merged
 }
 
 // GetAPIKeyDashboardStats returns dashboard summary stats filtered by API Key.

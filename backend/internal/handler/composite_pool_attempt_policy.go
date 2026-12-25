@@ -333,7 +333,7 @@ func compositePoolAccountDelegatesToOpenAI(account *service.Account) bool {
 		return false
 	}
 	switch account.Platform {
-	case service.PlatformAnthropic, service.PlatformGemini, service.PlatformAntigravity:
+	case service.PlatformAnthropic, service.PlatformGemini, service.PlatformAntigravity, service.PlatformKiro:
 		return false
 	}
 	if account.RequiresOpenAIProtocolChain() {

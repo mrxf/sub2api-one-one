@@ -196,11 +196,12 @@ type CreateGroupRequest struct {
 	DailyLimitUSD             optionalLimitField            `json:"daily_limit_usd"`
 	WeeklyLimitUSD            optionalLimitField            `json:"weekly_limit_usd"`
 	MonthlyLimitUSD           optionalLimitField            `json:"monthly_limit_usd"`
-	HideUSDQuota              bool                           `json:"hide_usd_quota"`
-	QuotaWeights              []service.GroupQuotaWeight     `json:"quota_weights"`
-	PlatformSubLimits         service.GroupPlatformSubLimits `json:"platform_sub_limits"`
-	LongContextPricingEnabled bool                           `json:"long_context_pricing_enabled"`
-	ModelPricing              []service.ChannelModelPricing `json:"model_pricing"`
+	HideUSDQuota              bool                               `json:"hide_usd_quota"`
+	QuotaWeights              []service.GroupQuotaWeight         `json:"quota_weights"`
+	PlatformSubLimits         service.GroupPlatformSubLimits     `json:"platform_sub_limits"`
+	PlatformTrafficWeights    service.GroupPlatformTrafficWeights `json:"platform_traffic_weights"`
+	LongContextPricingEnabled bool                               `json:"long_context_pricing_enabled"`
+	ModelPricing              []service.ChannelModelPricing      `json:"model_pricing"`
 	// 图片生成计费配置（antigravity 和 gemini 平台使用，负数表示清除配置）
 	AllowImageGeneration            bool                          `json:"allow_image_generation"`
 	AllowBatchImageGeneration       bool                          `json:"allow_batch_image_generation"`
@@ -260,29 +261,39 @@ type CreateGroupRequest struct {
 	MaxReasoningEffortOverLimit string `json:"max_reasoning_effort_over_limit"`
 	// Anthropic/OpenAI 推理强度映射，可按模型精确名、前缀或后缀限定。
 	ReasoningEffortMappings []service.ReasoningEffortMapping `json:"reasoning_effort_mappings"`
+	// Kiro 模拟缓存与直连配置
+	KiroCacheEmulationEnabled       bool     `json:"kiro_cache_emulation_enabled"`
+	KiroAutoStickyEnabled           *bool    `json:"kiro_auto_sticky_enabled"`
+	KiroStickySessionTTLSeconds     *int     `json:"kiro_sticky_session_ttl_seconds"`
+	KiroCacheEmulationRatio         *float64 `json:"kiro_cache_emulation_ratio" binding:"omitempty,gte=0,lte=1"`
+	KiroCacheEmulationMode          *string  `json:"kiro_cache_emulation_mode" binding:"omitempty,oneof=uniform independent"`
+	KiroCacheCreationEmulationRatio *float64 `json:"kiro_cache_creation_emulation_ratio" binding:"omitempty,gte=0,lte=1"`
+	KiroCacheReadEmulationRatio     *float64 `json:"kiro_cache_read_emulation_ratio" binding:"omitempty,gte=0,lte=1"`
+	KiroEndpointMode                *string  `json:"kiro_endpoint_mode"`
 	// 从指定分组复制账号（创建后自动绑定）
 	CopyAccountsFromGroupIDs []int64 `json:"copy_accounts_from_group_ids"`
 }
 
 // UpdateGroupRequest represents update group request
 type UpdateGroupRequest struct {
-	Name                      string                         `json:"name"`
-	Description               *string                        `json:"description"`
-	I18n                      *service.GroupI18n             `json:"i18n"` // 缺省不修改，传入则整体替换
-	Platform                  string                         `json:"platform" binding:"omitempty,group_platform"`
-	RateMultiplier            *float64                       `json:"rate_multiplier"`
-	IsExclusive               *bool                          `json:"is_exclusive"`
-	Status                    string                         `json:"status" binding:"omitempty,oneof=active inactive"`
-	SubscriptionType          string                         `json:"subscription_type" binding:"omitempty,oneof=standard subscription"`
-	FiveHourLimitUSD          optionalLimitField             `json:"five_hour_limit_usd"`
-	DailyLimitUSD             optionalLimitField             `json:"daily_limit_usd"`
-	WeeklyLimitUSD            optionalLimitField             `json:"weekly_limit_usd"`
-	MonthlyLimitUSD           optionalLimitField             `json:"monthly_limit_usd"`
-	HideUSDQuota              *bool                           `json:"hide_usd_quota"`
-	QuotaWeights              *[]service.GroupQuotaWeight     `json:"quota_weights"`
-	PlatformSubLimits         *service.GroupPlatformSubLimits `json:"platform_sub_limits"`
-	LongContextPricingEnabled *bool                           `json:"long_context_pricing_enabled"`
-	ModelPricing              *[]service.ChannelModelPricing `json:"model_pricing"`
+	Name                      string                              `json:"name"`
+	Description               *string                             `json:"description"`
+	I18n                      *service.GroupI18n                  `json:"i18n"` // 缺省不修改，传入则整体替换
+	Platform                  string                              `json:"platform" binding:"omitempty,group_platform"`
+	RateMultiplier            *float64                            `json:"rate_multiplier"`
+	IsExclusive               *bool                               `json:"is_exclusive"`
+	Status                    string                              `json:"status" binding:"omitempty,oneof=active inactive"`
+	SubscriptionType          string                              `json:"subscription_type" binding:"omitempty,oneof=standard subscription"`
+	FiveHourLimitUSD          optionalLimitField                  `json:"five_hour_limit_usd"`
+	DailyLimitUSD             optionalLimitField                  `json:"daily_limit_usd"`
+	WeeklyLimitUSD            optionalLimitField                  `json:"weekly_limit_usd"`
+	MonthlyLimitUSD           optionalLimitField                  `json:"monthly_limit_usd"`
+	HideUSDQuota              *bool                               `json:"hide_usd_quota"`
+	QuotaWeights              *[]service.GroupQuotaWeight         `json:"quota_weights"`
+	PlatformSubLimits         *service.GroupPlatformSubLimits     `json:"platform_sub_limits"`
+	PlatformTrafficWeights    *service.GroupPlatformTrafficWeights `json:"platform_traffic_weights"`
+	LongContextPricingEnabled *bool                               `json:"long_context_pricing_enabled"`
+	ModelPricing              *[]service.ChannelModelPricing      `json:"model_pricing"`
 	// 图片生成计费配置（antigravity 和 gemini 平台使用，负数表示清除配置）
 	AllowImageGeneration            *bool                         `json:"allow_image_generation"`
 	AllowBatchImageGeneration       *bool                         `json:"allow_batch_image_generation"`
@@ -342,6 +353,15 @@ type UpdateGroupRequest struct {
 	MaxReasoningEffortOverLimit *string `json:"max_reasoning_effort_over_limit"`
 	// nil 不修改，空数组清空，非空数组替换。
 	ReasoningEffortMappings *[]service.ReasoningEffortMapping `json:"reasoning_effort_mappings"`
+	// Kiro 模拟缓存与直连配置
+	KiroCacheEmulationEnabled       *bool    `json:"kiro_cache_emulation_enabled"`
+	KiroAutoStickyEnabled           *bool    `json:"kiro_auto_sticky_enabled"`
+	KiroStickySessionTTLSeconds     *int     `json:"kiro_sticky_session_ttl_seconds"`
+	KiroCacheEmulationRatio         *float64 `json:"kiro_cache_emulation_ratio" binding:"omitempty,gte=0,lte=1"`
+	KiroCacheEmulationMode          *string  `json:"kiro_cache_emulation_mode" binding:"omitempty,oneof=uniform independent"`
+	KiroCacheCreationEmulationRatio *float64 `json:"kiro_cache_creation_emulation_ratio" binding:"omitempty,gte=0,lte=1"`
+	KiroCacheReadEmulationRatio     *float64 `json:"kiro_cache_read_emulation_ratio" binding:"omitempty,gte=0,lte=1"`
+	KiroEndpointMode                *string  `json:"kiro_endpoint_mode"`
 	// 从指定分组复制账号（同步操作：先清空当前分组的账号绑定，再绑定源分组的账号）
 	CopyAccountsFromGroupIDs []int64 `json:"copy_accounts_from_group_ids"`
 }
@@ -693,6 +713,7 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		HideUSDQuota:                    req.HideUSDQuota,
 		QuotaWeights:                    req.QuotaWeights,
 		PlatformSubLimits:               req.PlatformSubLimits,
+		PlatformTrafficWeights:          req.PlatformTrafficWeights,
 		LongContextPricingEnabled:       req.LongContextPricingEnabled,
 		ModelPricing:                    req.ModelPricing,
 		AllowImageGeneration:            req.AllowImageGeneration,
@@ -745,6 +766,14 @@ func (h *GroupHandler) Create(c *gin.Context) {
 		MaxReasoningEffort:              req.MaxReasoningEffort,
 		MaxReasoningEffortOverLimit:     req.MaxReasoningEffortOverLimit,
 		ReasoningEffortMappings:         req.ReasoningEffortMappings,
+		KiroCacheEmulationEnabled:       req.KiroCacheEmulationEnabled,
+		KiroAutoStickyEnabled:           req.KiroAutoStickyEnabled,
+		KiroStickySessionTTLSeconds:     req.KiroStickySessionTTLSeconds,
+		KiroCacheEmulationRatio:         req.KiroCacheEmulationRatio,
+		KiroCacheEmulationMode:          req.KiroCacheEmulationMode,
+		KiroCacheCreationEmulationRatio: req.KiroCacheCreationEmulationRatio,
+		KiroCacheReadEmulationRatio:     req.KiroCacheReadEmulationRatio,
+		KiroEndpointMode:                req.KiroEndpointMode,
 		CopyAccountsFromGroupIDs:        req.CopyAccountsFromGroupIDs,
 	})
 	if err != nil {
@@ -846,6 +875,7 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		HideUSDQuota:                    req.HideUSDQuota,
 		QuotaWeights:                    req.QuotaWeights,
 		PlatformSubLimits:               req.PlatformSubLimits,
+		PlatformTrafficWeights:          req.PlatformTrafficWeights,
 		LongContextPricingEnabled:       req.LongContextPricingEnabled,
 		ModelPricing:                    req.ModelPricing,
 		AllowImageGeneration:            req.AllowImageGeneration,
@@ -898,6 +928,14 @@ func (h *GroupHandler) Update(c *gin.Context) {
 		MaxReasoningEffort:              req.MaxReasoningEffort,
 		MaxReasoningEffortOverLimit:     req.MaxReasoningEffortOverLimit,
 		ReasoningEffortMappings:         req.ReasoningEffortMappings,
+		KiroCacheEmulationEnabled:       req.KiroCacheEmulationEnabled,
+		KiroAutoStickyEnabled:           req.KiroAutoStickyEnabled,
+		KiroStickySessionTTLSeconds:     req.KiroStickySessionTTLSeconds,
+		KiroCacheEmulationRatio:         req.KiroCacheEmulationRatio,
+		KiroCacheEmulationMode:          req.KiroCacheEmulationMode,
+		KiroCacheCreationEmulationRatio: req.KiroCacheCreationEmulationRatio,
+		KiroCacheReadEmulationRatio:     req.KiroCacheReadEmulationRatio,
+		KiroEndpointMode:                req.KiroEndpointMode,
 		CopyAccountsFromGroupIDs:        req.CopyAccountsFromGroupIDs,
 	})
 	if err != nil {

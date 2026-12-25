@@ -64,6 +64,9 @@ func (h *UserHandler) GetMyPlatformQuotas(c *gin.Context) {
 	now := time.Now().UTC()
 	out := make([]map[string]any, 0, len(records))
 	for _, r := range records {
+		if strings.EqualFold(strings.TrimSpace(r.Platform), service.PlatformKiro) {
+			continue
+		}
 		out = append(out, quotaview.LazyZeroQuotaForResponse(r, now, false))
 	}
 	response.Success(c, map[string]any{"platform_quotas": out})

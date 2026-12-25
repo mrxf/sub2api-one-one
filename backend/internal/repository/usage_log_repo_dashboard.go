@@ -480,7 +480,7 @@ func (r *usageLogRepository) GetUserDashboardStats(ctx context.Context, userID i
 	//      而 totalStatsQuery/todayStatsQuery 没有这层过滤、会把这些行的 request 计数算进去。
 	platformQuery := `
 		SELECT
-			` + usageLogEffectivePlatformExpr + ` as platform,
+			` + usageLogUserFacingPlatformExpr + ` as platform,
 			COUNT(*) as total_requests,
 			COALESCE(SUM(ul.input_tokens + ul.output_tokens + ul.cache_creation_tokens + ul.cache_read_tokens), 0) as total_tokens,
 			COALESCE(SUM(ul.actual_cost), 0) as total_actual_cost,
@@ -492,8 +492,8 @@ func (r *usageLogRepository) GetUserDashboardStats(ctx context.Context, userID i
 		LEFT JOIN accounts a ON a.id = ul.account_id
 		WHERE ul.user_id = $1
 		  AND ` + usageLogSuccessFilterUL + `
-		GROUP BY ` + usageLogEffectivePlatformExpr + `
-		HAVING ` + usageLogEffectivePlatformExpr + ` IS NOT NULL AND ` + usageLogEffectivePlatformExpr + ` <> ''
+		GROUP BY ` + usageLogUserFacingPlatformExpr + `
+		HAVING ` + usageLogUserFacingPlatformExpr + ` IS NOT NULL AND ` + usageLogUserFacingPlatformExpr + ` <> ''
 		ORDER BY total_actual_cost DESC
 	`
 	rows, err := r.sql.QueryContext(ctx, platformQuery, userID, today)

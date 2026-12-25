@@ -738,7 +738,7 @@ func parseUserUsageSort(key string) (platform, metric string, ok bool) {
 		switch column {
 		case "usage":
 			return "", period, true
-		case "usage_anthropic", "usage_openai", "usage_gemini", "usage_antigravity":
+		case "usage_anthropic", "usage_openai", "usage_gemini", "usage_antigravity", "usage_kiro", "usage_grok":
 			return strings.TrimPrefix(column, "usage_"), period, true
 		}
 	}

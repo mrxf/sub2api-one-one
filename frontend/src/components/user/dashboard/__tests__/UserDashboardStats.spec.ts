@@ -159,4 +159,40 @@ describe('UserDashboardStats 按平台拆分', () => {
     const w = mountStats(makeStats({ by_platform: [usage('openai', 1)] }), null, true)
     expect(w.html()).not.toContain('dashboard.platformBreakdown')
   })
+
+  it('用户侧将底层 kiro 渠道用量自动归并到 Claude 卡片，不单独暴露 Kiro 卡片或 Kiro 配额项', () => {
+    const w = mountStats(
+      makeStats({
+        total_actual_cost: 1.5,
+        today_actual_cost: 0.5,
+        by_platform: [
+          {
+            platform: 'anthropic',
+            total_requests: 10,
+            total_tokens: 4000,
+            total_actual_cost: 0.9,
+            today_requests: 3,
+            today_tokens: 1000,
+            today_actual_cost: 0.3,
+          },
+          {
+            platform: 'kiro',
+            total_requests: 5,
+            total_tokens: 2000,
+            total_actual_cost: 0.6,
+            today_requests: 2,
+            today_tokens: 800,
+            today_actual_cost: 0.2,
+          },
+        ],
+      }),
+      [quota({ platform: 'kiro', daily_limit_usd: 20, daily_usage_usd: 5 })]
+    )
+    // 不出现 kiro，也不因差值产生 __other__（0.9 + 0.6 = 1.5 完全对齐总值）
+    expect(cardPlatforms(w)).toEqual(['anthropic'])
+    expect(w.text()).toContain('Claude')
+    expect(w.text()).not.toContain('Kiro')
+    expect(w.text()).toContain('1.5000')
+    expect(w.text()).toContain('15')
+  })
 })

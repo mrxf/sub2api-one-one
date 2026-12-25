@@ -708,13 +708,17 @@ func (s *SchedulerSnapshotService) handleBulkAccountEvent(ctx context.Context, p
 		}
 		accountGroupIDs := s.normalizeGroupIDs(account.GroupIDs)
 		switch {
-		case account.Platform != PlatformAntigravity && isConcreteRequestPlatform(account.Platform):
+		case account.Platform != PlatformAntigravity && account.Platform != PlatformKiro && isConcreteRequestPlatform(account.Platform):
 			addPlatformGroups(account.Platform, accountGroupIDs)
 		case account.Platform == PlatformAntigravity:
 			// 批量更新可能刚关闭 mixed_scheduling，仍需清理两个兼容平台的旧快照。
 			addPlatformGroups(PlatformAntigravity, accountGroupIDs)
 			addPlatformGroups(PlatformAnthropic, accountGroupIDs)
 			addPlatformGroups(PlatformGemini, accountGroupIDs)
+		case account.Platform == PlatformKiro:
+			// 批量更新可能刚关闭 mixed_scheduling，仍需清理 Anthropic 混合快照。
+			addPlatformGroups(PlatformKiro, accountGroupIDs)
+			addPlatformGroups(PlatformAnthropic, accountGroupIDs)
 		default:
 			return s.rebuildByGroupIDs(ctx, rebuildGroupIDs, "account_bulk_change", seen)
 		}
@@ -919,6 +923,8 @@ func (s *SchedulerSnapshotService) rebuildByAccount(ctx context.Context, account
 	if account.Platform == PlatformAntigravity && account.IsMixedSchedulingEnabled() {
 		buckets = append(buckets, s.bucketsForPlatform(PlatformAnthropic, groupIDs, seen)...)
 		buckets = append(buckets, s.bucketsForPlatform(PlatformGemini, groupIDs, seen)...)
+	} else if account.Platform == PlatformKiro && account.IsMixedSchedulingEnabled() {
+		buckets = append(buckets, s.bucketsForPlatform(PlatformAnthropic, groupIDs, seen)...)
 	}
 	return s.rebuildBuckets(ctx, buckets, reason)
 }
@@ -1576,6 +1582,9 @@ func (s *SchedulerSnapshotService) loadAccountsFromDB(ctx context.Context, bucke
 	platforms := []string{bucket.Platform}
 	if useMixed {
 		platforms = append(platforms, PlatformAntigravity)
+		if bucket.Platform == PlatformAnthropic {
+			platforms = append(platforms, PlatformKiro)
+		}
 	}
 	// Cache the configured pool, as model availability does. Time-based blocks
 	// must be checked on each read so expiry needs no write or outbox event.
@@ -1585,7 +1594,7 @@ func (s *SchedulerSnapshotService) loadAccountsFromDB(ctx context.Context, bucke
 	}
 	filtered := make([]Account, 0, len(accounts))
 	for _, acc := range accounts {
-		if acc.Platform == PlatformAntigravity && !acc.IsMixedSchedulingEnabled() {
+		if (acc.Platform == PlatformAntigravity || acc.Platform == PlatformKiro) && !acc.IsMixedSchedulingEnabled() {
 			continue
 		}
 		filtered = append(filtered, acc)

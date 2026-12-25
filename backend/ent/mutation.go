@@ -23429,6 +23429,7 @@ type GroupMutation struct {
 	quota_weights                           *[]domain.GroupQuotaWeight
 	appendquota_weights                     []domain.GroupQuotaWeight
 	platform_sub_limits                     *domain.GroupPlatformSubLimits
+	platform_traffic_weights                *domain.GroupPlatformTrafficWeights
 	default_validity_days                   *int
 	adddefault_validity_days                *int
 	allow_image_generation                  *bool
@@ -23499,6 +23500,18 @@ type GroupMutation struct {
 	max_reasoning_effort_over_limit         *string
 	reasoning_effort_mappings               *[]domain.ReasoningEffortMapping
 	appendreasoning_effort_mappings         []domain.ReasoningEffortMapping
+	kiro_cache_emulation_enabled            *bool
+	kiro_auto_sticky_enabled                *bool
+	kiro_sticky_session_ttl_seconds         *int
+	addkiro_sticky_session_ttl_seconds      *int
+	kiro_cache_emulation_ratio              *float64
+	addkiro_cache_emulation_ratio           *float64
+	kiro_cache_emulation_mode               *string
+	kiro_cache_creation_emulation_ratio     *float64
+	addkiro_cache_creation_emulation_ratio  *float64
+	kiro_cache_read_emulation_ratio         *float64
+	addkiro_cache_read_emulation_ratio      *float64
+	kiro_endpoint_mode                      *string
 	profit_control_enabled                  *bool
 	profit_min_margin                       *float64
 	addprofit_min_margin                    *float64
@@ -24709,6 +24722,55 @@ func (m *GroupMutation) PlatformSubLimitsCleared() bool {
 func (m *GroupMutation) ResetPlatformSubLimits() {
 	m.platform_sub_limits = nil
 	delete(m.clearedFields, group.FieldPlatformSubLimits)
+}
+
+// SetPlatformTrafficWeights sets the "platform_traffic_weights" field.
+func (m *GroupMutation) SetPlatformTrafficWeights(dptw domain.GroupPlatformTrafficWeights) {
+	m.platform_traffic_weights = &dptw
+}
+
+// PlatformTrafficWeights returns the value of the "platform_traffic_weights" field in the mutation.
+func (m *GroupMutation) PlatformTrafficWeights() (r domain.GroupPlatformTrafficWeights, exists bool) {
+	v := m.platform_traffic_weights
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPlatformTrafficWeights returns the old "platform_traffic_weights" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldPlatformTrafficWeights(ctx context.Context) (v domain.GroupPlatformTrafficWeights, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPlatformTrafficWeights is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPlatformTrafficWeights requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPlatformTrafficWeights: %w", err)
+	}
+	return oldValue.PlatformTrafficWeights, nil
+}
+
+// ClearPlatformTrafficWeights clears the value of the "platform_traffic_weights" field.
+func (m *GroupMutation) ClearPlatformTrafficWeights() {
+	m.platform_traffic_weights = nil
+	m.clearedFields[group.FieldPlatformTrafficWeights] = struct{}{}
+}
+
+// PlatformTrafficWeightsCleared returns if the "platform_traffic_weights" field was cleared in this mutation.
+func (m *GroupMutation) PlatformTrafficWeightsCleared() bool {
+	_, ok := m.clearedFields[group.FieldPlatformTrafficWeights]
+	return ok
+}
+
+// ResetPlatformTrafficWeights resets all changes to the "platform_traffic_weights" field.
+func (m *GroupMutation) ResetPlatformTrafficWeights() {
+	m.platform_traffic_weights = nil
+	delete(m.clearedFields, group.FieldPlatformTrafficWeights)
 }
 
 // SetDefaultValidityDays sets the "default_validity_days" field.
@@ -27070,6 +27132,374 @@ func (m *GroupMutation) ResetReasoningEffortMappings() {
 	m.appendreasoning_effort_mappings = nil
 }
 
+// SetKiroCacheEmulationEnabled sets the "kiro_cache_emulation_enabled" field.
+func (m *GroupMutation) SetKiroCacheEmulationEnabled(b bool) {
+	m.kiro_cache_emulation_enabled = &b
+}
+
+// KiroCacheEmulationEnabled returns the value of the "kiro_cache_emulation_enabled" field in the mutation.
+func (m *GroupMutation) KiroCacheEmulationEnabled() (r bool, exists bool) {
+	v := m.kiro_cache_emulation_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKiroCacheEmulationEnabled returns the old "kiro_cache_emulation_enabled" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldKiroCacheEmulationEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKiroCacheEmulationEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKiroCacheEmulationEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKiroCacheEmulationEnabled: %w", err)
+	}
+	return oldValue.KiroCacheEmulationEnabled, nil
+}
+
+// ResetKiroCacheEmulationEnabled resets all changes to the "kiro_cache_emulation_enabled" field.
+func (m *GroupMutation) ResetKiroCacheEmulationEnabled() {
+	m.kiro_cache_emulation_enabled = nil
+}
+
+// SetKiroAutoStickyEnabled sets the "kiro_auto_sticky_enabled" field.
+func (m *GroupMutation) SetKiroAutoStickyEnabled(b bool) {
+	m.kiro_auto_sticky_enabled = &b
+}
+
+// KiroAutoStickyEnabled returns the value of the "kiro_auto_sticky_enabled" field in the mutation.
+func (m *GroupMutation) KiroAutoStickyEnabled() (r bool, exists bool) {
+	v := m.kiro_auto_sticky_enabled
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKiroAutoStickyEnabled returns the old "kiro_auto_sticky_enabled" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldKiroAutoStickyEnabled(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKiroAutoStickyEnabled is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKiroAutoStickyEnabled requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKiroAutoStickyEnabled: %w", err)
+	}
+	return oldValue.KiroAutoStickyEnabled, nil
+}
+
+// ResetKiroAutoStickyEnabled resets all changes to the "kiro_auto_sticky_enabled" field.
+func (m *GroupMutation) ResetKiroAutoStickyEnabled() {
+	m.kiro_auto_sticky_enabled = nil
+}
+
+// SetKiroStickySessionTTLSeconds sets the "kiro_sticky_session_ttl_seconds" field.
+func (m *GroupMutation) SetKiroStickySessionTTLSeconds(i int) {
+	m.kiro_sticky_session_ttl_seconds = &i
+	m.addkiro_sticky_session_ttl_seconds = nil
+}
+
+// KiroStickySessionTTLSeconds returns the value of the "kiro_sticky_session_ttl_seconds" field in the mutation.
+func (m *GroupMutation) KiroStickySessionTTLSeconds() (r int, exists bool) {
+	v := m.kiro_sticky_session_ttl_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKiroStickySessionTTLSeconds returns the old "kiro_sticky_session_ttl_seconds" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldKiroStickySessionTTLSeconds(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKiroStickySessionTTLSeconds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKiroStickySessionTTLSeconds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKiroStickySessionTTLSeconds: %w", err)
+	}
+	return oldValue.KiroStickySessionTTLSeconds, nil
+}
+
+// AddKiroStickySessionTTLSeconds adds i to the "kiro_sticky_session_ttl_seconds" field.
+func (m *GroupMutation) AddKiroStickySessionTTLSeconds(i int) {
+	if m.addkiro_sticky_session_ttl_seconds != nil {
+		*m.addkiro_sticky_session_ttl_seconds += i
+	} else {
+		m.addkiro_sticky_session_ttl_seconds = &i
+	}
+}
+
+// AddedKiroStickySessionTTLSeconds returns the value that was added to the "kiro_sticky_session_ttl_seconds" field in this mutation.
+func (m *GroupMutation) AddedKiroStickySessionTTLSeconds() (r int, exists bool) {
+	v := m.addkiro_sticky_session_ttl_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetKiroStickySessionTTLSeconds resets all changes to the "kiro_sticky_session_ttl_seconds" field.
+func (m *GroupMutation) ResetKiroStickySessionTTLSeconds() {
+	m.kiro_sticky_session_ttl_seconds = nil
+	m.addkiro_sticky_session_ttl_seconds = nil
+}
+
+// SetKiroCacheEmulationRatio sets the "kiro_cache_emulation_ratio" field.
+func (m *GroupMutation) SetKiroCacheEmulationRatio(f float64) {
+	m.kiro_cache_emulation_ratio = &f
+	m.addkiro_cache_emulation_ratio = nil
+}
+
+// KiroCacheEmulationRatio returns the value of the "kiro_cache_emulation_ratio" field in the mutation.
+func (m *GroupMutation) KiroCacheEmulationRatio() (r float64, exists bool) {
+	v := m.kiro_cache_emulation_ratio
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKiroCacheEmulationRatio returns the old "kiro_cache_emulation_ratio" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldKiroCacheEmulationRatio(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKiroCacheEmulationRatio is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKiroCacheEmulationRatio requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKiroCacheEmulationRatio: %w", err)
+	}
+	return oldValue.KiroCacheEmulationRatio, nil
+}
+
+// AddKiroCacheEmulationRatio adds f to the "kiro_cache_emulation_ratio" field.
+func (m *GroupMutation) AddKiroCacheEmulationRatio(f float64) {
+	if m.addkiro_cache_emulation_ratio != nil {
+		*m.addkiro_cache_emulation_ratio += f
+	} else {
+		m.addkiro_cache_emulation_ratio = &f
+	}
+}
+
+// AddedKiroCacheEmulationRatio returns the value that was added to the "kiro_cache_emulation_ratio" field in this mutation.
+func (m *GroupMutation) AddedKiroCacheEmulationRatio() (r float64, exists bool) {
+	v := m.addkiro_cache_emulation_ratio
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetKiroCacheEmulationRatio resets all changes to the "kiro_cache_emulation_ratio" field.
+func (m *GroupMutation) ResetKiroCacheEmulationRatio() {
+	m.kiro_cache_emulation_ratio = nil
+	m.addkiro_cache_emulation_ratio = nil
+}
+
+// SetKiroCacheEmulationMode sets the "kiro_cache_emulation_mode" field.
+func (m *GroupMutation) SetKiroCacheEmulationMode(s string) {
+	m.kiro_cache_emulation_mode = &s
+}
+
+// KiroCacheEmulationMode returns the value of the "kiro_cache_emulation_mode" field in the mutation.
+func (m *GroupMutation) KiroCacheEmulationMode() (r string, exists bool) {
+	v := m.kiro_cache_emulation_mode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKiroCacheEmulationMode returns the old "kiro_cache_emulation_mode" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldKiroCacheEmulationMode(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKiroCacheEmulationMode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKiroCacheEmulationMode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKiroCacheEmulationMode: %w", err)
+	}
+	return oldValue.KiroCacheEmulationMode, nil
+}
+
+// ResetKiroCacheEmulationMode resets all changes to the "kiro_cache_emulation_mode" field.
+func (m *GroupMutation) ResetKiroCacheEmulationMode() {
+	m.kiro_cache_emulation_mode = nil
+}
+
+// SetKiroCacheCreationEmulationRatio sets the "kiro_cache_creation_emulation_ratio" field.
+func (m *GroupMutation) SetKiroCacheCreationEmulationRatio(f float64) {
+	m.kiro_cache_creation_emulation_ratio = &f
+	m.addkiro_cache_creation_emulation_ratio = nil
+}
+
+// KiroCacheCreationEmulationRatio returns the value of the "kiro_cache_creation_emulation_ratio" field in the mutation.
+func (m *GroupMutation) KiroCacheCreationEmulationRatio() (r float64, exists bool) {
+	v := m.kiro_cache_creation_emulation_ratio
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKiroCacheCreationEmulationRatio returns the old "kiro_cache_creation_emulation_ratio" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldKiroCacheCreationEmulationRatio(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKiroCacheCreationEmulationRatio is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKiroCacheCreationEmulationRatio requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKiroCacheCreationEmulationRatio: %w", err)
+	}
+	return oldValue.KiroCacheCreationEmulationRatio, nil
+}
+
+// AddKiroCacheCreationEmulationRatio adds f to the "kiro_cache_creation_emulation_ratio" field.
+func (m *GroupMutation) AddKiroCacheCreationEmulationRatio(f float64) {
+	if m.addkiro_cache_creation_emulation_ratio != nil {
+		*m.addkiro_cache_creation_emulation_ratio += f
+	} else {
+		m.addkiro_cache_creation_emulation_ratio = &f
+	}
+}
+
+// AddedKiroCacheCreationEmulationRatio returns the value that was added to the "kiro_cache_creation_emulation_ratio" field in this mutation.
+func (m *GroupMutation) AddedKiroCacheCreationEmulationRatio() (r float64, exists bool) {
+	v := m.addkiro_cache_creation_emulation_ratio
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetKiroCacheCreationEmulationRatio resets all changes to the "kiro_cache_creation_emulation_ratio" field.
+func (m *GroupMutation) ResetKiroCacheCreationEmulationRatio() {
+	m.kiro_cache_creation_emulation_ratio = nil
+	m.addkiro_cache_creation_emulation_ratio = nil
+}
+
+// SetKiroCacheReadEmulationRatio sets the "kiro_cache_read_emulation_ratio" field.
+func (m *GroupMutation) SetKiroCacheReadEmulationRatio(f float64) {
+	m.kiro_cache_read_emulation_ratio = &f
+	m.addkiro_cache_read_emulation_ratio = nil
+}
+
+// KiroCacheReadEmulationRatio returns the value of the "kiro_cache_read_emulation_ratio" field in the mutation.
+func (m *GroupMutation) KiroCacheReadEmulationRatio() (r float64, exists bool) {
+	v := m.kiro_cache_read_emulation_ratio
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKiroCacheReadEmulationRatio returns the old "kiro_cache_read_emulation_ratio" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldKiroCacheReadEmulationRatio(ctx context.Context) (v float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKiroCacheReadEmulationRatio is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKiroCacheReadEmulationRatio requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKiroCacheReadEmulationRatio: %w", err)
+	}
+	return oldValue.KiroCacheReadEmulationRatio, nil
+}
+
+// AddKiroCacheReadEmulationRatio adds f to the "kiro_cache_read_emulation_ratio" field.
+func (m *GroupMutation) AddKiroCacheReadEmulationRatio(f float64) {
+	if m.addkiro_cache_read_emulation_ratio != nil {
+		*m.addkiro_cache_read_emulation_ratio += f
+	} else {
+		m.addkiro_cache_read_emulation_ratio = &f
+	}
+}
+
+// AddedKiroCacheReadEmulationRatio returns the value that was added to the "kiro_cache_read_emulation_ratio" field in this mutation.
+func (m *GroupMutation) AddedKiroCacheReadEmulationRatio() (r float64, exists bool) {
+	v := m.addkiro_cache_read_emulation_ratio
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetKiroCacheReadEmulationRatio resets all changes to the "kiro_cache_read_emulation_ratio" field.
+func (m *GroupMutation) ResetKiroCacheReadEmulationRatio() {
+	m.kiro_cache_read_emulation_ratio = nil
+	m.addkiro_cache_read_emulation_ratio = nil
+}
+
+// SetKiroEndpointMode sets the "kiro_endpoint_mode" field.
+func (m *GroupMutation) SetKiroEndpointMode(s string) {
+	m.kiro_endpoint_mode = &s
+}
+
+// KiroEndpointMode returns the value of the "kiro_endpoint_mode" field in the mutation.
+func (m *GroupMutation) KiroEndpointMode() (r string, exists bool) {
+	v := m.kiro_endpoint_mode
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKiroEndpointMode returns the old "kiro_endpoint_mode" field's value of the Group entity.
+// If the Group object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GroupMutation) OldKiroEndpointMode(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKiroEndpointMode is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKiroEndpointMode requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKiroEndpointMode: %w", err)
+	}
+	return oldValue.KiroEndpointMode, nil
+}
+
+// ResetKiroEndpointMode resets all changes to the "kiro_endpoint_mode" field.
+func (m *GroupMutation) ResetKiroEndpointMode() {
+	m.kiro_endpoint_mode = nil
+}
+
 // SetProfitControlEnabled sets the "profit_control_enabled" field.
 func (m *GroupMutation) SetProfitControlEnabled(b bool) {
 	m.profit_control_enabled = &b
@@ -27576,7 +28006,7 @@ func (m *GroupMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GroupMutation) Fields() []string {
-	fields := make([]string, 0, 73)
+	fields := make([]string, 0, 82)
 	if m.created_at != nil {
 		fields = append(fields, group.FieldCreatedAt)
 	}
@@ -27645,6 +28075,9 @@ func (m *GroupMutation) Fields() []string {
 	}
 	if m.platform_sub_limits != nil {
 		fields = append(fields, group.FieldPlatformSubLimits)
+	}
+	if m.platform_traffic_weights != nil {
+		fields = append(fields, group.FieldPlatformTrafficWeights)
 	}
 	if m.default_validity_days != nil {
 		fields = append(fields, group.FieldDefaultValidityDays)
@@ -27787,6 +28220,30 @@ func (m *GroupMutation) Fields() []string {
 	if m.reasoning_effort_mappings != nil {
 		fields = append(fields, group.FieldReasoningEffortMappings)
 	}
+	if m.kiro_cache_emulation_enabled != nil {
+		fields = append(fields, group.FieldKiroCacheEmulationEnabled)
+	}
+	if m.kiro_auto_sticky_enabled != nil {
+		fields = append(fields, group.FieldKiroAutoStickyEnabled)
+	}
+	if m.kiro_sticky_session_ttl_seconds != nil {
+		fields = append(fields, group.FieldKiroStickySessionTTLSeconds)
+	}
+	if m.kiro_cache_emulation_ratio != nil {
+		fields = append(fields, group.FieldKiroCacheEmulationRatio)
+	}
+	if m.kiro_cache_emulation_mode != nil {
+		fields = append(fields, group.FieldKiroCacheEmulationMode)
+	}
+	if m.kiro_cache_creation_emulation_ratio != nil {
+		fields = append(fields, group.FieldKiroCacheCreationEmulationRatio)
+	}
+	if m.kiro_cache_read_emulation_ratio != nil {
+		fields = append(fields, group.FieldKiroCacheReadEmulationRatio)
+	}
+	if m.kiro_endpoint_mode != nil {
+		fields = append(fields, group.FieldKiroEndpointMode)
+	}
 	if m.profit_control_enabled != nil {
 		fields = append(fields, group.FieldProfitControlEnabled)
 	}
@@ -27850,6 +28307,8 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.QuotaWeights()
 	case group.FieldPlatformSubLimits:
 		return m.PlatformSubLimits()
+	case group.FieldPlatformTrafficWeights:
+		return m.PlatformTrafficWeights()
 	case group.FieldDefaultValidityDays:
 		return m.DefaultValidityDays()
 	case group.FieldAllowImageGeneration:
@@ -27944,6 +28403,22 @@ func (m *GroupMutation) Field(name string) (ent.Value, bool) {
 		return m.MaxReasoningEffortOverLimit()
 	case group.FieldReasoningEffortMappings:
 		return m.ReasoningEffortMappings()
+	case group.FieldKiroCacheEmulationEnabled:
+		return m.KiroCacheEmulationEnabled()
+	case group.FieldKiroAutoStickyEnabled:
+		return m.KiroAutoStickyEnabled()
+	case group.FieldKiroStickySessionTTLSeconds:
+		return m.KiroStickySessionTTLSeconds()
+	case group.FieldKiroCacheEmulationRatio:
+		return m.KiroCacheEmulationRatio()
+	case group.FieldKiroCacheEmulationMode:
+		return m.KiroCacheEmulationMode()
+	case group.FieldKiroCacheCreationEmulationRatio:
+		return m.KiroCacheCreationEmulationRatio()
+	case group.FieldKiroCacheReadEmulationRatio:
+		return m.KiroCacheReadEmulationRatio()
+	case group.FieldKiroEndpointMode:
+		return m.KiroEndpointMode()
 	case group.FieldProfitControlEnabled:
 		return m.ProfitControlEnabled()
 	case group.FieldProfitMinMargin:
@@ -28005,6 +28480,8 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldQuotaWeights(ctx)
 	case group.FieldPlatformSubLimits:
 		return m.OldPlatformSubLimits(ctx)
+	case group.FieldPlatformTrafficWeights:
+		return m.OldPlatformTrafficWeights(ctx)
 	case group.FieldDefaultValidityDays:
 		return m.OldDefaultValidityDays(ctx)
 	case group.FieldAllowImageGeneration:
@@ -28099,6 +28576,22 @@ func (m *GroupMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldMaxReasoningEffortOverLimit(ctx)
 	case group.FieldReasoningEffortMappings:
 		return m.OldReasoningEffortMappings(ctx)
+	case group.FieldKiroCacheEmulationEnabled:
+		return m.OldKiroCacheEmulationEnabled(ctx)
+	case group.FieldKiroAutoStickyEnabled:
+		return m.OldKiroAutoStickyEnabled(ctx)
+	case group.FieldKiroStickySessionTTLSeconds:
+		return m.OldKiroStickySessionTTLSeconds(ctx)
+	case group.FieldKiroCacheEmulationRatio:
+		return m.OldKiroCacheEmulationRatio(ctx)
+	case group.FieldKiroCacheEmulationMode:
+		return m.OldKiroCacheEmulationMode(ctx)
+	case group.FieldKiroCacheCreationEmulationRatio:
+		return m.OldKiroCacheCreationEmulationRatio(ctx)
+	case group.FieldKiroCacheReadEmulationRatio:
+		return m.OldKiroCacheReadEmulationRatio(ctx)
+	case group.FieldKiroEndpointMode:
+		return m.OldKiroEndpointMode(ctx)
 	case group.FieldProfitControlEnabled:
 		return m.OldProfitControlEnabled(ctx)
 	case group.FieldProfitMinMargin:
@@ -28274,6 +28767,13 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetPlatformSubLimits(v)
+		return nil
+	case group.FieldPlatformTrafficWeights:
+		v, ok := value.(domain.GroupPlatformTrafficWeights)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPlatformTrafficWeights(v)
 		return nil
 	case group.FieldDefaultValidityDays:
 		v, ok := value.(int)
@@ -28604,6 +29104,62 @@ func (m *GroupMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetReasoningEffortMappings(v)
 		return nil
+	case group.FieldKiroCacheEmulationEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKiroCacheEmulationEnabled(v)
+		return nil
+	case group.FieldKiroAutoStickyEnabled:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKiroAutoStickyEnabled(v)
+		return nil
+	case group.FieldKiroStickySessionTTLSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKiroStickySessionTTLSeconds(v)
+		return nil
+	case group.FieldKiroCacheEmulationRatio:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKiroCacheEmulationRatio(v)
+		return nil
+	case group.FieldKiroCacheEmulationMode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKiroCacheEmulationMode(v)
+		return nil
+	case group.FieldKiroCacheCreationEmulationRatio:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKiroCacheCreationEmulationRatio(v)
+		return nil
+	case group.FieldKiroCacheReadEmulationRatio:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKiroCacheReadEmulationRatio(v)
+		return nil
+	case group.FieldKiroEndpointMode:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKiroEndpointMode(v)
+		return nil
 	case group.FieldProfitControlEnabled:
 		v, ok := value.(bool)
 		if !ok {
@@ -28711,6 +29267,18 @@ func (m *GroupMutation) AddedFields() []string {
 	if m.addrpm_limit != nil {
 		fields = append(fields, group.FieldRpmLimit)
 	}
+	if m.addkiro_sticky_session_ttl_seconds != nil {
+		fields = append(fields, group.FieldKiroStickySessionTTLSeconds)
+	}
+	if m.addkiro_cache_emulation_ratio != nil {
+		fields = append(fields, group.FieldKiroCacheEmulationRatio)
+	}
+	if m.addkiro_cache_creation_emulation_ratio != nil {
+		fields = append(fields, group.FieldKiroCacheCreationEmulationRatio)
+	}
+	if m.addkiro_cache_read_emulation_ratio != nil {
+		fields = append(fields, group.FieldKiroCacheReadEmulationRatio)
+	}
 	if m.addprofit_min_margin != nil {
 		fields = append(fields, group.FieldProfitMinMargin)
 	}
@@ -28777,6 +29345,14 @@ func (m *GroupMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedSortOrder()
 	case group.FieldRpmLimit:
 		return m.AddedRpmLimit()
+	case group.FieldKiroStickySessionTTLSeconds:
+		return m.AddedKiroStickySessionTTLSeconds()
+	case group.FieldKiroCacheEmulationRatio:
+		return m.AddedKiroCacheEmulationRatio()
+	case group.FieldKiroCacheCreationEmulationRatio:
+		return m.AddedKiroCacheCreationEmulationRatio()
+	case group.FieldKiroCacheReadEmulationRatio:
+		return m.AddedKiroCacheReadEmulationRatio()
 	case group.FieldProfitMinMargin:
 		return m.AddedProfitMinMargin()
 	case group.FieldProfitSafetyBuffer:
@@ -28972,6 +29548,34 @@ func (m *GroupMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddRpmLimit(v)
 		return nil
+	case group.FieldKiroStickySessionTTLSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddKiroStickySessionTTLSeconds(v)
+		return nil
+	case group.FieldKiroCacheEmulationRatio:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddKiroCacheEmulationRatio(v)
+		return nil
+	case group.FieldKiroCacheCreationEmulationRatio:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddKiroCacheCreationEmulationRatio(v)
+		return nil
+	case group.FieldKiroCacheReadEmulationRatio:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddKiroCacheReadEmulationRatio(v)
+		return nil
 	case group.FieldProfitMinMargin:
 		v, ok := value.(float64)
 		if !ok {
@@ -29020,6 +29624,9 @@ func (m *GroupMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(group.FieldPlatformSubLimits) {
 		fields = append(fields, group.FieldPlatformSubLimits)
+	}
+	if m.FieldCleared(group.FieldPlatformTrafficWeights) {
+		fields = append(fields, group.FieldPlatformTrafficWeights)
 	}
 	if m.FieldCleared(group.FieldImagePrice1k) {
 		fields = append(fields, group.FieldImagePrice1k)
@@ -29109,6 +29716,9 @@ func (m *GroupMutation) ClearField(name string) error {
 		return nil
 	case group.FieldPlatformSubLimits:
 		m.ClearPlatformSubLimits()
+		return nil
+	case group.FieldPlatformTrafficWeights:
+		m.ClearPlatformTrafficWeights()
 		return nil
 	case group.FieldImagePrice1k:
 		m.ClearImagePrice1k()
@@ -29234,6 +29844,9 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldPlatformSubLimits:
 		m.ResetPlatformSubLimits()
+		return nil
+	case group.FieldPlatformTrafficWeights:
+		m.ResetPlatformTrafficWeights()
 		return nil
 	case group.FieldDefaultValidityDays:
 		m.ResetDefaultValidityDays()
@@ -29375,6 +29988,30 @@ func (m *GroupMutation) ResetField(name string) error {
 		return nil
 	case group.FieldReasoningEffortMappings:
 		m.ResetReasoningEffortMappings()
+		return nil
+	case group.FieldKiroCacheEmulationEnabled:
+		m.ResetKiroCacheEmulationEnabled()
+		return nil
+	case group.FieldKiroAutoStickyEnabled:
+		m.ResetKiroAutoStickyEnabled()
+		return nil
+	case group.FieldKiroStickySessionTTLSeconds:
+		m.ResetKiroStickySessionTTLSeconds()
+		return nil
+	case group.FieldKiroCacheEmulationRatio:
+		m.ResetKiroCacheEmulationRatio()
+		return nil
+	case group.FieldKiroCacheEmulationMode:
+		m.ResetKiroCacheEmulationMode()
+		return nil
+	case group.FieldKiroCacheCreationEmulationRatio:
+		m.ResetKiroCacheCreationEmulationRatio()
+		return nil
+	case group.FieldKiroCacheReadEmulationRatio:
+		m.ResetKiroCacheReadEmulationRatio()
+		return nil
+	case group.FieldKiroEndpointMode:
+		m.ResetKiroEndpointMode()
 		return nil
 	case group.FieldProfitControlEnabled:
 		m.ResetProfitControlEnabled()
@@ -46593,6 +47230,9 @@ type UsageLogMutation struct {
 	video_resolution             *string
 	video_duration_seconds       *int
 	addvideo_duration_seconds    *int
+	kiro_credits                 *float64
+	addkiro_credits              *float64
+	kiro_billing_meta            *map[string]interface{}
 	cache_ttl_overridden         *bool
 	created_at                   *time.Time
 	clearedFields                map[string]struct{}
@@ -49152,6 +49792,125 @@ func (m *UsageLogMutation) ResetVideoDurationSeconds() {
 	delete(m.clearedFields, usagelog.FieldVideoDurationSeconds)
 }
 
+// SetKiroCredits sets the "kiro_credits" field.
+func (m *UsageLogMutation) SetKiroCredits(f float64) {
+	m.kiro_credits = &f
+	m.addkiro_credits = nil
+}
+
+// KiroCredits returns the value of the "kiro_credits" field in the mutation.
+func (m *UsageLogMutation) KiroCredits() (r float64, exists bool) {
+	v := m.kiro_credits
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKiroCredits returns the old "kiro_credits" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldKiroCredits(ctx context.Context) (v *float64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKiroCredits is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKiroCredits requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKiroCredits: %w", err)
+	}
+	return oldValue.KiroCredits, nil
+}
+
+// AddKiroCredits adds f to the "kiro_credits" field.
+func (m *UsageLogMutation) AddKiroCredits(f float64) {
+	if m.addkiro_credits != nil {
+		*m.addkiro_credits += f
+	} else {
+		m.addkiro_credits = &f
+	}
+}
+
+// AddedKiroCredits returns the value that was added to the "kiro_credits" field in this mutation.
+func (m *UsageLogMutation) AddedKiroCredits() (r float64, exists bool) {
+	v := m.addkiro_credits
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearKiroCredits clears the value of the "kiro_credits" field.
+func (m *UsageLogMutation) ClearKiroCredits() {
+	m.kiro_credits = nil
+	m.addkiro_credits = nil
+	m.clearedFields[usagelog.FieldKiroCredits] = struct{}{}
+}
+
+// KiroCreditsCleared returns if the "kiro_credits" field was cleared in this mutation.
+func (m *UsageLogMutation) KiroCreditsCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldKiroCredits]
+	return ok
+}
+
+// ResetKiroCredits resets all changes to the "kiro_credits" field.
+func (m *UsageLogMutation) ResetKiroCredits() {
+	m.kiro_credits = nil
+	m.addkiro_credits = nil
+	delete(m.clearedFields, usagelog.FieldKiroCredits)
+}
+
+// SetKiroBillingMeta sets the "kiro_billing_meta" field.
+func (m *UsageLogMutation) SetKiroBillingMeta(value map[string]interface{}) {
+	m.kiro_billing_meta = &value
+}
+
+// KiroBillingMeta returns the value of the "kiro_billing_meta" field in the mutation.
+func (m *UsageLogMutation) KiroBillingMeta() (r map[string]interface{}, exists bool) {
+	v := m.kiro_billing_meta
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldKiroBillingMeta returns the old "kiro_billing_meta" field's value of the UsageLog entity.
+// If the UsageLog object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *UsageLogMutation) OldKiroBillingMeta(ctx context.Context) (v map[string]interface{}, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldKiroBillingMeta is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldKiroBillingMeta requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldKiroBillingMeta: %w", err)
+	}
+	return oldValue.KiroBillingMeta, nil
+}
+
+// ClearKiroBillingMeta clears the value of the "kiro_billing_meta" field.
+func (m *UsageLogMutation) ClearKiroBillingMeta() {
+	m.kiro_billing_meta = nil
+	m.clearedFields[usagelog.FieldKiroBillingMeta] = struct{}{}
+}
+
+// KiroBillingMetaCleared returns if the "kiro_billing_meta" field was cleared in this mutation.
+func (m *UsageLogMutation) KiroBillingMetaCleared() bool {
+	_, ok := m.clearedFields[usagelog.FieldKiroBillingMeta]
+	return ok
+}
+
+// ResetKiroBillingMeta resets all changes to the "kiro_billing_meta" field.
+func (m *UsageLogMutation) ResetKiroBillingMeta() {
+	m.kiro_billing_meta = nil
+	delete(m.clearedFields, usagelog.FieldKiroBillingMeta)
+}
+
 // SetCacheTTLOverridden sets the "cache_ttl_overridden" field.
 func (m *UsageLogMutation) SetCacheTTLOverridden(b bool) {
 	m.cache_ttl_overridden = &b
@@ -49393,7 +50152,7 @@ func (m *UsageLogMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *UsageLogMutation) Fields() []string {
-	fields := make([]string, 0, 49)
+	fields := make([]string, 0, 51)
 	if m.user != nil {
 		fields = append(fields, usagelog.FieldUserID)
 	}
@@ -49535,6 +50294,12 @@ func (m *UsageLogMutation) Fields() []string {
 	if m.video_duration_seconds != nil {
 		fields = append(fields, usagelog.FieldVideoDurationSeconds)
 	}
+	if m.kiro_credits != nil {
+		fields = append(fields, usagelog.FieldKiroCredits)
+	}
+	if m.kiro_billing_meta != nil {
+		fields = append(fields, usagelog.FieldKiroBillingMeta)
+	}
 	if m.cache_ttl_overridden != nil {
 		fields = append(fields, usagelog.FieldCacheTTLOverridden)
 	}
@@ -49643,6 +50408,10 @@ func (m *UsageLogMutation) Field(name string) (ent.Value, bool) {
 		return m.VideoResolution()
 	case usagelog.FieldVideoDurationSeconds:
 		return m.VideoDurationSeconds()
+	case usagelog.FieldKiroCredits:
+		return m.KiroCredits()
+	case usagelog.FieldKiroBillingMeta:
+		return m.KiroBillingMeta()
 	case usagelog.FieldCacheTTLOverridden:
 		return m.CacheTTLOverridden()
 	case usagelog.FieldCreatedAt:
@@ -49750,6 +50519,10 @@ func (m *UsageLogMutation) OldField(ctx context.Context, name string) (ent.Value
 		return m.OldVideoResolution(ctx)
 	case usagelog.FieldVideoDurationSeconds:
 		return m.OldVideoDurationSeconds(ctx)
+	case usagelog.FieldKiroCredits:
+		return m.OldKiroCredits(ctx)
+	case usagelog.FieldKiroBillingMeta:
+		return m.OldKiroBillingMeta(ctx)
 	case usagelog.FieldCacheTTLOverridden:
 		return m.OldCacheTTLOverridden(ctx)
 	case usagelog.FieldCreatedAt:
@@ -50092,6 +50865,20 @@ func (m *UsageLogMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetVideoDurationSeconds(v)
 		return nil
+	case usagelog.FieldKiroCredits:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKiroCredits(v)
+		return nil
+	case usagelog.FieldKiroBillingMeta:
+		v, ok := value.(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetKiroBillingMeta(v)
+		return nil
 	case usagelog.FieldCacheTTLOverridden:
 		v, ok := value.(bool)
 		if !ok {
@@ -50183,6 +50970,9 @@ func (m *UsageLogMutation) AddedFields() []string {
 	if m.addvideo_duration_seconds != nil {
 		fields = append(fields, usagelog.FieldVideoDurationSeconds)
 	}
+	if m.addkiro_credits != nil {
+		fields = append(fields, usagelog.FieldKiroCredits)
+	}
 	return fields
 }
 
@@ -50237,6 +51027,8 @@ func (m *UsageLogMutation) AddedField(name string) (ent.Value, bool) {
 		return m.AddedVideoCount()
 	case usagelog.FieldVideoDurationSeconds:
 		return m.AddedVideoDurationSeconds()
+	case usagelog.FieldKiroCredits:
+		return m.AddedKiroCredits()
 	}
 	return nil, false
 }
@@ -50407,6 +51199,13 @@ func (m *UsageLogMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddVideoDurationSeconds(v)
 		return nil
+	case usagelog.FieldKiroCredits:
+		v, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddKiroCredits(v)
+		return nil
 	}
 	return fmt.Errorf("unknown UsageLog numeric field %s", name)
 }
@@ -50480,6 +51279,12 @@ func (m *UsageLogMutation) ClearedFields() []string {
 	}
 	if m.FieldCleared(usagelog.FieldVideoDurationSeconds) {
 		fields = append(fields, usagelog.FieldVideoDurationSeconds)
+	}
+	if m.FieldCleared(usagelog.FieldKiroCredits) {
+		fields = append(fields, usagelog.FieldKiroCredits)
+	}
+	if m.FieldCleared(usagelog.FieldKiroBillingMeta) {
+		fields = append(fields, usagelog.FieldKiroBillingMeta)
 	}
 	return fields
 }
@@ -50560,6 +51365,12 @@ func (m *UsageLogMutation) ClearField(name string) error {
 		return nil
 	case usagelog.FieldVideoDurationSeconds:
 		m.ClearVideoDurationSeconds()
+		return nil
+	case usagelog.FieldKiroCredits:
+		m.ClearKiroCredits()
+		return nil
+	case usagelog.FieldKiroBillingMeta:
+		m.ClearKiroBillingMeta()
 		return nil
 	}
 	return fmt.Errorf("unknown UsageLog nullable field %s", name)
@@ -50709,6 +51520,12 @@ func (m *UsageLogMutation) ResetField(name string) error {
 		return nil
 	case usagelog.FieldVideoDurationSeconds:
 		m.ResetVideoDurationSeconds()
+		return nil
+	case usagelog.FieldKiroCredits:
+		m.ResetKiroCredits()
+		return nil
+	case usagelog.FieldKiroBillingMeta:
+		m.ResetKiroBillingMeta()
 		return nil
 	case usagelog.FieldCacheTTLOverridden:
 		m.ResetCacheTTLOverridden()

@@ -29,6 +29,13 @@
       "litellm_provider": "anthropic"
     },
     {
+      "id": "kiro",
+      "display_name": "Kiro",
+      "gateway": "anthropic",
+      "cn_provider": false,
+      "litellm_provider": "anthropic"
+    },
+    {
       "id": "grok",
       "display_name": "Grok",
       "gateway": "openai",
@@ -314,6 +321,7 @@
     "gemini",
     "openai",
     "antigravity",
+    "kiro",
     "grok",
     "kimi",
     "zhipu",

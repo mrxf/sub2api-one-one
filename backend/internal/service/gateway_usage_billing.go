@@ -11,6 +11,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/ctxkey"
 	pkghttputil "github.com/Wei-Shaw/sub2api/internal/pkg/httputil"
+	kiropkg "github.com/Wei-Shaw/sub2api/internal/pkg/kiro"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/timezone"
 )
@@ -890,7 +891,10 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	}
 
 	// 计算费用
-	cost := s.calculateRecordUsageCost(ctx, result, apiKey, billingModel, multiplier, imageMultiplier, pricingAt)
+	opts := &recordUsageOpts{
+		IsKiroAccount: account != nil && account.Platform == PlatformKiro,
+	}
+	cost := s.calculateRecordUsageCost(ctx, result, apiKey, billingModel, multiplier, imageMultiplier, pricingAt, opts)
 	// response_model：按上游成功响应自报的模型计费（渠道显式开启才生效）。
 	// 采纳条件见 responseModelBillingDeclaration + hasIdentifiedResponseModelPricing
 	// + responseModelBillingAdoptable。任一条件不满足都静默回落基线，即开启本模式前的
@@ -907,7 +911,8 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 			if apiKey != nil && apiKey.Group != nil {
 				responseMultiplier = baseTokenMultiplier * apiKey.Group.ResolveQuotaWeight(quotaPlatform, responseModel)
 			}
-			responseCost := s.calculateRecordUsageCost(ctx, result, apiKey, responseModel, responseMultiplier, imageMultiplier, pricingAt)
+			responseOpts := &recordUsageOpts{IsKiroAccount: opts.IsKiroAccount}
+			responseCost := s.calculateRecordUsageCost(ctx, result, apiKey, responseModel, responseMultiplier, imageMultiplier, pricingAt, responseOpts)
 			baselineChannelPriced := s.resolveChannelPricing(ctx, billingModel, apiKey) != nil
 			if responseModelBillingAdoptable(cost, responseCost, baselineChannelPriced, responseChannelPriced) {
 				// billingModel 到此为止只是定价查表的入参，后续流程只消费 cost，
@@ -915,6 +920,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 				logResponseModelBillingApplied("service.gateway", account, result.RequestID, billingModel, responseModel, cost, responseCost)
 				multiplier = responseMultiplier
 				cost = responseCost
+				opts = responseOpts
 			}
 		}
 	}
@@ -928,6 +934,7 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 		if cost != nil {
 			cost.ActualCost = 0
 		}
+		opts.KiroFloorGuardTriggered = false
 	} else if isSubscriptionBilling {
 		billingType = BillingTypeSubscription
 	}
@@ -936,6 +943,9 @@ func (s *GatewayService) recordUsageCore(ctx context.Context, input *recordUsage
 	accountRateMultiplier := account.BillingRateMultiplier()
 	usageLog := s.buildRecordUsageLog(ctx, input, result, apiKey, user, account, subscription,
 		requestedModel, multiplier, imageMultiplier, accountRateMultiplier, billingType, cacheTTLOverridden, cost)
+	if usageLog != nil && usageLog.KiroBillingMeta != nil && opts.KiroFloorGuardTriggered {
+		usageLog.KiroBillingMeta.FloorGuardTriggered = true
+	}
 
 	// 计算账号统计定价费用（使用最终上游模型匹配自定义规则）。纯存储费不是一次模型请求，
 	// 账号统计成本回落 total_cost（官方存储价）。
@@ -1114,7 +1124,10 @@ func (s *GatewayService) QuoteUsageCost(ctx context.Context, input *RecordUsageI
 	if input.APIKey != nil && input.APIKey.Group != nil {
 		multiplier *= input.APIKey.Group.ResolveQuotaWeight(quotaPlatform, billingModel)
 	}
-	cost := s.calculateRecordUsageCost(ctx, input.Result, input.APIKey, billingModel, multiplier, imageMultiplier, pricingAt)
+	quoteOpts := &recordUsageOpts{
+		IsKiroAccount: input.Account != nil && input.Account.Platform == PlatformKiro,
+	}
+	cost := s.calculateRecordUsageCost(ctx, input.Result, input.APIKey, billingModel, multiplier, imageMultiplier, pricingAt, quoteOpts)
 	if cost == nil {
 		return 0
 	}
@@ -1148,6 +1161,72 @@ func applyUpstreamPriceFactor(cost *CostBreakdown, result *ForwardResult) {
 	applyCostBreakdownMultiplier(cost, result.upstreamPriceFactor())
 }
 
+type recordUsageOpts struct {
+	IsKiroAccount           bool
+	KiroFloorGuardTriggered bool
+}
+
+func firstRecordUsageOpts(opts []*recordUsageOpts) *recordUsageOpts {
+	for _, opt := range opts {
+		if opt != nil {
+			return opt
+		}
+	}
+	return &recordUsageOpts{}
+}
+
+// ApplyKiroCreditFloorGuard enforces Quota_final = max(Quota_token, C * min_usd_quota_per_credit).
+// When floor guard raises ActualCost, TotalCost is raised proportionally so both balance and
+// subscription quota billing paths settle at Quota_final.
+func ApplyKiroCreditFloorGuard(cost *CostBreakdown, credits, minUSDQuotaPerCredit, multiplier float64) (*CostBreakdown, bool) {
+	tokenActual := 0.0
+	if cost != nil {
+		tokenActual = cost.ActualCost
+	}
+	finalUSD, _, triggered := kiropkg.CalculateKiroCreditFloorUSD(tokenActual, credits, minUSDQuotaPerCredit)
+	if !triggered {
+		return cost, false
+	}
+	if cost == nil {
+		cost = &CostBreakdown{BillingMode: string(BillingModeToken)}
+	}
+	cost.ActualCost = finalUSD
+	floorTotal := finalUSD
+	if multiplier > 0 {
+		floorTotal = finalUSD / multiplier
+	}
+	if floorTotal > cost.TotalCost {
+		cost.TotalCost = floorTotal
+	}
+	return cost, true
+}
+
+func (s *GatewayService) applyKiroFloorGuardIfNeeded(
+	ctx context.Context,
+	result *ForwardResult,
+	apiKey *APIKey,
+	multiplier float64,
+	cost *CostBreakdown,
+	opt *recordUsageOpts,
+) *CostBreakdown {
+	if opt == nil || !opt.IsKiroAccount || result == nil || result.Usage.KiroCredits <= 0 {
+		return cost
+	}
+	// Explicitly 0-rate free groups should remain free.
+	if apiKey != nil && apiKey.Group != nil && apiKey.Group.RateMultiplier == 0 && !apiKey.Group.IsSubscriptionType() {
+		return cost
+	}
+	cfg := s.kiroBillingEstimationConfig(ctx)
+	if !cfg.Enabled || cfg.CostAccounting.MinUSDQuotaPerCredit <= 0 {
+		return cost
+	}
+	guarded, triggered := ApplyKiroCreditFloorGuard(cost, result.Usage.KiroCredits, cfg.CostAccounting.MinUSDQuotaPerCredit, multiplier)
+	if triggered {
+		opt.KiroFloorGuardTriggered = true
+	}
+	return guarded
+}
+
 // calculateRecordUsageCost 根据请求类型计算费用。
 func (s *GatewayService) calculateRecordUsageCost(
 	ctx context.Context,
@@ -1157,6 +1236,7 @@ func (s *GatewayService) calculateRecordUsageCost(
 	multiplier float64,
 	imageMultiplier float64,
 	pricingAt time.Time,
+	opts ...*recordUsageOpts,
 ) *CostBreakdown {
 	// 图片生成：渠道定价为 token 计费时走 token 路径，否则走图片计费。
 	// 分组按张计费开关只对专用图片端点生效，混合请求仍按 token 计费。
@@ -1164,7 +1244,7 @@ func (s *GatewayService) calculateRecordUsageCost(
 		if !imageCountBillingApplies(apiKey, result.ImageEndpoint) {
 			if resolved := s.resolveChannelPricing(ctx, billingModel, apiKey); resolved != nil && resolved.Mode == BillingModeToken {
 				// resolved 来自分组价或渠道价，是管理员配置的最终价，不叠加上游端点价格倍数。
-				return s.calculateTokenCost(ctx, result, apiKey, billingModel, multiplier, pricingAt)
+				return s.calculateTokenCost(ctx, result, apiKey, billingModel, multiplier, pricingAt, opts...)
 			}
 		}
 		return s.calculateImageCost(ctx, result, apiKey, billingModel, imageMultiplier)
@@ -1194,7 +1274,7 @@ func (s *GatewayService) calculateRecordUsageCost(
 	if isCacheStorageOnlyResult(result) {
 		tokenCost = &CostBreakdown{}
 	} else {
-		tokenCost = s.calculateTokenCost(ctx, result, apiKey, billingModel, multiplier, pricingAt)
+		tokenCost = s.calculateTokenCost(ctx, result, apiKey, billingModel, multiplier, pricingAt, opts...)
 		if s.upstreamPriceFactorApplies(ctx, result, apiKey, billingModel) {
 			applyUpstreamPriceFactor(tokenCost, result)
 		}
@@ -1207,10 +1287,11 @@ func (s *GatewayService) calculateRecordUsageCost(
 		searchCost := s.billingService.CalculateSearchCost(result.SearchCount, price, multiplier)
 		if searchCost != nil && (searchCost.TotalCost > 0 || searchCost.ActualCost > 0) {
 			if tokenCost == nil {
-				return searchCost
+				tokenCost = searchCost
+			} else {
+				tokenCost.TotalCost += searchCost.TotalCost
+				tokenCost.ActualCost += searchCost.ActualCost
 			}
-			tokenCost.TotalCost += searchCost.TotalCost
-			tokenCost.ActualCost += searchCost.ActualCost
 		}
 	}
 	// 显式缓存存储费同为叠加 surcharge，与 token 费用使用同一计费模型与倍率。
@@ -1221,7 +1302,94 @@ func (s *GatewayService) calculateRecordUsageCost(
 		tokenCost.TotalCost += storageCost
 		tokenCost.ActualCost += storageCost * multiplier
 	}
-	return tokenCost
+	return s.applyKiroFloorGuardIfNeeded(ctx, result, apiKey, multiplier, tokenCost, firstRecordUsageOpts(opts))
+}
+
+const (
+	kiroConservativeFallbackBillingModel = "claude-opus-4-6"
+	kiroQwenCoderNextBillingModel        = "qwen3-coder-next"
+	kiroQwenCoderNextAnchorModel         = "claude-sonnet-4-5"
+	kiroQwenCoderNextCreditRatio         = 0.05 / 1.3
+)
+
+func isKiroQwenCoderNextBillingModel(billingModel string, opts *recordUsageOpts) bool {
+	if opts == nil || !opts.IsKiroAccount {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(billingModel), kiroQwenCoderNextBillingModel)
+}
+
+func (s *GatewayService) calculateKiroQwenCoderNextTokenCost(tokens UsageTokens, multiplier float64) *CostBreakdown {
+	if s == nil || s.billingService == nil {
+		return nil
+	}
+	pricing, err := s.billingService.GetModelPricing(kiroQwenCoderNextAnchorModel)
+	if err != nil || pricing == nil {
+		logger.LegacyPrintf("service.gateway", "Calculate Kiro Qwen fallback cost failed: %v", err)
+		return nil
+	}
+	scaled := scaleModelPricing(*pricing, kiroQwenCoderNextCreditRatio)
+	scaled.LongContextInputThreshold = 0
+	scaled.LongContextInputMultiplier = 0
+	scaled.LongContextOutputMultiplier = 0
+	cost := s.billingService.computeTokenBreakdown(&scaled, tokens, multiplier, "", false)
+	if cost != nil && cost.BillingMode == "" {
+		cost.BillingMode = string(BillingModeToken)
+	}
+	return cost
+}
+
+func scaleModelPricing(pricing ModelPricing, ratio float64) ModelPricing {
+	pricing.InputPricePerToken *= ratio
+	pricing.InputPricePerTokenPriority *= ratio
+	pricing.OutputPricePerToken *= ratio
+	pricing.OutputPricePerTokenPriority *= ratio
+	pricing.CacheCreationPricePerToken *= ratio
+	pricing.CacheCreationPricePerTokenPriority *= ratio
+	pricing.CacheReadPricePerToken *= ratio
+	pricing.CacheReadPricePerTokenPriority *= ratio
+	pricing.CacheCreation5mPrice *= ratio
+	pricing.CacheCreation1hPrice *= ratio
+	return pricing
+}
+
+func shouldUseKiroConservativeBillingFallback(result *ForwardResult, billingModel string, opts *recordUsageOpts) bool {
+	if result == nil || opts == nil || !opts.IsKiroAccount {
+		return false
+	}
+	if isExactKiroGPT56Model(billingModel) || isExactKiroGPT56Model(result.Model) ||
+		isExactKiroGrok47Model(billingModel) || isExactKiroGrok47Model(result.Model) {
+		return false
+	}
+	return true
+}
+
+func isExactKiroGPT56Model(model string) bool {
+	switch strings.TrimSpace(strings.ToLower(model)) {
+	case "gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna":
+		return true
+	default:
+		return false
+	}
+}
+
+func isExactKiroGrok47Model(model string) bool {
+	return strings.TrimSpace(strings.ToLower(model)) == "grok-4.7"
+}
+
+func (s *GatewayService) calculateKiroConservativeTokenCost(tokens UsageTokens, multiplier float64) *CostBreakdown {
+	if s == nil || s.billingService == nil {
+		return nil
+	}
+	cost, err := s.billingService.CalculateCost(kiroConservativeFallbackBillingModel, tokens, multiplier)
+	if err != nil {
+		logger.LegacyPrintf("service.gateway", "Calculate conservative Kiro fallback cost failed: %v", err)
+		return nil
+	}
+	if cost != nil && cost.BillingMode == "" {
+		cost.BillingMode = string(BillingModeToken)
+	}
+	return cost
 }
 
 // channelModelPricingHasExplicitRate 判断渠道/分组定价卡片是否显式配置了单价（而非仅配置倍率）。
@@ -1488,8 +1656,17 @@ func (s *GatewayService) calculateTokenCost(
 	billingModel string,
 	multiplier float64,
 	pricingAt time.Time,
+	opts ...*recordUsageOpts,
 ) *CostBreakdown {
 	tokens := result.Usage.billingUsageTokens()
+
+	if isKiroQwenCoderNextBillingModel(billingModel, firstRecordUsageOpts(opts)) &&
+		s.resolveChannelPricing(ctx, billingModel, apiKey) == nil {
+		if fallback := s.calculateKiroQwenCoderNextTokenCost(tokens, multiplier); fallback != nil {
+			logger.LegacyPrintf("service.gateway", "Using Kiro credit-scaled fallback pricing for model=%s", billingModel)
+			return fallback
+		}
+	}
 
 	var resolved *ResolvedPricing
 	if s.resolver != nil && apiKey.Group != nil {
@@ -1511,6 +1688,12 @@ func (s *GatewayService) calculateTokenCost(
 	})
 	if err != nil {
 		logger.LegacyPrintf("service.gateway", "Calculate cost failed: %v", err)
+		if shouldUseKiroConservativeBillingFallback(result, billingModel, firstRecordUsageOpts(opts)) {
+			if fallback := s.calculateKiroConservativeTokenCost(tokens, multiplier); fallback != nil {
+				logger.LegacyPrintf("service.gateway", "Using conservative Kiro fallback pricing for model=%s", billingModel)
+				return fallback
+			}
+		}
 		return &CostBreakdown{ActualCost: 0}
 	}
 	return cost
@@ -1603,6 +1786,33 @@ func (s *GatewayService) buildRecordUsageLog(
 		usageLog.TotalCost = cost.TotalCost
 		usageLog.ActualCost = cost.ActualCost
 		usageLog.LongContextBillingApplied = cost.LongContextBillingApplied
+	}
+	if result.Usage.KiroCredits > 0 {
+		kiroCredits := result.Usage.KiroCredits
+		usageLog.KiroCredits = &kiroCredits
+	}
+	if result.Usage.KiroBillingMeta != nil || (account != nil && account.Platform == PlatformKiro && result.Usage.KiroCredits > 0) {
+		var meta kiropkg.KiroBillingAuditMeta
+		if result.Usage.KiroBillingMeta != nil {
+			meta = *result.Usage.KiroBillingMeta
+		} else {
+			rawIn := max(result.Usage.InputTokens, 0) + max(result.Usage.CacheReadInputTokens, 0) + max(result.Usage.CacheCreationInputTokens, 0)
+			meta = kiropkg.KiroBillingAuditMeta{
+				RawInputTokens:      rawIn,
+				InferredCacheTokens: max(result.Usage.CacheReadInputTokens, 0),
+			}
+			if rawIn > 0 {
+				meta.InferredCacheRatio = float64(meta.InferredCacheTokens) / float64(rawIn)
+			}
+		}
+		if result.Usage.KiroCredits > 0 {
+			meta.UpstreamCredits = result.Usage.KiroCredits
+			cfg := s.kiroBillingEstimationConfig(ctx)
+			if estRMB, ok := kiropkg.CalculateKiroEstimatedCostRMB(result.Usage.KiroCredits, cfg.CostAccounting); ok {
+				meta.EstimatedCostRMB = estRMB
+			}
+		}
+		usageLog.KiroBillingMeta = &meta
 	}
 
 	return usageLog

@@ -22,6 +22,7 @@ import (
 
 	"github.com/Wei-Shaw/sub2api/internal/config"
 	"github.com/Wei-Shaw/sub2api/internal/domain"
+	kiropkg "github.com/Wei-Shaw/sub2api/internal/pkg/kiro"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/openai"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/xai"
@@ -63,6 +64,7 @@ IMPORTANT: You must NEVER generate or guess URLs for the user unless you are con
 	defaultUserGroupRateCacheTTL           = 30 * time.Second
 	defaultModelsListCacheTTL              = 15 * time.Second
 	postUsageBillingTimeout                = 15 * time.Second
+	defaultKiroStreamKeepalive             = 25 * time.Second
 	claudeCodeNoopDeltaKeepaliveMinVersion = "2.1.193"
 	debugGatewayBodyEnv                    = "SUB2API_DEBUG_GATEWAY_BODY"
 	// 上游错误体只需要提取错误 JSON/日志摘要，默认 512KiB 避免错误风暴叠加大请求体。
@@ -83,6 +85,8 @@ const (
 // 用于粘性会话切换时，将 input_tokens 转为 cache_read_input_tokens 计费
 type forceCacheBillingKeyType struct{}
 
+type kiroCooldownRecoveryAttemptedKeyType struct{}
+
 // accountWithLoad 账号与负载信息的组合，用于负载感知调度
 type accountWithLoad struct {
 	account  *Account
@@ -90,6 +94,8 @@ type accountWithLoad struct {
 }
 
 var ForceCacheBillingContextKey = forceCacheBillingKeyType{}
+
+var kiroCooldownRecoveryAttemptedKey = kiroCooldownRecoveryAttemptedKeyType{}
 
 var (
 	windowCostPrefetchCacheHitTotal  atomic.Int64
@@ -679,6 +685,8 @@ type ClaudeUsage struct {
 	CacheCreation5mTokens    int // 5分钟缓存创建token（来自嵌套 cache_creation 对象）
 	CacheCreation1hTokens    int // 1小时缓存创建token（来自嵌套 cache_creation 对象）
 	ImageOutputTokens        int `json:"image_output_tokens,omitempty"`
+	KiroCredits              float64
+	KiroBillingMeta          *kiropkg.KiroBillingAuditMeta
 
 	// thinkingTokens 是 usage.output_tokens_details.thinking_tokens（output_tokens 的子集，不另计费），
 	// 只用于转 OpenAI 格式时输出 reasoning_tokens；上游给了才算数（0 也算）。
@@ -899,6 +907,10 @@ type GatewayService struct {
 	deferredService       *DeferredService
 	concurrencyService    *ConcurrencyService
 	claudeTokenProvider   *ClaudeTokenProvider
+	kiroTokenProvider     *KiroTokenProvider
+	kiroCooldownStore     KiroCooldownStore
+	kiroCacheEmulationRemote KiroCacheEmulationRemoteStore
+	kiroPromptCacheRemote KiroPromptCacheRemoteStore
 	sessionLimitCache     SessionLimitCache // 会话数量限制缓存（仅 Anthropic OAuth/SetupToken）
 	rpmCache              RPMCache          // RPM 计数缓存（仅 Anthropic OAuth/SetupToken）
 	userGroupRateResolver *userGroupRateResolver
@@ -1008,13 +1020,35 @@ func NewGatewayService(
 	return svc
 }
 
+// SetKiroDeps injects Kiro runtime dependencies without breaking existing NewGatewayService callers.
+func (s *GatewayService) SetKiroDeps(
+	kiroTokenProvider *KiroTokenProvider,
+	kiroCooldownStore KiroCooldownStore,
+	kiroCacheEmulationRemote KiroCacheEmulationRemoteStore,
+	kiroPromptCacheRemote KiroPromptCacheRemoteStore,
+) *GatewayService {
+	if s == nil {
+		return nil
+	}
+	s.kiroTokenProvider = kiroTokenProvider
+	s.kiroCooldownStore = kiroCooldownStore
+	s.kiroCacheEmulationRemote = kiroCacheEmulationRemote
+	s.kiroPromptCacheRemote = kiroPromptCacheRemote
+	return s
+}
+
 // GenerateSessionHash 从预解析请求计算粘性会话 hash
 func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 	if parsed == nil {
 		return ""
 	}
 
-	// 1. 最高优先级：从 metadata.user_id 提取 session_xxx
+	// 0. 显式请求头（X-Session-Id / X-Claude-Code-Session-Id / Anthropic-Session-Id 等）
+	if hash, ok := s.hashStickySessionHint(parsed, parsed.ExplicitSessionID, "explicit_session_header"); ok {
+		return hash
+	}
+
+	// 1. 从 metadata.user_id 提取 session_xxx
 	if parsed.MetadataUserID != "" {
 		uid := ParseMetadataUserID(parsed.MetadataUserID)
 		if uid != nil && uid.SessionID != "" {
@@ -1032,6 +1066,10 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 		)
 	}
 
+	if hash, ok := s.hashStickySessionHint(parsed, parsed.BodySessionID, "body_session_id"); ok {
+		return hash
+	}
+
 	// 2. 提取带 cache_control: {type: "ephemeral"} 的内容
 	cacheableContent := s.extractCacheableContent(parsed)
 	if cacheableContent != "" {
@@ -1040,6 +1078,33 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 			"source", "cacheable_content",
 			"hash", hash,
 		)
+		return hash
+	}
+
+	// Kiro replays the full conversation with a new conversation ID on each request.
+	// Use the stable system prompt (or first user message) so later turns remain sticky.
+	if isKiroGroup(parsed.Group) {
+		if !parsed.Group.EffectiveKiroAutoStickyEnabled() {
+			slog.Info("sticky.hash_source", "source", "kiro_auto_sticky_disabled")
+			return ""
+		}
+		stableSeed := extractTextFromSystemRaw(parsed.SystemRaw())
+		source := "kiro_system_prompt"
+		if stableSeed == "" {
+			stableSeed = extractFirstUserMessageTextFromRaw(parsed.MessagesRaw())
+			source = "kiro_first_user_message"
+		}
+		if stableSeed == "" {
+			return ""
+		}
+		var sb strings.Builder
+		if parsed.SessionContext != nil {
+			_, _ = sb.WriteString(strconv.FormatInt(parsed.SessionContext.APIKeyID, 10))
+			_, _ = sb.WriteString("|")
+		}
+		_, _ = sb.WriteString(stableSeed)
+		hash := s.hashContent(sb.String())
+		slog.Info("sticky.hash_source", "source", source, "hash", hash, "seed_len", len(stableSeed))
 		return hash
 	}
 
@@ -1075,54 +1140,137 @@ func (s *GatewayService) GenerateSessionHash(parsed *ParsedRequest) string {
 	return ""
 }
 
+func (s *GatewayService) hashStickySessionHint(parsed *ParsedRequest, sessionID, source string) (string, bool) {
+	sessionID = strings.TrimSpace(sessionID)
+	if sessionID == "" {
+		return "", false
+	}
+
+	var sb strings.Builder
+	if parsed != nil && parsed.SessionContext != nil {
+		_, _ = sb.WriteString(strconv.FormatInt(parsed.SessionContext.APIKeyID, 10))
+		_, _ = sb.WriteString("|")
+	}
+	_, _ = sb.WriteString(sessionID)
+	hash := s.hashContent(sb.String())
+	slog.Info("sticky.hash_source", "source", source, "hash", hash)
+	return hash, true
+}
+
+// HasStableSessionAnchor reports whether parsed carries a turn-invariant session
+// anchor (Tier 1 explicit header, Tier 2 metadata.user_id / body session ID /
+// ephemeral cache_control prefix, or Kiro group auto-sticky seed). When false,
+// GenerateSessionHash would hash the full messages array (which changes on every
+// turn), so callers can activate Tier 3 prefix digest-chain session matching.
+func (s *GatewayService) HasStableSessionAnchor(parsed *ParsedRequest) bool {
+	if parsed == nil {
+		return false
+	}
+	if strings.TrimSpace(parsed.ExplicitSessionID) != "" {
+		return true
+	}
+	if parsed.MetadataUserID != "" {
+		if uid := ParseMetadataUserID(parsed.MetadataUserID); uid != nil && uid.SessionID != "" {
+			return true
+		}
+	}
+	if strings.TrimSpace(parsed.BodySessionID) != "" {
+		return true
+	}
+	if s.extractCacheableContent(parsed) != "" {
+		return true
+	}
+	if isKiroGroup(parsed.Group) && parsed.Group.EffectiveKiroAutoStickyEnabled() {
+		return extractTextFromSystemRaw(parsed.SystemRaw()) != "" || extractFirstUserMessageTextFromRaw(parsed.MessagesRaw()) != ""
+	}
+	return false
+}
+
+func isKiroGroup(group *Group) bool {
+	return group != nil && group.Platform == PlatformKiro
+}
+
 // BindStickySession sets session -> account binding with standard TTL.
 func (s *GatewayService) BindStickySession(ctx context.Context, groupID *int64, sessionHash string, accountID int64) error {
+	return s.BindStickySessionWithTTL(ctx, groupID, sessionHash, accountID, stickySessionTTL)
+}
+
+func (s *GatewayService) BindStickySessionForGroup(ctx context.Context, groupID *int64, sessionHash string, accountID int64, group *Group) error {
+	return s.BindStickySessionWithTTL(ctx, groupID, sessionHash, accountID, stickySessionTTLForGroup(group))
+}
+
+func (s *GatewayService) BindStickySessionWithTTL(ctx context.Context, groupID *int64, sessionHash string, accountID int64, ttl time.Duration) error {
 	if sessionHash == "" || accountID <= 0 || s.cache == nil {
 		return nil
 	}
-	return s.cache.SetSessionAccountID(ctx, derefGroupID(groupID), sessionHash, accountID, stickySessionTTL)
+	if ttl <= 0 {
+		ttl = stickySessionTTL
+	}
+	return s.cache.SetSessionAccountID(ctx, derefGroupID(groupID), sessionHash, accountID, ttl)
+}
+
+func stickySessionTTLForGroup(group *Group) time.Duration {
+	if group != nil && (group.Platform == PlatformKiro || group.KiroStickySessionTTLSeconds > 0) {
+		return group.EffectiveKiroStickySessionTTL()
+	}
+	return stickySessionTTL
+}
+
+func (s *GatewayService) stickySessionTTLForGroupID(ctx context.Context, groupID *int64) time.Duration {
+	resolvedGroupID := derefGroupID(groupID)
+	if group := s.groupFromContext(ctx, resolvedGroupID); group != nil {
+		return stickySessionTTLForGroup(group)
+	}
+	if groupID != nil && s.groupRepo != nil {
+		if group, err := s.groupRepo.GetByIDLite(ctx, *groupID); err == nil {
+			return stickySessionTTLForGroup(group)
+		}
+	}
+	return stickySessionTTL
 }
 
 // BindStickySessionUnlessRebound writes the terminal session -> account binding
-// unless another request rebound the key while this one was forwarding. The
-// write only covers values this request may have written itself: a missing key,
-// accountID (only the TTL is refreshed) and the accounts it failed over from.
-// Any other value belongs to another request and survives. Caches without the
-// compare capability fall back to the unconditional write.
+// unless another request rebound the key while this one was forwarding.
 func (s *GatewayService) BindStickySessionUnlessRebound(ctx context.Context, groupID *int64, sessionHash string, accountID int64, replaceableAccountIDs []int64) error {
+	return s.bindStickySessionUnlessReboundWithTTL(ctx, groupID, sessionHash, accountID, replaceableAccountIDs, stickySessionTTL)
+}
+
+// BindStickySessionUnlessReboundForGroup is BindStickySessionUnlessRebound
+// using the group's effective sticky TTL (e.g. Kiro groups' configured TTL).
+func (s *GatewayService) BindStickySessionUnlessReboundForGroup(ctx context.Context, groupID *int64, sessionHash string, accountID int64, replaceableAccountIDs []int64, group *Group) error {
+	return s.bindStickySessionUnlessReboundWithTTL(ctx, groupID, sessionHash, accountID, replaceableAccountIDs, stickySessionTTLForGroup(group))
+}
+
+func (s *GatewayService) bindStickySessionUnlessReboundWithTTL(ctx context.Context, groupID *int64, sessionHash string, accountID int64, replaceableAccountIDs []int64, ttl time.Duration) error {
 	if sessionHash == "" || accountID <= 0 || s.cache == nil {
 		return nil
 	}
+	if ttl <= 0 {
+		ttl = stickySessionTTL
+	}
 	if cache, ok := s.cache.(GatewayStickySessionCompareCache); ok {
-		_, err := cache.CompareAndBindSessionAccountID(ctx, derefGroupID(groupID), sessionHash, accountID, replaceableAccountIDs, stickySessionTTL)
+		_, err := cache.CompareAndBindSessionAccountID(ctx, derefGroupID(groupID), sessionHash, accountID, replaceableAccountIDs, ttl)
 		return err
 	}
-	return s.BindStickySession(ctx, groupID, sessionHash, accountID)
+	return s.BindStickySessionWithTTL(ctx, groupID, sessionHash, accountID, ttl)
 }
 
 // bindGatewayStickySessionDuringSelection preserves the normal eager sticky
-// behavior unless a profit gate is installed. Profit-controlled requests bind
-// only after the terminal post-slot check, otherwise a rejected candidate could
-// overwrite a healthy pre-existing sticky binding.
+// behavior unless a profit gate is installed.
 func (s *GatewayService) bindGatewayStickySessionDuringSelection(ctx context.Context, groupID *int64, sessionHash string, accountID int64) error {
 	if gatewayProfitControlGateActive(ctx) {
 		return nil
 	}
-	return s.BindStickySession(ctx, groupID, sessionHash, accountID)
+	return s.BindStickySessionWithTTL(ctx, groupID, sessionHash, accountID, s.stickySessionTTLForGroupID(ctx, groupID))
 }
 
-// BindStickySessionAfterProfitAdmission records a terminally admitted
-// account. Without a profit gate it preserves the pre-existing eager binding
-// behavior at the handler bind points. With a gate it never replaces a
-// different binding that already exists: a temporarily ineligible sticky
-// account remains bound and automatically becomes eligible again if its
-// account rate recovers.
+// BindStickySessionAfterProfitAdmission records a terminally admitted account.
 func (s *GatewayService) BindStickySessionAfterProfitAdmission(ctx context.Context, groupID *int64, sessionHash string, accountID int64) error {
 	if sessionHash == "" || accountID <= 0 || s.cache == nil {
 		return nil
 	}
 	if !gatewayProfitControlGateActive(ctx) {
-		return s.BindStickySession(ctx, groupID, sessionHash, accountID)
+		return s.BindStickySessionWithTTL(ctx, groupID, sessionHash, accountID, s.stickySessionTTLForGroupID(ctx, groupID))
 	}
 	existingAccountID, err := s.cache.GetSessionAccountID(ctx, derefGroupID(groupID), sessionHash)
 	if err != nil && !errors.Is(err, ErrStickySessionNotFound) {
@@ -1133,7 +1281,7 @@ func (s *GatewayService) BindStickySessionAfterProfitAdmission(ctx context.Conte
 	if existingAccountID > 0 && existingAccountID != accountID {
 		return nil
 	}
-	return s.BindStickySession(ctx, groupID, sessionHash, accountID)
+	return s.BindStickySessionWithTTL(ctx, groupID, sessionHash, accountID, s.stickySessionTTLForGroupID(ctx, groupID))
 }
 
 // GetCachedSessionAccountID retrieves the account ID bound to a sticky session.
@@ -1271,6 +1419,41 @@ func appendMessageTextsFromRaw(builder *strings.Builder, raw []byte) {
 		}
 		return true
 	})
+}
+
+func extractFirstUserMessageTextFromRaw(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	messages := parseRawJSONView(raw)
+	if !messages.IsArray() {
+		return ""
+	}
+	var firstText string
+	messages.ForEach(func(_, msg gjson.Result) bool {
+		role := strings.ToLower(strings.TrimSpace(msg.Get("role").String()))
+		if role != "" && role != "user" {
+			return true
+		}
+		if content := msg.Get("content"); content.Exists() {
+			firstText = extractTextFromContentRaw(content)
+		}
+		if firstText == "" {
+			parts := msg.Get("parts")
+			if parts.IsArray() {
+				var builder strings.Builder
+				parts.ForEach(func(_, part gjson.Result) bool {
+					if text := part.Get("text").String(); text != "" {
+						_, _ = builder.WriteString(text)
+					}
+					return true
+				})
+				firstText = builder.String()
+			}
+		}
+		return strings.TrimSpace(firstText) == ""
+	})
+	return strings.TrimSpace(firstText)
 }
 
 func appendResponsesSessionAnchorFromRaw(builder *strings.Builder, raw []byte) {
@@ -1519,13 +1702,26 @@ func (s *GatewayService) DoGrokNativeResponsesJSON(ctx context.Context, account 
 // GeminiMessagesCompatService.listSchedulableAccountsOnce: a gemini group may be
 // served by antigravity accounts, so model listing must consider them too.
 func mixedListingAccountAllowed(groupPlatform string, account *Account) bool {
-	return groupPlatform == PlatformGemini && account.IsMixedSchedulingEnabled()
+	if account == nil || !account.IsMixedSchedulingEnabled() {
+		return false
+	}
+	if groupPlatform == PlatformGemini {
+		return true
+	}
+	return groupPlatform == PlatformAnthropic && account.Platform == PlatformKiro
 }
 
 // mixedListingModelAllowed limits what a mixed-scheduling account may advertise
-// on the group's platform: only gemini-* wire IDs are meaningful on a gemini group.
+// on the group's platform: only gemini-* wire IDs are meaningful on a gemini group,
+// and only claude-* wire IDs are advertised on an anthropic group.
 func mixedListingModelAllowed(groupPlatform, model string) bool {
-	return groupPlatform == PlatformGemini && isAntigravityGeminiModel(model)
+	if groupPlatform == PlatformGemini {
+		return isAntigravityGeminiModel(model)
+	}
+	if groupPlatform == PlatformAnthropic {
+		return strings.HasPrefix(strings.ToLower(strings.TrimSpace(model)), "claude")
+	}
+	return false
 }
 
 func (s *GatewayService) listModelCatalogAccounts(ctx context.Context, groupID *int64) ([]Account, error) {

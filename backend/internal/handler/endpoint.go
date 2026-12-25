@@ -245,6 +245,9 @@ func DeriveUpstreamEndpoint(inbound, rawRequestPath, platform string) string {
 			return EndpointGeminiModels
 		}
 		return EndpointMessages
+
+	case service.PlatformKiro:
+		return "/generateAssistantResponse"
 	}
 
 	// Unknown platform — fall back to inbound.

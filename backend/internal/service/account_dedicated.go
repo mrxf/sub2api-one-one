@@ -364,8 +364,19 @@ func FilterAccountsForRequestContext(ctx context.Context, accounts []Account) []
 	if len(accounts) == 0 {
 		return accounts
 	}
-	filtered := make([]Account, 0, len(accounts))
+	firstRejected := -1
 	for i := range accounts {
+		if !IsAccountAllowedForRequestContext(ctx, &accounts[i]) {
+			firstRejected = i
+			break
+		}
+	}
+	if firstRejected < 0 {
+		return accounts
+	}
+	filtered := make([]Account, 0, len(accounts)-1)
+	filtered = append(filtered, accounts[:firstRejected]...)
+	for i := firstRejected + 1; i < len(accounts); i++ {
 		if IsAccountAllowedForRequestContext(ctx, &accounts[i]) {
 			filtered = append(filtered, accounts[i])
 		}

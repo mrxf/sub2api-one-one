@@ -476,6 +476,11 @@ func buildAccountForCreate(input *CreateAccountInput, accountExtra map[string]an
 		}
 		ComputeQuotaResetAt(account.Extra)
 		NormalizeFixedQuotaWindows(account.Extra)
+		if isKiroDirectModeAccount(account) {
+			if err := ValidateKiroCreditUnitPriceFromExtra(account.Extra); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if input.ExpiresAt != nil && *input.ExpiresAt > 0 {
 		expiresAt := time.Unix(*input.ExpiresAt, 0)
@@ -653,8 +658,7 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 	}
 
 	AfterAccountCommit(ctx, func(_ context.Context) {
-		// OAuth 账号：创建后异步设置隐私。
-		// 使用 Ensure（幂等）而非 Force：新建账号 Extra 为空时效果相同，但更安全。
+		// OAuth 账号：创建后异步设置隐私或解析 Kiro profile_arn。
 		if account.Type == AccountTypeOAuth {
 			switch account.Platform {
 			case PlatformOpenAI:
@@ -674,6 +678,15 @@ func (s *adminServiceImpl) CreateAccount(ctx context.Context, input *CreateAccou
 						}
 					}()
 					s.EnsureAntigravityPrivacy(context.Background(), account)
+				}()
+			case PlatformKiro:
+				go func() {
+					defer func() {
+						if r := recover(); r != nil {
+							slog.Error("create_account_kiro_profile_arn_panic", "account_id", account.ID, "recover", r)
+						}
+					}()
+					s.EnsureKiroProfileArn(context.Background(), account)
 				}()
 			}
 		}
@@ -854,6 +867,11 @@ func (s *adminServiceImpl) UpdateAccount(ctx context.Context, id int64, input *U
 		}
 		ComputeQuotaResetAt(account.Extra)
 		NormalizeFixedQuotaWindows(account.Extra)
+		if isKiroDirectModeAccount(account) {
+			if err := ValidateKiroCreditUnitPriceFromExtra(account.Extra); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if input.Extra == nil {
 		account.Extra = prepareCodexFingerprintExtraForUpdate(account, account.Extra)
@@ -2187,6 +2205,8 @@ func getAccountPlatform(accountPlatform string) string {
 	switch strings.ToLower(strings.TrimSpace(accountPlatform)) {
 	case PlatformAntigravity:
 		return "Antigravity"
+	case PlatformKiro:
+		return "Kiro"
 	case PlatformAnthropic, "claude":
 		return "Anthropic"
 	default:
@@ -2338,6 +2358,23 @@ func (s *adminServiceImpl) EnsureAntigravityPrivacy(ctx context.Context, account
 	}
 	applyAntigravityPrivacyMode(account, mode)
 	return mode
+}
+
+// EnsureKiroProfileArn 检查 Kiro OAuth 账号是否已有 profile_arn，
+// 缺失或为占位符则调用 kiroResolveAndPersistProfileArn 解析并持久化。
+func (s *adminServiceImpl) EnsureKiroProfileArn(ctx context.Context, account *Account) string {
+	if account == nil || account.Platform != PlatformKiro || account.Type != AccountTypeOAuth {
+		return ""
+	}
+	existingARN := strings.TrimSpace(account.GetCredential("profile_arn"))
+	if existingARN != "" && !kiroIsPlaceholderProfileARN(existingARN) {
+		return existingARN
+	}
+	token := strings.TrimSpace(account.GetCredential("access_token"))
+	if token == "" {
+		return ""
+	}
+	return kiroResolveAndPersistProfileArn(ctx, s.accountRepo, account, token)
 }
 
 // ForceAntigravityPrivacy 强制重新设置 Antigravity OAuth 账号隐私，无论当前状态。

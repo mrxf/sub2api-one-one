@@ -4,6 +4,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"math"
 	"net/url"
@@ -55,6 +56,13 @@ type Account struct {
 
 	TempUnschedulableUntil  *time.Time
 	TempUnschedulableReason string
+
+	KiroQuotaState     string
+	KiroQuotaReason    string
+	KiroQuotaResetAt   *time.Time
+	KiroRuntimeState   string
+	KiroRuntimeReason  string
+	KiroRuntimeResetAt *time.Time
 
 	SessionWindowStart  *time.Time
 	SessionWindowEnd    *time.Time
@@ -313,6 +321,10 @@ func (a *Account) IsPrivacySet() bool {
 
 func (a *Account) IsGemini() bool {
 	return a.Platform == PlatformGemini
+}
+
+func (a *Account) IsKiro() bool {
+	return a != nil && a.Platform == PlatformKiro
 }
 
 func (a *Account) IsGrok() bool {
@@ -781,9 +793,12 @@ func (a *Account) SharedSnapshotCurrent() bool {
 
 func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]string {
 	if a.Credentials == nil {
-		// Antigravity 平台使用默认映射
+		// Antigravity / Kiro 平台使用默认映射
 		if a.Platform == domain.PlatformAntigravity {
 			return domain.DefaultAntigravityModelMapping
+		}
+		if a.Platform == domain.PlatformKiro {
+			return domain.DefaultKiroModelMapping
 		}
 		if a.Platform == domain.PlatformGrok {
 			return xai.DefaultModelMapping()
@@ -795,9 +810,12 @@ func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]stri
 		if a.IsGeminiGoogleOne() {
 			return geminicli.GoogleOneModelMapping()
 		}
-		// Antigravity 平台使用默认映射
+		// Antigravity / Kiro 平台使用默认映射
 		if a.Platform == domain.PlatformAntigravity {
 			return domain.DefaultAntigravityModelMapping
+		}
+		if a.Platform == domain.PlatformKiro {
+			return domain.DefaultKiroModelMapping
 		}
 		if a.Platform == domain.PlatformGrok {
 			return xai.DefaultModelMapping()
@@ -819,12 +837,15 @@ func (a *Account) resolveModelMapping(rawMapping map[string]any) map[string]stri
 		return result
 	}
 
-	// Antigravity 平台使用默认映射
+	// Antigravity / Kiro 平台使用默认映射
 	if a.IsGeminiGoogleOne() {
 		return geminicli.GoogleOneModelMapping()
 	}
 	if a.Platform == domain.PlatformAntigravity {
 		return domain.DefaultAntigravityModelMapping
+	}
+	if a.Platform == domain.PlatformKiro {
+		return domain.DefaultKiroModelMapping
 	}
 	if a.Platform == domain.PlatformGrok {
 		return xai.DefaultModelMapping()
@@ -1125,7 +1146,14 @@ func (a *Account) isModelMappingSupported(requestedModel string) bool {
 		return true
 	}
 	normalized := normalizeRequestedModelForLookup(a.Platform, requestedModel)
-	return normalized != requestedModel && mappingSupportsRequestedModel(mapping, normalized)
+	if normalized != requestedModel && mappingSupportsRequestedModel(mapping, normalized) {
+		return true
+	}
+	if isKiroDirectModeAccount(a) {
+		_, ok := resolveKiroClaudeAlias(mapping, requestedModel)
+		return ok
+	}
+	return false
 }
 
 // GetMappedModel 获取映射后的模型名（支持通配符，最长优先匹配）
@@ -1148,6 +1176,11 @@ func (a *Account) ResolveMappedModel(requestedModel string) (mappedModel string,
 	normalized := normalizeRequestedModelForLookup(a.Platform, requestedModel)
 	if normalized != requestedModel {
 		if mappedModel, matched := resolveRequestedModelInMapping(mapping, normalized); matched {
+			return mappedModel, true
+		}
+	}
+	if isKiroDirectModeAccount(a) {
+		if mappedModel, matched := resolveKiroClaudeAlias(mapping, requestedModel); matched {
 			return mappedModel, true
 		}
 	}
@@ -1231,6 +1264,9 @@ func (a *Account) GetBaseURL() string {
 	}
 	baseURL := a.GetCredential("base_url")
 	if baseURL == "" {
+		if a.Platform == PlatformKiro {
+			return ""
+		}
 		// TypeSafe keys must never fall back to the Anthropic host.
 		if a.Platform == PlatformTypeSafe {
 			return typesafe.DefaultBaseURL
@@ -2295,10 +2331,10 @@ func (a *Account) IsOpenAITokenExpired() bool {
 	return time.Now().Add(60 * time.Second).After(*expiresAt)
 }
 
-// IsMixedSchedulingEnabled 检查 antigravity 账户是否启用混合调度
-// 启用后可参与 anthropic/gemini 分组的账户调度
+// IsMixedSchedulingEnabled 检查 antigravity / kiro 账户是否启用混合调度
+// 启用后可参与 anthropic（以及 antigravity 参与 gemini）分组的账户调度
 func (a *Account) IsMixedSchedulingEnabled() bool {
-	if a.Platform != PlatformAntigravity {
+	if a == nil || (a.Platform != PlatformAntigravity && a.Platform != PlatformKiro) {
 		return false
 	}
 	if a.Extra == nil {
@@ -2651,6 +2687,87 @@ const (
 // 仅这两类账号支持 5h 窗口额度控制和会话数量控制
 func (a *Account) IsAnthropicOAuthOrSetupToken() bool {
 	return a.Platform == PlatformAnthropic && (a.Type == AccountTypeOAuth || a.Type == AccountTypeSetupToken)
+}
+
+// CreditUnitPriceUSD returns the account-level USD price per upstream credit used
+// for display-only cost estimates (Kiro: extra.kiro_credit_unit_price_usd).
+// Unset, non-numeric or non-positive values yield 0.
+func (a *Account) CreditUnitPriceUSD() float64 {
+	if a == nil || a.Extra == nil {
+		return 0
+	}
+	var key string
+	switch a.Platform {
+	case PlatformKiro:
+		key = "kiro_credit_unit_price_usd"
+	default:
+		return 0
+	}
+	var value float64
+	switch v := a.Extra[key].(type) {
+	case float64:
+		value = v
+	case float32:
+		value = float64(v)
+	case int:
+		value = float64(v)
+	case int64:
+		value = float64(v)
+	case json.Number:
+		value, _ = v.Float64()
+	case string:
+		value, _ = strconv.ParseFloat(strings.TrimSpace(v), 64)
+	}
+	if math.IsNaN(value) || math.IsInf(value, 0) || value <= 0 {
+		return 0
+	}
+	return value
+}
+
+// ValidateKiroCreditUnitPriceFromExtra rejects invalid account-level Kiro credit pricing.
+func ValidateKiroCreditUnitPriceFromExtra(extra map[string]any) error {
+	return validateCreditUnitPriceFromExtra(extra, "kiro_credit_unit_price_usd")
+}
+
+func validateCreditUnitPriceFromExtra(extra map[string]any, key string) error {
+	if extra == nil {
+		return nil
+	}
+	raw, ok := extra[key]
+	if !ok || raw == nil {
+		return nil
+	}
+
+	var value float64
+	switch v := raw.(type) {
+	case float64:
+		value = v
+	case float32:
+		value = float64(v)
+	case int:
+		value = float64(v)
+	case int64:
+		value = float64(v)
+	case json.Number:
+		parsed, err := v.Float64()
+		if err != nil {
+			return fmt.Errorf("%s must be a number", key)
+		}
+		value = parsed
+	case string:
+		parsed, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		if err != nil {
+			return fmt.Errorf("%s must be a number", key)
+		}
+		value = parsed
+	default:
+		return fmt.Errorf("%s must be a number", key)
+	}
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < 0 {
+		return fmt.Errorf("%s must be a finite number >= 0", key)
+	}
+	extra[key] = value
+	return nil
 }
 
 // IsTLSFingerprintEnabled 检查是否启用 TLS 指纹伪装

@@ -86,6 +86,8 @@ const labelI18nKeys: Record<string, string> = {
   shared: 'monitorCommon.quota.labels.shared',
   pro: 'monitorCommon.quota.labels.pro',
   flash: 'monitorCommon.quota.labels.flash',
+  credits: 'monitorCommon.quota.labels.credits',
+  bonus: 'monitorCommon.quota.labels.bonus',
 }
 
 function windowLabel(window: string): string {

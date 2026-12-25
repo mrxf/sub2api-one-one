@@ -480,5 +480,6 @@ func updatedAccountRows(id int64, extra string) *sqlmock.Rows {
 		service.StatusActive, nil, nil, nil, false, true, nil, nil, nil, nil, nil, nil,
 		nil, nil, nil, service.QuotaDimensionGlobal,
 		nil, nil, service.AccountSaleStatusNone, 0.0, 0.0, 0.0, nil, nil, nil, nil, nil,
+		nil, 0.0, "", nil,
 	)
 }

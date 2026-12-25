@@ -22,6 +22,7 @@ const (
 	PlatformOpenAI      = "openai"
 	PlatformGemini      = "gemini"
 	PlatformAntigravity = "antigravity"
+	PlatformKiro        = "kiro"
 	PlatformGrok        = "grok"
 	// 国产 OpenAI 兼容供应商（经 OpenAI 网关转发，按 Chat Completions 协议）。
 	PlatformKimi     = "kimi"     // Kimi (月之暗面 / Moonshot)
@@ -234,4 +235,107 @@ var DefaultBedrockModelMapping = map[string]string{
 	// Claude Haiku
 	"claude-haiku-4-5":          "us.anthropic.claude-haiku-4-5-20251001-v1:0",
 	"claude-haiku-4-5-20251001": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+}
+
+// DefaultKiroModelMapping 是 Kiro 平台的默认模型映射。
+// 键为客户端请求的公开模型名/别名，值为发送到 Kiro 上游的内部 modelId。
+// 注意：Kiro 上游不接受带 -thinking 或日期后缀的 modelId，思考模式由 payload 层按
+// additionalModelRequestFields / <thinking_mode> 统一控制。
+var DefaultKiroModelMapping = map[string]string{
+	"auto": "auto",
+
+	// Claude 5.5 / 5 / Fable 系列
+	"claude-opus-5-5":          "claude-opus-5.5",
+	"claude-opus-5-5-thinking": "claude-opus-5.5",
+	"claude-opus-5-6":          "claude-opus-5.6",
+	"claude-opus-5-6-thinking": "claude-opus-5.6",
+	"claude-opus-5.6":          "claude-opus-5.6",
+	"claude-opus-5.6-thinking": "claude-opus-5.6",
+	"claude-opus-5.5":          "claude-opus-5.5",
+	"claude-opus-5.5-thinking": "claude-opus-5.5",
+	"claude-sonnet-5-6":          "claude-sonnet-5.6",
+	"claude-sonnet-5-6-thinking": "claude-sonnet-5.6",
+	"claude-sonnet-5.6":          "claude-sonnet-5.6",
+	"claude-sonnet-5.6-thinking": "claude-sonnet-5.6",
+	"claude-sonnet-5-5":          "claude-sonnet-5.5",
+	"claude-sonnet-5-5-thinking": "claude-sonnet-5.5",
+	"claude-sonnet-5.5":          "claude-sonnet-5.5",
+	"claude-sonnet-5.5-thinking": "claude-sonnet-5.5",
+	"claude-haiku-5-5":          "claude-haiku-5.5",
+	"claude-haiku-5-5-thinking": "claude-haiku-5.5",
+	"claude-haiku-5.5":          "claude-haiku-5.5",
+	"claude-haiku-5.5-thinking": "claude-haiku-5.5",
+	"claude-opus-5":             "claude-opus-5",
+	"claude-opus-5-thinking":    "claude-opus-5",
+	"claude-sonnet-5":           "claude-sonnet-5",
+	"claude-sonnet-5-thinking":  "claude-sonnet-5",
+	"claude-fable-5":            "claude-fable-5",
+	"claude-fable-5-1":          "claude-fable-5.1",
+	"claude-fable-5.1":          "claude-fable-5.1",
+	"claude-fable-5-2":          "claude-fable-5.2",
+	"claude-fable-5.2":          "claude-fable-5.2",
+
+	// Claude 4.8 / 4.7 / 4.6 系列
+	"claude-opus-4-8":          "claude-opus-4.8",
+	"claude-opus-4-8-thinking": "claude-opus-4.8",
+	"claude-opus-4.8":          "claude-opus-4.8",
+	"claude-opus-4.8-thinking": "claude-opus-4.8",
+	"claude-opus-4-7":          "claude-opus-4.7",
+	"claude-opus-4-7-thinking": "claude-opus-4.7",
+	"claude-opus-4.7":          "claude-opus-4.7",
+	"claude-opus-4.7-thinking": "claude-opus-4.7",
+	"claude-opus-4-6":          "claude-opus-4.6",
+	"claude-opus-4-6-thinking": "claude-opus-4.6",
+	"claude-opus-4.6":          "claude-opus-4.6",
+	"claude-opus-4.6-thinking": "claude-opus-4.6",
+	"claude-sonnet-4-6":          "claude-sonnet-4.6",
+	"claude-sonnet-4-6-thinking": "claude-sonnet-4.6",
+	"claude-sonnet-4.6":          "claude-sonnet-4.6",
+	"claude-sonnet-4.6-thinking": "claude-sonnet-4.6",
+
+	// Claude 4.5 系列（含带日期与不带日期标准名）
+	"claude-opus-4-5":                   "claude-opus-4.5",
+	"claude-opus-4-5-thinking":          "claude-opus-4.5",
+	"claude-opus-4-5-20251101":          "claude-opus-4.5",
+	"claude-opus-4-5-20251101-thinking": "claude-opus-4.5",
+	"claude-opus-4.5":                   "claude-opus-4.5",
+	"claude-opus-4.5-thinking":          "claude-opus-4.5",
+	"claude-sonnet-4-5":                   "claude-sonnet-4.5",
+	"claude-sonnet-4-5-thinking":          "claude-sonnet-4.5",
+	"claude-sonnet-4-5-20250929":          "claude-sonnet-4.5",
+	"claude-sonnet-4-5-20250929-thinking": "claude-sonnet-4.5",
+	"claude-sonnet-4.5":                   "claude-sonnet-4.5",
+	"claude-sonnet-4.5-thinking":          "claude-sonnet-4.5",
+	"claude-haiku-4-5":                   "claude-haiku-4.5",
+	"claude-haiku-4-5-thinking":          "claude-haiku-4.5",
+	"claude-haiku-4-5-20251001":          "claude-haiku-4.5",
+	"claude-haiku-4-5-20251001-thinking": "claude-haiku-4.5",
+	"claude-haiku-4.5":                   "claude-haiku-4.5",
+	"claude-haiku-4.5-thinking":          "claude-haiku-4.5",
+
+	// Kiro 原生 GPT 系列
+	"gpt-6.2-astra":     "gpt-6.2-astra",
+	"gpt-6-2-astra":     "gpt-6.2-astra",
+	"gpt-6-luna":        "gpt-6-luna",
+	"gpt-5.6-sol":       "gpt-5.6-sol",
+	"gpt-5-6-sol":       "gpt-5.6-sol",
+	"gpt-5.6-terra":     "gpt-5.6-terra",
+	"gpt-5-6-terra":     "gpt-5.6-terra",
+	"gpt-5.6-luna":      "gpt-5.6-luna",
+	"gpt-5-6-luna":      "gpt-5.6-luna",
+	"codex-auto-review": "gpt-5.6-luna",
+
+	// Kiro 原生开源/第三方模型
+	"grok-4.7":         "grok-4.7",
+	"grok-4-7":         "grok-4.7",
+	"kimi-k3":          "kimi-k3",
+	"deepseek-3.2":     "deepseek-3.2",
+	"deepseek-3-2":     "deepseek-3.2",
+	"minimax-m2.5":     "minimax-m2.5",
+	"minimax-m2-5":     "minimax-m2.5",
+	"minimax-m2.1":     "minimax-m2.1",
+	"minimax-m2-1":     "minimax-m2.1",
+	"glm-5":            "glm-5",
+	"qwen3-coder-next": "qwen3-coder-next",
+	"amazon-ergo":      "amazon-ergo",
 }

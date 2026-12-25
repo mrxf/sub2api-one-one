@@ -317,7 +317,7 @@ func TestCompositeGroupSchedulerHasAllCanonicalPlatformBuckets(t *testing.T) {
 		platforms = append(platforms, platform)
 	}
 	require.ElementsMatch(t,
-		[]string{PlatformAnthropic, PlatformGemini, PlatformOpenAI, PlatformAntigravity, PlatformGrok, PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformTypeSafe, PlatformCommandCode, PlatformCline, PlatformOllamaCloud},
+		[]string{PlatformAnthropic, PlatformKiro, PlatformGemini, PlatformOpenAI, PlatformAntigravity, PlatformGrok, PlatformKimi, PlatformZhipu, PlatformDeepseek, PlatformMiniMax, PlatformOpenCodeGo, PlatformTypeSafe, PlatformCommandCode, PlatformCline, PlatformOllamaCloud},
 		platforms,
 	)
 }
@@ -341,4 +341,16 @@ func TestCompositeConcretePlatformsIncludeOllamaCloud(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Equal(t, PlatformOllamaCloud, route.TargetPlatform)
+}
+
+func TestCompositeConcretePlatformsIncludeKiro(t *testing.T) {
+	require.True(t, isConcreteRequestPlatform(PlatformKiro))
+	require.True(t, canCopyAccountsFromGroupPlatform(PlatformComposite, PlatformKiro))
+
+	route, err := compositeRouteFromInput(101, CompositeRouteInput{
+		PublicModel:    "claude-opus-4-8",
+		TargetPlatform: PlatformKiro,
+	})
+	require.NoError(t, err)
+	require.Equal(t, PlatformKiro, route.TargetPlatform)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sort"
+	"strings"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -228,6 +229,8 @@ func poolPlatformSortOrder(p string) int {
 		return 2
 	case PlatformAntigravity:
 		return 3
+	case PlatformKiro:
+		return 4
 	default:
 		return 10
 	}
@@ -254,6 +257,16 @@ func buildSubscriptionPoolHealthReport(inputs []poolGroupHealthInput, now time.T
 			TotalAccounts:    len(in.Accounts),
 			AlertReasons:     []string{},
 		}
+
+		distinctAccountPlatforms := make(map[string]struct{}, 2)
+		for _, acc := range in.Accounts {
+			p := strings.TrimSpace(acc.Platform)
+			if p == "" {
+				p = in.Group.Platform
+			}
+			distinctAccountPlatforms[p] = struct{}{}
+		}
+		showPlatformBreakdown := in.Group.Platform == PlatformComposite || len(distinctAccountPlatforms) > 1
 
 		platformStats := make(map[string]*SubscriptionPoolPlatformHealth)
 		ensurePlatform := func(p string) *SubscriptionPoolPlatformHealth {
@@ -310,10 +323,10 @@ func buildSubscriptionPoolHealthReport(inputs []poolGroupHealthInput, now time.T
 		item.ActualWeeklyUsedUSD = round2(item.ActualWeeklyUsedUSD)
 		item.ActualFiveHourUsedUSD = round2(item.ActualFiveHourUsedUSD)
 
-		// 2. 分类公共号池账号健康度（同时按平台拆解，防止组合分组中单平台断供被掩盖）
+		// 2. 分类公共号池账号健康度（同时按平台拆解，防止组合分组或混合分组中单平台断供被掩盖）
 		for _, acc := range in.Accounts {
 			var pStat *SubscriptionPoolPlatformHealth
-			if in.Group.Platform == PlatformComposite {
+			if showPlatformBreakdown {
 				pStat = ensurePlatform(acc.Platform)
 				pStat.TotalAccounts++
 			}
@@ -347,7 +360,7 @@ func buildSubscriptionPoolHealthReport(inputs []poolGroupHealthInput, now time.T
 			}
 		}
 
-		if in.Group.Platform == PlatformComposite && len(platformStats) > 0 {
+		if showPlatformBreakdown && len(platformStats) > 0 {
 			totalPlatformWeekly := 0.0
 			for _, st := range platformStats {
 				totalPlatformWeekly += st.ActualWeeklyUsedUSD

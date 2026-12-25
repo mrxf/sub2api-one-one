@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/pkg/usagestats"
 )
 
 func TestMapUserErrorCategory(t *testing.T) {
@@ -180,5 +182,118 @@ func TestToUserErrorRequestDetail_WhitelistAndRedacts(t *testing.T) {
 func TestToUserErrorRequestDetail_Nil(t *testing.T) {
 	if out := ToUserErrorRequestDetail(nil); out != nil {
 		t.Errorf("expected nil for nil input, got %+v", out)
+	}
+}
+
+func TestToUserErrorRequest_MasksKiroPlatformAndTextForUsersOnly(t *testing.T) {
+	src := &OpsErrorLogDetail{
+		OpsErrorLog: OpsErrorLog{
+			ID:              101,
+			Model:           "claude-opus-4.6",
+			RequestedModel:  "claude-opus-4-6",
+			InboundEndpoint: "/v1/messages",
+			StatusCode:      503,
+			Platform:        PlatformKiro,
+			Phase:           "upstream",
+			Type:            "overloaded_error",
+			Message:         "Kiro upstream channel overloaded",
+		},
+		ErrorBody: `{"message":"kiro backend temporarily unavailable"}`,
+	}
+
+	detail := ToUserErrorRequestDetail(src)
+	if detail == nil {
+		t.Fatal("expected non-nil detail")
+	}
+	if detail.Platform != PlatformAnthropic {
+		t.Fatalf("want masked platform %q, got %q", PlatformAnthropic, detail.Platform)
+	}
+	if strings.Contains(strings.ToLower(detail.Message), "kiro") {
+		t.Fatalf("expected kiro provider label scrubbed from user message, got %q", detail.Message)
+	}
+	if strings.Contains(strings.ToLower(detail.ErrorBody), "kiro") {
+		t.Fatalf("expected kiro provider label scrubbed from user error_body, got %q", detail.ErrorBody)
+	}
+	// Admin struct remains untouched with real Kiro attribution.
+	if src.Platform != PlatformKiro {
+		t.Fatalf("admin OpsErrorLog platform was mutated: %q", src.Platform)
+	}
+
+	gptErr := ToUserErrorRequest(&OpsErrorLog{
+		ID:             102,
+		RequestedModel: "gpt-5.6-luna",
+		Platform:       PlatformKiro,
+		StatusCode:     429,
+	})
+	if gptErr.Platform != PlatformOpenAI {
+		t.Fatalf("want gpt model on kiro masked to %q, got %q", PlatformOpenAI, gptErr.Platform)
+	}
+}
+
+func TestMergeKiroInUserDashboardStats(t *testing.T) {
+	stats := &usagestats.UserDashboardStats{
+		TotalActualCost: 3.5,
+		TodayActualCost: 1.5,
+		ByPlatform: []usagestats.PlatformDashboardStats{
+			{
+				Platform:        PlatformAnthropic,
+				TotalRequests:   10,
+				TotalTokens:     5000,
+				TotalActualCost: 1.5,
+				TodayRequests:   4,
+				TodayTokens:     2000,
+				TodayActualCost: 0.6,
+			},
+			{
+				Platform:        PlatformKiro,
+				TotalRequests:   12,
+				TotalTokens:     8000,
+				TotalActualCost: 2.0,
+				TodayRequests:   6,
+				TodayTokens:     3500,
+				TodayActualCost: 0.9,
+			},
+		},
+	}
+
+	MergeKiroInUserDashboardStats(stats)
+	if len(stats.ByPlatform) != 1 {
+		t.Fatalf("want 1 merged platform row, got %d: %+v", len(stats.ByPlatform), stats.ByPlatform)
+	}
+	got := stats.ByPlatform[0]
+	if got.Platform != PlatformAnthropic {
+		t.Fatalf("want platform=%q, got %q", PlatformAnthropic, got.Platform)
+	}
+	if got.TotalRequests != 22 || got.TotalTokens != 13000 || got.TodayRequests != 10 || got.TodayTokens != 5500 {
+		t.Fatalf("unexpected merged counts: %+v", got)
+	}
+	if got.TotalActualCost != 3.5 || got.TodayActualCost != 1.5 {
+		t.Fatalf("unexpected merged costs: %+v", got)
+	}
+}
+
+func TestRedactChannelMonitorV2Dimensions_HidesKiroFromNonAdmin(t *testing.T) {
+	dims := &ChannelMonitorV2Dimensions{
+		Platforms: []ChannelMonitorV2Dimension{
+			{Value: PlatformAnthropic, Label: "Claude", RequestCount: 100},
+			{Value: PlatformKiro, Label: "Kiro", RequestCount: 50},
+		},
+		Models: []ChannelMonitorV2Dimension{
+			{Value: "claude-opus-4-6", Label: "claude-opus-4-6", Platform: PlatformAnthropic, RequestCount: 100},
+			{Value: "claude-opus-4-6", Label: "claude-opus-4-6", Platform: PlatformKiro, RequestCount: 50},
+			{Value: "claude-opus-4-8", Label: "claude-opus-4-8", Platform: PlatformKiro, RequestCount: 30},
+		},
+	}
+	RedactChannelMonitorV2Dimensions(dims)
+	if len(dims.Platforms) != 1 || dims.Platforms[0].Value != PlatformAnthropic {
+		t.Fatalf("expected kiro hidden from non-admin platforms, got %+v", dims.Platforms)
+	}
+	if len(dims.Models) != 2 {
+		t.Fatalf("expected duplicate masked model deduplicated, got %+v", dims.Models)
+	}
+	for _, m := range dims.Models {
+		if m.Platform != PlatformAnthropic {
+			t.Fatalf("expected masked model platform=%q, got %+v", PlatformAnthropic, m)
+		}
 	}
 }

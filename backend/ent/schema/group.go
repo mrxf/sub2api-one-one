@@ -116,6 +116,11 @@ func (Group) Fields() []ent.Field {
 			Default(domain.GroupPlatformSubLimits{}).
 			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
 			Comment("按平台家族设置的订阅窗口占比硬上限（比例 ∈ (0,1]）"),
+		field.JSON("platform_traffic_weights", domain.GroupPlatformTrafficWeights{}).
+			Optional().
+			Default(domain.GroupPlatformTrafficWeights{}).
+			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
+			Comment("多平台混用分组的新会话流量占用比例权重（platform -> weight >= 0，0 表示仅兜底）"),
 		field.Int("default_validity_days").
 			Default(30),
 
@@ -317,6 +322,37 @@ func (Group) Fields() []ent.Field {
 			Default([]domain.ReasoningEffortMapping{}).
 			SchemaType(map[string]string{dialect.Postgres: "jsonb"}).
 			Comment("OpenAI reasoning effort 自定义映射；可按模型精确名、前缀或后缀限定，先映射再应用上限"),
+
+		// Kiro 平台配置（kiro 分组与含 kiro 账号的混合/composite 分组生效）
+		field.Bool("kiro_cache_emulation_enabled").
+			Default(true).
+			Comment("是否启用 Kiro 本地提示词缓存模拟兜底（上游返回真实缓存 token 时优先采用上游真实值）"),
+		field.Bool("kiro_auto_sticky_enabled").
+			Default(true).
+			Comment("是否启用 Kiro 自动会话上下文粘性路由"),
+		field.Int("kiro_sticky_session_ttl_seconds").
+			Default(3600).
+			Comment("Kiro 自动会话粘性绑定 TTL（秒）"),
+		field.Float("kiro_cache_emulation_ratio").
+			SchemaType(map[string]string{dialect.Postgres: "decimal(5,4)"}).
+			Default(1.0).
+			Comment("Kiro 模拟缓存生效比例，范围 0-1"),
+		field.String("kiro_cache_emulation_mode").
+			MaxLen(16).
+			Default("uniform").
+			Comment("Kiro 模拟缓存比例模式：uniform=统一比例，independent=独立比例"),
+		field.Float("kiro_cache_creation_emulation_ratio").
+			SchemaType(map[string]string{dialect.Postgres: "decimal(5,4)"}).
+			Default(1.0).
+			Comment("Kiro 缓存创建模拟比例，范围 0-1（独立模式生效）"),
+		field.Float("kiro_cache_read_emulation_ratio").
+			SchemaType(map[string]string{dialect.Postgres: "decimal(5,4)"}).
+			Default(1.0).
+			Comment("Kiro 缓存读取模拟比例，范围 0-1（独立模式生效）"),
+		field.String("kiro_endpoint_mode").
+			MaxLen(8).
+			Default("krs").
+			Comment("Kiro 推理 endpoint：krs=Kiro Runtime Service (runtime.{region}.kiro.dev), auto=KRS优先+Q兜底, q=AWS Q (q.{region}.amazonaws.com)"),
 
 		// 分组利润控制（migration 192/193）：openai/anthropic/gemini/grok/antigravity
 		// 的 token 分组可启用，composite 分组不能直接启用。

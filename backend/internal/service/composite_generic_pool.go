@@ -78,7 +78,7 @@ func genericCompositePoolAccountServable(account *Account) bool {
 		return false
 	}
 	switch account.Platform {
-	case PlatformAnthropic, PlatformGemini, PlatformAntigravity:
+	case PlatformAnthropic, PlatformGemini, PlatformAntigravity, PlatformKiro:
 		return true
 	}
 	if account.RequiresOpenAIProtocolChain() {
@@ -97,7 +97,7 @@ func genericCompositePoolAccountServable(account *Account) bool {
 
 // GenericCompositePoolCountableAccount 报告账号可被 generic count_tokens 链路服务
 // （端点转发或本地估算兜底由 handler 分发决定）：anthropic 原生 / anthropic-协议 /
-// adaptive / gemini / antigravity 可计数；纯 OpenAI 族（无 Anthropic 协议能力）不算。
+// adaptive / gemini / antigravity / 非直连 kiro 可计数；纯 OpenAI 族与直连 Kiro 账号跳过。
 // 导出供 handler 层在池请求跳过不可计数账号（重选而非 500）。
 func GenericCompositePoolCountableAccount(account *Account) bool {
 	if account == nil {
@@ -106,6 +106,8 @@ func GenericCompositePoolCountableAccount(account *Account) bool {
 	switch account.Platform {
 	case PlatformAnthropic, PlatformGemini, PlatformAntigravity:
 		return true
+	case PlatformKiro:
+		return !isKiroDirectModeAccount(account)
 	}
 	if account.RequiresOpenAIProtocolChain() {
 		return false

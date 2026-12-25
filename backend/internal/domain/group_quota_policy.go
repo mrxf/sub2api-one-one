@@ -99,6 +99,8 @@ func SubscriptionPlatformDisplayName(family string) string {
 		return "Gemini"
 	case PlatformAntigravity:
 		return "Antigravity"
+	case PlatformKiro:
+		return "Kiro"
 	case PlatformGrok:
 		return "Grok"
 	default:
@@ -107,6 +109,42 @@ func SubscriptionPlatformDisplayName(family string) string {
 			return "Model"
 		}
 		return trimmed
+	}
+}
+
+// MaskKiroPlatformForUser masks the internal "kiro" upstream platform on
+// user-facing surfaces by mapping it to the model's public provider family
+// (defaulting to "anthropic" / Claude). Admin surfaces must NOT call this
+// helper so operator analytics and cost accounting preserve real Kiro metrics.
+func MaskKiroPlatformForUser(platform, model string) string {
+	trimmed := strings.TrimSpace(platform)
+	if !strings.EqualFold(trimmed, PlatformKiro) {
+		return trimmed
+	}
+	m := strings.ToLower(strings.TrimSpace(model))
+	m = strings.TrimPrefix(m, "models/")
+	if idx := strings.LastIndex(m, "/"); idx >= 0 && idx+1 < len(m) {
+		m = m[idx+1:]
+	}
+	switch {
+	case strings.HasPrefix(m, "gpt-") || strings.HasPrefix(m, "gpt5") || strings.HasPrefix(m, "gpt6") ||
+		strings.HasPrefix(m, "o1") || strings.HasPrefix(m, "o3") ||
+		strings.HasPrefix(m, "o4") || strings.HasPrefix(m, "o5") || strings.Contains(m, "codex"):
+		return PlatformOpenAI
+	case strings.HasPrefix(m, "gemini"):
+		return PlatformGemini
+	case m == "grok" || strings.HasPrefix(m, "grok-"):
+		return PlatformGrok
+	case strings.HasPrefix(m, "deepseek"):
+		return PlatformDeepseek
+	case strings.HasPrefix(m, "kimi-") || strings.HasPrefix(m, "moonshot-"):
+		return PlatformKimi
+	case strings.HasPrefix(m, "minimax-"):
+		return PlatformMiniMax
+	case strings.HasPrefix(m, "glm-"):
+		return PlatformZhipu
+	default:
+		return PlatformAnthropic
 	}
 }
 
@@ -160,11 +198,13 @@ func ValidateGroupQuotaWeights(weights []GroupQuotaWeight) error {
 // (platform, model), defaulting to 1.0 when no rule matches.
 //
 // Deterministic precedence:
-//  1. Exact model match + matching platform
-//  2. Exact model match (any platform)
-//  3. Longest prefix model match ("prefix*") + matching platform
-//  4. Longest prefix model match ("prefix*") (any platform)
-//  5. Platform-only rule (empty model_pattern)
+//  1. Exact model match + exact concrete platform (e.g. platform="kiro")
+//  2. Exact model match + family platform (e.g. platform="anthropic" for claude-* on kiro)
+//  3. Exact model match (any platform)
+//  4. Longest prefix model match ("prefix*") + exact concrete platform
+//  5. Longest prefix model match ("prefix*") + family platform
+//  6. Longest prefix model match ("prefix*") (any platform)
+//  7. Platform-only rule (exact concrete platform > family platform)
 func ResolveGroupQuotaWeight(weights []GroupQuotaWeight, platform, model string) float64 {
 	if len(weights) == 0 {
 		return 1.0
@@ -174,14 +214,19 @@ func ResolveGroupQuotaWeight(weights []GroupQuotaWeight, platform, model string)
 	targetModel := strings.ToLower(strings.TrimSpace(model))
 	targetModel = strings.TrimPrefix(targetModel, "models/")
 
-	platformMatches := func(rulePlatform string) bool {
+	// platformMatchScore returns 2 for exact concrete platform, 1 for family platform,
+	// 0 for wildcard (empty rule platform), and -1 for mismatch.
+	platformMatchScore := func(rulePlatform string) int {
 		if rulePlatform == "" {
-			return true
+			return 0
 		}
 		if targetPlatform != "" && rulePlatform == targetPlatform {
-			return true
+			return 2
 		}
-		return familyPlatform != "" && rulePlatform == familyPlatform
+		if familyPlatform != "" && rulePlatform == familyPlatform {
+			return 1
+		}
+		return -1
 	}
 
 	bestTier := -1
@@ -200,31 +245,26 @@ func ResolveGroupQuotaWeight(weights []GroupQuotaWeight, platform, model string)
 		if rp == "" && rm == "" {
 			continue
 		}
-		if !platformMatches(rp) {
+		pScore := platformMatchScore(rp)
+		if pScore < 0 {
 			continue
 		}
 
 		tier := -1
 		prefixLen := 0
 		if rm == "" {
-			// Platform-only rule (rp must be non-empty here).
-			tier = 0
+			// Platform-only rule (rp must be non-empty here, so pScore is 1 or 2 -> tier 0 or 1).
+			tier = pScore - 1
 		} else if targetModel != "" {
 			if rm == targetModel {
-				if rp != "" {
-					tier = 4
-				} else {
-					tier = 3
-				}
+				// Exact model: wildcard=5, family=6, concrete=7
+				tier = 5 + pScore
 				prefixLen = len(rm)
 			} else if strings.HasSuffix(rm, "*") {
 				prefix := strings.TrimSuffix(rm, "*")
 				if strings.HasPrefix(targetModel, prefix) {
-					if rp != "" {
-						tier = 2
-					} else {
-						tier = 1
-					}
+					// Prefix model: wildcard=2, family=3, concrete=4
+					tier = 2 + pScore
 					prefixLen = len(prefix)
 				}
 			}

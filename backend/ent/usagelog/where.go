@@ -285,6 +285,11 @@ func VideoDurationSeconds(v int) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldVideoDurationSeconds, v))
 }
 
+// KiroCredits applies equality check predicate on the "kiro_credits" field. It's identical to KiroCreditsEQ.
+func KiroCredits(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldKiroCredits, v))
+}
+
 // CacheTTLOverridden applies equality check predicate on the "cache_ttl_overridden" field. It's identical to CacheTTLOverriddenEQ.
 func CacheTTLOverridden(v bool) predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldEQ(FieldCacheTTLOverridden, v))
@@ -2538,6 +2543,66 @@ func VideoDurationSecondsIsNil() predicate.UsageLog {
 // VideoDurationSecondsNotNil applies the NotNil predicate on the "video_duration_seconds" field.
 func VideoDurationSecondsNotNil() predicate.UsageLog {
 	return predicate.UsageLog(sql.FieldNotNull(FieldVideoDurationSeconds))
+}
+
+// KiroCreditsEQ applies the EQ predicate on the "kiro_credits" field.
+func KiroCreditsEQ(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldEQ(FieldKiroCredits, v))
+}
+
+// KiroCreditsNEQ applies the NEQ predicate on the "kiro_credits" field.
+func KiroCreditsNEQ(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNEQ(FieldKiroCredits, v))
+}
+
+// KiroCreditsIn applies the In predicate on the "kiro_credits" field.
+func KiroCreditsIn(vs ...float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIn(FieldKiroCredits, vs...))
+}
+
+// KiroCreditsNotIn applies the NotIn predicate on the "kiro_credits" field.
+func KiroCreditsNotIn(vs ...float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotIn(FieldKiroCredits, vs...))
+}
+
+// KiroCreditsGT applies the GT predicate on the "kiro_credits" field.
+func KiroCreditsGT(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGT(FieldKiroCredits, v))
+}
+
+// KiroCreditsGTE applies the GTE predicate on the "kiro_credits" field.
+func KiroCreditsGTE(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldGTE(FieldKiroCredits, v))
+}
+
+// KiroCreditsLT applies the LT predicate on the "kiro_credits" field.
+func KiroCreditsLT(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLT(FieldKiroCredits, v))
+}
+
+// KiroCreditsLTE applies the LTE predicate on the "kiro_credits" field.
+func KiroCreditsLTE(v float64) predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldLTE(FieldKiroCredits, v))
+}
+
+// KiroCreditsIsNil applies the IsNil predicate on the "kiro_credits" field.
+func KiroCreditsIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldKiroCredits))
+}
+
+// KiroCreditsNotNil applies the NotNil predicate on the "kiro_credits" field.
+func KiroCreditsNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldKiroCredits))
+}
+
+// KiroBillingMetaIsNil applies the IsNil predicate on the "kiro_billing_meta" field.
+func KiroBillingMetaIsNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldIsNull(FieldKiroBillingMeta))
+}
+
+// KiroBillingMetaNotNil applies the NotNil predicate on the "kiro_billing_meta" field.
+func KiroBillingMetaNotNil() predicate.UsageLog {
+	return predicate.UsageLog(sql.FieldNotNull(FieldKiroBillingMeta))
 }
 
 // CacheTTLOverriddenEQ applies the EQ predicate on the "cache_ttl_overridden" field.

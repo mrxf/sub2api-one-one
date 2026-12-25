@@ -88,3 +88,15 @@ func TestValidateGroupQuotaWeightsAndSubLimits(t *testing.T) {
 		PlatformComposite: {WeeklyRatio: 0.5},
 	}))
 }
+
+func TestMaskKiroPlatformForUser(t *testing.T) {
+	require.Equal(t, PlatformAnthropic, MaskKiroPlatformForUser(PlatformKiro, "claude-opus-4-6"))
+	require.Equal(t, PlatformAnthropic, MaskKiroPlatformForUser("KIRO", "auto"))
+	require.Equal(t, PlatformAnthropic, MaskKiroPlatformForUser(PlatformKiro, ""))
+	require.Equal(t, PlatformOpenAI, MaskKiroPlatformForUser(PlatformKiro, "gpt-5.6-luna"))
+	require.Equal(t, PlatformDeepseek, MaskKiroPlatformForUser(PlatformKiro, "deepseek-3.2"))
+	require.Equal(t, PlatformMiniMax, MaskKiroPlatformForUser(PlatformKiro, "minimax-m2.5"))
+	require.Equal(t, PlatformZhipu, MaskKiroPlatformForUser(PlatformKiro, "glm-5"))
+	require.Equal(t, PlatformOpenAI, MaskKiroPlatformForUser(PlatformOpenAI, "gpt-5.4"))
+	require.Equal(t, PlatformAntigravity, MaskKiroPlatformForUser(PlatformAntigravity, "claude-opus-4-6"))
+}

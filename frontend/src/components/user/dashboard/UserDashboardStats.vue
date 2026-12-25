@@ -254,6 +254,7 @@ const PLATFORM_LABELS: Record<string, string> = {
   openai: 'OpenAI',
   gemini: 'Gemini',
   antigravity: 'Antigravity',
+  kiro: 'Kiro',
   grok: 'Grok',
   kimi: 'Kimi',
   zhipu: 'Zhipu GLM',
@@ -269,13 +270,32 @@ const platformLabel = (p: string) => PLATFORM_LABELS[p] ?? p
 // 避免 Row 1 总值与 Row 3 平台拆分加总对不上、用户困惑。
 const OTHER_THRESHOLD = 0.0001
 const platformCards = computed<FusedPlatformCard[]>(() => {
-  // 建立 by_platform Map
+  // 建立 by_platform Map；用户侧面板将底层 kiro 渠道自动归并到 anthropic（Claude），不在用户端暴露 Kiro 卡片。
   const byPlat = new Map<string, PlatformDashboardStats>()
-  for (const item of props.stats?.by_platform ?? []) byPlat.set(item.platform, item)
+  for (const item of props.stats?.by_platform ?? []) {
+    const plat = item.platform?.trim().toLowerCase() === 'kiro' ? 'anthropic' : item.platform
+    const prev = byPlat.get(plat)
+    if (prev) {
+      byPlat.set(plat, {
+        platform: plat,
+        total_requests: (prev.total_requests ?? 0) + (item.total_requests ?? 0),
+        total_tokens: (prev.total_tokens ?? 0) + (item.total_tokens ?? 0),
+        total_actual_cost: (prev.total_actual_cost ?? 0) + (item.total_actual_cost ?? 0),
+        today_requests: (prev.today_requests ?? 0) + (item.today_requests ?? 0),
+        today_tokens: (prev.today_tokens ?? 0) + (item.today_tokens ?? 0),
+        today_actual_cost: (prev.today_actual_cost ?? 0) + (item.today_actual_cost ?? 0),
+      })
+    } else {
+      byPlat.set(plat, { ...item, platform: plat })
+    }
+  }
 
-  // 建立 quota Map。三档全空的记录不产生卡片，挂到卡片上也不渲染配额区。
+  // 建立 quota Map。三档全空的记录不产生卡片，挂到卡片上也不渲染配额区；隐藏内部 kiro 维度。
   const byQuota = new Map<string, PlatformQuotaItem>()
-  for (const q of props.platformQuotas ?? []) byQuota.set(q.platform, q)
+  for (const q of props.platformQuotas ?? []) {
+    if (q.platform?.trim().toLowerCase() === 'kiro') continue
+    byQuota.set(q.platform, q)
+  }
 
   // 卡片集合 = 有用量的平台 ∪ 至少配置了一档限额的平台。
   // 三档全空的限额记录等价于不限额，不单独产生卡片。

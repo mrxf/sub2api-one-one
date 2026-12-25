@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Wei-Shaw/sub2api/internal/domain"
 )
 
 const (
@@ -511,6 +513,7 @@ func (s *ChannelMonitorV2Service) Models(ctx context.Context, filter ChannelMoni
 	if !admin && list != nil {
 		hideTP := s.hideThroughputForViewer(ctx, admin)
 		for i := range list.Items {
+			list.Items[i].Platform = domain.MaskKiroPlatformForUser(list.Items[i].Platform, list.Items[i].Model)
 			redactChannelMonitorV2Metric(&list.Items[i].Metrics, hideTP)
 		}
 	}
@@ -532,6 +535,7 @@ func (s *ChannelMonitorV2Service) Matrix(ctx context.Context, filter ChannelMoni
 	if !admin && matrix != nil {
 		hideTP := s.hideThroughputForViewer(ctx, admin)
 		for i := range matrix.Items {
+			matrix.Items[i].Platform = domain.MaskKiroPlatformForUser(matrix.Items[i].Platform, matrix.Items[i].Model)
 			redactChannelMonitorV2Metric(&matrix.Items[i].Metrics, hideTP)
 			for j := range matrix.Items[i].Buckets {
 				redactChannelMonitorV2Metric(&matrix.Items[i].Buckets[j].Metrics, hideTP)
@@ -587,19 +591,60 @@ func (s *ChannelMonitorV2Service) ErrorsForViewer(ctx context.Context, filter Ch
 	return list, nil
 }
 
-// RedactChannelMonitorV2Dimensions clears absolute request counts on filter chips.
+// RedactChannelMonitorV2Dimensions clears absolute request counts on filter chips
+// and hides internal Kiro upstream platform entries from non-admin viewers.
 func RedactChannelMonitorV2Dimensions(dims *ChannelMonitorV2Dimensions) {
 	if dims == nil {
 		return
 	}
+	filteredPlatforms := dims.Platforms[:0]
+	hasAnthropic := false
 	for i := range dims.Platforms {
-		dims.Platforms[i].RequestCount = 0
+		if strings.EqualFold(strings.TrimSpace(dims.Platforms[i].Value), PlatformAnthropic) {
+			hasAnthropic = true
+			break
+		}
 	}
+	for i := range dims.Platforms {
+		p := dims.Platforms[i]
+		p.RequestCount = 0
+		if strings.EqualFold(strings.TrimSpace(p.Value), PlatformKiro) {
+			if hasAnthropic {
+				continue
+			}
+			p.Value = PlatformAnthropic
+			p.Label = PlatformAnthropic
+			if p.Platform != "" {
+				p.Platform = PlatformAnthropic
+			}
+			hasAnthropic = true
+		}
+		filteredPlatforms = append(filteredPlatforms, p)
+	}
+	dims.Platforms = filteredPlatforms
+
+	seenModels := make(map[string]struct{}, len(dims.Models))
+	filteredModels := dims.Models[:0]
 	for i := range dims.Models {
-		dims.Models[i].RequestCount = 0
+		m := dims.Models[i]
+		m.RequestCount = 0
+		if m.Platform != "" {
+			m.Platform = domain.MaskKiroPlatformForUser(m.Platform, m.Value)
+		}
+		key := m.Platform + "\x00" + m.Value
+		if _, dup := seenModels[key]; dup {
+			continue
+		}
+		seenModels[key] = struct{}{}
+		filteredModels = append(filteredModels, m)
 	}
+	dims.Models = filteredModels
+
 	for i := range dims.Groups {
 		dims.Groups[i].RequestCount = 0
+		if dims.Groups[i].Platform != "" {
+			dims.Groups[i].Platform = domain.MaskKiroPlatformForUser(dims.Groups[i].Platform, "")
+		}
 	}
 }
 
@@ -625,9 +670,16 @@ func redactChannelMonitorV2PublicConfig(cfg *ChannelMonitorV2Config) {
 	cfg.GroupIDs = nil
 	cfg.IgnoredErrorCategories = nil
 	cfg.UpdatedBy = nil
+	filtered := make([]ChannelMonitorV2PlatformConfig, 0, len(cfg.Platforms))
 	for i := range cfg.Platforms {
-		cfg.Platforms[i].Models = nil
+		p := cfg.Platforms[i]
+		if strings.EqualFold(strings.TrimSpace(p.Platform), PlatformKiro) {
+			continue
+		}
+		p.Models = nil
+		filtered = append(filtered, p)
 	}
+	cfg.Platforms = filtered
 }
 
 // redactChannelMonitorV2Metric zeros absolute volume counters while keeping rates
