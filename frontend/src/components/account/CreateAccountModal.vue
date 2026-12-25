@@ -6740,7 +6740,12 @@ const ensureAntigravityMixedChannelConfirmed = async (onConfirm: () => Promise<v
     })
     return false
   } catch (error: any) {
-    appStore.showError(error.response?.data?.message || error.response?.data?.detail || t('admin.accounts.failedToCreate'))
+    appStore.showError(
+      error?.response?.data?.message ||
+        error?.response?.data?.detail ||
+        error?.message ||
+        t('admin.accounts.failedToCreate')
+    )
     return false
   }
 }
@@ -6792,9 +6797,12 @@ const submitCreateAccount = async (payload: CreateAccountRequest) => {
     emit('created')
     handleClose()
   } catch (error: any) {
-    if (error.response?.status === 409 && error.response?.data?.error === 'mixed_channel_warning' && needsMixedChannelCheck(form.platform)) {
+    const errStatus = error?.status ?? error?.response?.status
+    const errCode = error?.error ?? error?.response?.data?.error
+    const errMessage = error?.response?.data?.message ?? error?.message
+    if (errStatus === 409 && errCode === 'mixed_channel_warning' && needsMixedChannelCheck(form.platform)) {
       openMixedChannelDialog({
-        message: error.response?.data?.message,
+        message: errMessage,
         onConfirm: async () => {
           antigravityMixedChannelConfirmed.value = true
           await submitCreateAccount(payload)
@@ -6802,7 +6810,12 @@ const submitCreateAccount = async (payload: CreateAccountRequest) => {
       })
       return
     }
-    appStore.showError(error.response?.data?.message || error.response?.data?.detail || t('admin.accounts.failedToCreate'))
+    appStore.showError(
+      error?.response?.data?.message ||
+        error?.response?.data?.detail ||
+        error?.message ||
+        t('admin.accounts.failedToCreate')
+    )
   } finally {
     submitting.value = false
   }
@@ -8824,23 +8837,49 @@ const handleKiroImport = async () => {
 
   // Use batch import endpoint whenever importing multiple accounts, kiro-account-manager exports, or auto-syncing models without custom mapping
   if (!hasCustomModelRestriction || !isSingleNonBatch) {
-    const result = await kiroOAuth.importAccounts({
-      token_json: kiroTokenJson.value,
-      device_registration_json: kiroDeviceRegistrationJson.value || undefined,
-      name_prefix: form.name.trim() || undefined,
-      group_ids: form.group_ids,
-      proxy_id: form.proxy_id,
-      concurrency: form.concurrency,
-      priority: form.priority,
-      rate_multiplier: form.rate_multiplier,
-      mixed_scheduling: mixedScheduling.value,
-      sync_models: kiroSyncModelsOnImport.value
+    const canContinue = await ensureAntigravityMixedChannelConfirmed(async () => {
+      await handleKiroImport()
     })
-    if (!result) return
+    if (!canContinue) {
+      return
+    }
+    try {
+      const result = await kiroOAuth.importAccounts({
+        token_json: kiroTokenJson.value,
+        device_registration_json: kiroDeviceRegistrationJson.value || undefined,
+        name_prefix: form.name.trim() || undefined,
+        group_ids: form.group_ids,
+        proxy_id: form.proxy_id,
+        concurrency: form.concurrency,
+        priority: form.priority,
+        rate_multiplier: form.rate_multiplier,
+        mixed_scheduling: mixedScheduling.value,
+        sync_models: kiroSyncModelsOnImport.value,
+        confirm_mixed_channel_risk: antigravityMixedChannelConfirmed.value ? true : undefined
+      })
+      if (!result) return
 
-    if (result.created > 0) {
-      emit('created')
-      handleClose()
+      if (result.created > 0) {
+        emit('created')
+        handleClose()
+      } else if (result.failed > 0 && result.results?.[0]?.error) {
+        appStore.showError(result.results[0].error)
+      }
+    } catch (error: any) {
+      const errStatus = error?.status ?? error?.response?.status
+      const errCode = error?.error ?? error?.response?.data?.error
+      const errMessage = error?.response?.data?.message ?? error?.message
+      if (errStatus === 409 && errCode === 'mixed_channel_warning') {
+        openMixedChannelDialog({
+          message: errMessage,
+          onConfirm: async () => {
+            antigravityMixedChannelConfirmed.value = true
+            await handleKiroImport()
+          }
+        })
+        return
+      }
+      appStore.showError(errMessage || t('admin.accounts.failedToCreate'))
     }
     return
   }

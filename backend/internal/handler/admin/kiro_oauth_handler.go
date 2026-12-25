@@ -1,7 +1,9 @@
 package admin
 
 import (
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/Wei-Shaw/sub2api/internal/handler/dto"
@@ -193,16 +195,17 @@ func (h *KiroOAuthHandler) ParseImport(c *gin.Context) {
 }
 
 type KiroBatchImportAccountsRequest struct {
-	TokenJSON              string   `json:"token_json" binding:"required"`
-	DeviceRegistrationJSON string   `json:"device_registration_json"`
-	NamePrefix             string   `json:"name_prefix"`
-	GroupIDs               []int64  `json:"group_ids"`
-	ProxyID                *int64   `json:"proxy_id"`
-	Concurrency            int      `json:"concurrency"`
-	Priority               int      `json:"priority"`
-	RateMultiplier         *float64 `json:"rate_multiplier"`
-	MixedScheduling        bool     `json:"mixed_scheduling"`
-	SyncModels             bool     `json:"sync_models"`
+	TokenJSON               string   `json:"token_json" binding:"required"`
+	DeviceRegistrationJSON  string   `json:"device_registration_json"`
+	NamePrefix              string   `json:"name_prefix"`
+	GroupIDs                []int64  `json:"group_ids"`
+	ProxyID                 *int64   `json:"proxy_id"`
+	Concurrency             int      `json:"concurrency"`
+	Priority                int      `json:"priority"`
+	RateMultiplier          *float64 `json:"rate_multiplier"`
+	MixedScheduling         bool     `json:"mixed_scheduling"`
+	SyncModels              bool     `json:"sync_models"`
+	ConfirmMixedChannelRisk *bool    `json:"confirm_mixed_channel_risk"`
 }
 
 type KiroBatchImportItemResult struct {
@@ -244,6 +247,25 @@ func (h *KiroOAuthHandler) ImportAccounts(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+	skipMixedCheck := req.ConfirmMixedChannelRisk != nil && *req.ConfirmMixedChannelRisk
+	if !skipMixedCheck && len(req.GroupIDs) > 0 {
+		if mixedCheckErr := h.adminService.CheckMixedChannelRisk(ctx, 0, service.PlatformKiro, req.GroupIDs); mixedCheckErr != nil {
+			var mixedErr *service.MixedChannelError
+			if errors.As(mixedCheckErr, &mixedErr) {
+				c.JSON(http.StatusConflict, gin.H{
+					"error":   "mixed_channel_warning",
+					"message": mixedErr.Error(),
+					"details": gin.H{
+						"group_id":         mixedErr.GroupID,
+						"group_name":       mixedErr.GroupName,
+						"current_platform": mixedErr.CurrentPlatform,
+						"other_platform":   mixedErr.OtherPlatform,
+					},
+				})
+				return
+			}
+		}
+	}
 	results := make([]KiroBatchImportItemResult, 0, len(items))
 	createdCount := 0
 	for idx, item := range items {
@@ -275,16 +297,17 @@ func (h *KiroOAuthHandler) ImportAccounts(c *gin.Context) {
 		}
 
 		acc, createErr := h.adminService.CreateAccount(ctx, &service.CreateAccountInput{
-			Name:           name,
-			Platform:       service.PlatformKiro,
-			Type:           service.AccountTypeOAuth,
-			Credentials:    creds,
-			Extra:          extra,
-			ProxyID:        req.ProxyID,
-			Concurrency:    concurrency,
-			Priority:       priority,
-			GroupIDs:       req.GroupIDs,
-			RateMultiplier: req.RateMultiplier,
+			Name:                  name,
+			Platform:              service.PlatformKiro,
+			Type:                  service.AccountTypeOAuth,
+			Credentials:           creds,
+			Extra:                 extra,
+			ProxyID:               req.ProxyID,
+			Concurrency:           concurrency,
+			Priority:              priority,
+			GroupIDs:              req.GroupIDs,
+			RateMultiplier:        req.RateMultiplier,
+			SkipMixedChannelCheck: skipMixedCheck,
 		})
 		if createErr != nil {
 			results = append(results, KiroBatchImportItemResult{

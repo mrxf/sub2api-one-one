@@ -213,7 +213,16 @@ export function useKiroOAuth() {
     try {
       return await adminAPI.kiro.importAccounts(payload)
     } catch (err: any) {
-      error.value = err.response?.data?.detail || err.message || t('admin.accounts.oauth.authFailed')
+      const errStatus = err?.status ?? err?.response?.status
+      const errCode = err?.error ?? err?.response?.data?.error
+      if (errStatus === 409 && errCode === 'mixed_channel_warning') {
+        throw err
+      }
+      error.value =
+        err?.response?.data?.message ||
+        err?.response?.data?.detail ||
+        err?.message ||
+        t('admin.accounts.oauth.authFailed')
       appStore.showError(error.value)
       return null
     } finally {

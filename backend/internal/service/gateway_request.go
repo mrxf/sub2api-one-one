@@ -15,6 +15,7 @@ import (
 	"github.com/Wei-Shaw/sub2api/internal/domain"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/antigravity"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/claude"
+	kiropkg "github.com/Wei-Shaw/sub2api/internal/pkg/kiro"
 	"github.com/Wei-Shaw/sub2api/internal/pkg/logger"
 	"github.com/tidwall/gjson"
 	"github.com/tidwall/sjson"
@@ -1748,7 +1749,7 @@ func thinkingBlocksNeedFiltering(body []byte, alwaysThinking bool) (needs, decid
 					if alwaysThinking && typ == "redacted_thinking" && data.Type == gjson.String && data.Str != "" {
 						return true
 					}
-					if signature.Type == gjson.String && signature.Str != "" && signature.Str != antigravity.DummyThoughtSignature {
+					if signature.Type == gjson.String && signature.Str != "" && signature.Str != antigravity.DummyThoughtSignature && !kiropkg.IsSyntheticThinkingSignature(signature.Str) {
 						return true
 					}
 				}
@@ -1818,7 +1819,7 @@ func filterThinkingBlocksDecoded(body []byte, alwaysThinking bool) []byte {
 						}
 					}
 					signature, _ := blockMap["signature"].(string)
-					if signature != "" && signature != antigravity.DummyThoughtSignature {
+					if signature != "" && signature != antigravity.DummyThoughtSignature && !kiropkg.IsSyntheticThinkingSignature(signature) {
 						newContent = append(newContent, block)
 						continue
 					}
