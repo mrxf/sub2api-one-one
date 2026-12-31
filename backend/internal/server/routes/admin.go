@@ -117,6 +117,9 @@ func RegisterAdminRoutes(
 		// 定时测试计划
 		registerScheduledTestRoutes(admin, h)
 
+		// 公开评测画廊
+		registerBenchmarkGalleryAdminRoutes(admin, h)
+
 		// 渠道管理
 		registerChannelRoutes(admin, h)
 
@@ -135,6 +138,22 @@ func RegisterAdminRoutes(
 
 		// 操作审计日志
 		registerAuditLogRoutes(admin, h, stepUpAuth)
+	}
+}
+
+func registerBenchmarkGalleryAdminRoutes(admin *gin.RouterGroup, h *handler.Handlers) {
+	if h == nil || h.Admin == nil || h.Admin.BenchmarkGallery == nil {
+		return
+	}
+	benchmarks := admin.Group("/benchmarks")
+	{
+		benchmarks.GET("/tasks", h.Admin.BenchmarkGallery.ListTasks)
+		benchmarks.POST("/tasks", h.Admin.BenchmarkGallery.CreateTask)
+		benchmarks.PUT("/tasks/:id", h.Admin.BenchmarkGallery.UpdateTask)
+		benchmarks.DELETE("/tasks/:id", h.Admin.BenchmarkGallery.DeleteTask)
+		benchmarks.POST("/tasks/:id/run", h.Admin.BenchmarkGallery.RunTaskNow)
+		benchmarks.GET("/tasks/:id/results", h.Admin.BenchmarkGallery.ListTaskResults)
+		benchmarks.DELETE("/results/:id", h.Admin.BenchmarkGallery.DeleteResult)
 	}
 }
 

@@ -524,6 +524,7 @@ const adminNavItems = computed((): NavItem[] => {
     },
     { path: '/admin/subscriptions', label: t('nav.subscriptions'), icon: CreditCardIcon, hideInSimpleMode: true, featureFlag: flagSubscription },
     { path: '/admin/accounts', label: t('nav.accounts'), icon: GlobeIcon },
+    { path: '/admin/benchmarks', label: t('nav.benchmarks', '评测画廊'), icon: ChartIcon },
     { path: '/admin/plugins', label: t('nav.plugins'), icon: PluginIcon, featureFlag: flagPluginManagement },
     { path: '/admin/announcements', label: t('nav.announcements'), icon: BellIcon },
     { path: '/admin/proxies', label: t('nav.proxies'), icon: ServerIcon },
@@ -602,6 +603,7 @@ const adminDirectoryGroups = computed(() => {
     '/admin/groups',
     '/admin/subscriptions',
     '/admin/accounts',
+    '/admin/benchmarks',
     '/admin/channels',
     '/admin/proxies',
     '/admin/plugins',
@@ -621,7 +623,7 @@ const adminDirectoryGroups = computed(() => {
   const groups = [
     { key: 'overview', label: t('nav.dirGroups.overview'), items: pick(['/admin/dashboard', '/admin/ops', '/admin/usage']) },
     { key: 'users', label: t('nav.dirGroups.users'), items: pick(['/admin/users', '/admin/groups', '/admin/subscriptions']) },
-    { key: 'resources', label: t('nav.dirGroups.resources'), items: pick(['/admin/accounts', '/admin/channels', '/admin/proxies', '/admin/plugins', '/keys', '/settings/mcp']) },
+    { key: 'resources', label: t('nav.dirGroups.resources'), items: pick(['/admin/accounts', '/admin/benchmarks', '/admin/channels', '/admin/proxies', '/admin/plugins', '/keys', '/settings/mcp']) },
     { key: 'commerce', label: t('nav.dirGroups.commerce'), items: pick(['/admin/orders', '/admin/redeem', '/admin/promo-codes', '/admin/affiliates']) },
     { key: 'system', label: t('nav.dirGroups.system'), items: pick(['/admin/security-audit', '/admin/audit-logs', '/admin/announcements', '/admin/settings']) },
     { key: 'custom', label: t('nav.dirGroups.custom'), items: customItems }

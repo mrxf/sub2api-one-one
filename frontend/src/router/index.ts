@@ -185,6 +185,15 @@ const routes: RouteRecordRaw[] = [
       titleKey: 'modelPlaza.title'
     }
   },
+  {
+    path: '/gallery',
+    name: 'BenchmarkGallery',
+    component: () => import('@/views/public/BenchmarkGalleryView.vue'),
+    meta: {
+      requiresAuth: false,
+      title: 'Benchmark Gallery'
+    }
+  },
 
   // ==================== User Routes ====================
   {
@@ -558,6 +567,16 @@ const routes: RouteRecordRaw[] = [
       title: 'Account Management',
       titleKey: 'admin.accounts.title',
       descriptionKey: 'admin.accounts.description'
+    }
+  },
+  {
+    path: '/admin/benchmarks',
+    name: 'AdminBenchmarks',
+    component: () => import('@/views/admin/BenchmarksView.vue'),
+    meta: {
+      requiresAuth: true,
+      requiresAdmin: true,
+      title: 'Benchmark Gallery'
     }
   },
   {

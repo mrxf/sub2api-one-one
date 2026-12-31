@@ -67,12 +67,15 @@ type TestEvent struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// AccountTestOptions carries optional media for admin connectivity tests.
+// AccountTestOptions carries optional media or benchmark parameters for admin tests.
 // ImageDataURL / AudioDataURL are full data URLs (data:<mime>;base64,...).
 type AccountTestOptions struct {
-	ImageDataURL string
-	AudioDataURL string
+	ImageDataURL    string
+	AudioDataURL    string
+	ReasoningEffort string
 }
+
+const accountTestReasoningEffortKey = "_account_test_reasoning_effort"
 
 func firstAccountTestOptions(opts []AccountTestOptions) AccountTestOptions {
 	if len(opts) == 0 {
@@ -374,6 +377,9 @@ func (s *AccountTestService) TestAccountConnection(c *gin.Context, accountID int
 	initAccountTestLogger(c, accountID, modelID, mode)
 	ctx := c.Request.Context()
 	testOpts := firstAccountTestOptions(opts)
+	if effort := strings.TrimSpace(testOpts.ReasoningEffort); effort != "" {
+		c.Set(accountTestReasoningEffortKey, effort)
+	}
 
 	// Get account
 	account, err := s.accountRepo.GetByID(ctx, accountID)
@@ -1133,7 +1139,8 @@ func (s *AccountTestService) testOpenAIAccountConnection(c *gin.Context, account
 	if isOAuth {
 		upstreamTestModelID = normalizeOpenAIModelForUpstream(credentialAccount, testModelID)
 	}
-	payload := createOpenAITestPayload(upstreamTestModelID, isOAuth)
+	reasoningEffort := strings.TrimSpace(c.GetString(accountTestReasoningEffortKey))
+	payload := createOpenAITestPayloadWithOptions(upstreamTestModelID, isOAuth, prompt, reasoningEffort)
 	payloadBytes, _ := json.Marshal(payload)
 
 	// Send test_start event once. A task-invalid Agent Identity response may
@@ -3026,6 +3033,15 @@ func (s *AccountTestService) processGeminiStream(c *gin.Context, body io.Reader)
 
 // createOpenAITestPayload creates a test payload for OpenAI Responses API
 func createOpenAITestPayload(modelID string, isOAuth bool) map[string]any {
+	return createOpenAITestPayloadWithOptions(modelID, isOAuth, "", "")
+}
+
+func createOpenAITestPayloadWithOptions(modelID string, isOAuth bool, prompt string, reasoningEffort string) map[string]any {
+	testPrompt := strings.TrimSpace(prompt)
+	if testPrompt == "" {
+		testPrompt = "hi"
+	}
+
 	payload := map[string]any{
 		"model": modelID,
 		"input": []map[string]any{
@@ -3034,7 +3050,7 @@ func createOpenAITestPayload(modelID string, isOAuth bool) map[string]any {
 				"content": []map[string]any{
 					{
 						"type": "input_text",
-						"text": "hi",
+						"text": testPrompt,
 					},
 				},
 			},
@@ -3049,6 +3065,12 @@ func createOpenAITestPayload(modelID string, isOAuth bool) map[string]any {
 
 	// All accounts require instructions for Responses API
 	payload["instructions"] = openai.DefaultInstructions
+
+	if effort := strings.TrimSpace(reasoningEffort); effort != "" {
+		payload["reasoning"] = map[string]any{
+			"effort": effort,
+		}
+	}
 
 	return payload
 }
@@ -3247,7 +3269,16 @@ func (s *AccountTestService) processOpenAIStream(c *gin.Context, body io.Reader)
 				s.sendEvent(c, TestEvent{Type: "content", Text: delta})
 			}
 		case "response.completed", "response.done":
-			s.sendEvent(c, TestEvent{Type: "test_complete", Success: true})
+			completeEvent := TestEvent{Type: "test_complete", Success: true}
+			if responseData, ok := data["response"].(map[string]any); ok {
+				if actualModel, ok := responseData["model"].(string); ok && strings.TrimSpace(actualModel) != "" {
+					completeEvent.Model = strings.TrimSpace(actualModel)
+				}
+				if usageData, ok := responseData["usage"].(map[string]any); ok {
+					completeEvent.Data = extractOpenAIResponseUsageSummary(usageData)
+				}
+			}
+			s.sendEvent(c, completeEvent)
 			return nil
 		case "response.failed":
 			errorMsg := "OpenAI response failed"
@@ -3606,3 +3637,137 @@ func parseTestSSEOutput(body string) (responseText, errMsg string) {
 	responseText = strings.Join(texts, "")
 	return
 }
+
+// BenchmarkRunOutput captures the raw output and metadata of a background benchmark execution.
+type BenchmarkRunOutput struct {
+	Status          string
+	ResponseText    string
+	ActualModel     string
+	InputTokens     int
+	OutputTokens    int
+	ReasoningTokens int
+	ErrorMessage    string
+	LatencyMs       int64
+	StartedAt       time.Time
+	FinishedAt      time.Time
+}
+
+// RunBenchmarkBackground executes a custom-prompt account test in-memory for Benchmark Gallery.
+func (s *AccountTestService) RunBenchmarkBackground(
+	ctx context.Context,
+	accountID int64,
+	modelID string,
+	prompt string,
+	reasoningEffort string,
+) (*BenchmarkRunOutput, error) {
+	startedAt := time.Now()
+
+	w := httptest.NewRecorder()
+	ginCtx, _ := gin.CreateTestContext(w)
+	ginCtx.Request = (&http.Request{}).WithContext(ctx)
+	ginCtx.Set(accountTestBackgroundKey, true)
+
+	testErr := s.TestAccountConnection(
+		ginCtx,
+		accountID,
+		modelID,
+		prompt,
+		AccountTestModeDefault,
+		AccountTestOptions{ReasoningEffort: strings.TrimSpace(reasoningEffort)},
+	)
+
+	finishedAt := time.Now()
+	out := parseBenchmarkSSEOutput(w.Body.String())
+	out.StartedAt = startedAt
+	out.FinishedAt = finishedAt
+	out.LatencyMs = finishedAt.Sub(startedAt).Milliseconds()
+	out.Status = BenchmarkStatusSuccess
+	if testErr != nil || out.ErrorMessage != "" {
+		out.Status = BenchmarkStatusFailed
+		if out.ErrorMessage == "" && testErr != nil {
+			out.ErrorMessage = testErr.Error()
+		}
+	}
+	return out, nil
+}
+
+func parseBenchmarkSSEOutput(body string) *BenchmarkRunOutput {
+	out := &BenchmarkRunOutput{}
+	var texts []string
+	for _, line := range strings.Split(body, "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "data: ") {
+			continue
+		}
+		jsonStr := strings.TrimPrefix(line, "data: ")
+		var event TestEvent
+		if err := json.Unmarshal([]byte(jsonStr), &event); err != nil {
+			continue
+		}
+		switch event.Type {
+		case "test_start":
+			if out.ActualModel == "" && strings.TrimSpace(event.Model) != "" {
+				out.ActualModel = strings.TrimSpace(event.Model)
+			}
+		case "content":
+			if event.Text != "" {
+				texts = append(texts, event.Text)
+			}
+		case "test_complete":
+			if strings.TrimSpace(event.Model) != "" {
+				out.ActualModel = strings.TrimSpace(event.Model)
+			}
+			if dataMap, ok := event.Data.(map[string]any); ok {
+				out.InputTokens = jsonNumberToInt(dataMap["input_tokens"])
+				out.OutputTokens = jsonNumberToInt(dataMap["output_tokens"])
+				out.ReasoningTokens = jsonNumberToInt(dataMap["reasoning_tokens"])
+			}
+		case "error":
+			out.ErrorMessage = event.Error
+		}
+	}
+	out.ResponseText = strings.Join(texts, "")
+	return out
+}
+
+func extractOpenAIResponseUsageSummary(usage map[string]any) map[string]any {
+	inputTokens := jsonNumberToInt(usage["input_tokens"])
+	if inputTokens == 0 {
+		inputTokens = jsonNumberToInt(usage["prompt_tokens"])
+	}
+	outputTokens := jsonNumberToInt(usage["output_tokens"])
+	if outputTokens == 0 {
+		outputTokens = jsonNumberToInt(usage["completion_tokens"])
+	}
+	reasoningTokens := 0
+	if details, ok := usage["output_tokens_details"].(map[string]any); ok {
+		reasoningTokens = jsonNumberToInt(details["reasoning_tokens"])
+	}
+	if reasoningTokens == 0 {
+		if details, ok := usage["completion_tokens_details"].(map[string]any); ok {
+			reasoningTokens = jsonNumberToInt(details["reasoning_tokens"])
+		}
+	}
+	return map[string]any{
+		"input_tokens":     inputTokens,
+		"output_tokens":    outputTokens,
+		"reasoning_tokens": reasoningTokens,
+	}
+}
+
+func jsonNumberToInt(v any) int {
+	switch n := v.(type) {
+	case float64:
+		return int(n)
+	case int:
+		return n
+	case int64:
+		return int(n)
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return int(i)
+		}
+	}
+	return 0
+}
+

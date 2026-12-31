@@ -771,6 +771,26 @@ func ProvideScheduledTestRunnerService(
 	return svc
 }
 
+// ProvideBenchmarkGalleryService creates BenchmarkGalleryService.
+func ProvideBenchmarkGalleryService(
+	taskRepo BenchmarkTaskRepository,
+	resultRepo BenchmarkResultRepository,
+	accountTestSvc *AccountTestService,
+) *BenchmarkGalleryService {
+	return NewBenchmarkGalleryService(taskRepo, resultRepo, accountTestSvc)
+}
+
+// ProvideBenchmarkGalleryRunnerService creates and starts BenchmarkGalleryRunnerService.
+func ProvideBenchmarkGalleryRunnerService(
+	taskRepo BenchmarkTaskRepository,
+	gallerySvc *BenchmarkGalleryService,
+	cfg *config.Config,
+) *BenchmarkGalleryRunnerService {
+	svc := NewBenchmarkGalleryRunnerService(taskRepo, gallerySvc, cfg)
+	svc.Start()
+	return svc
+}
+
 // ProvideOpsScheduledReportService creates and starts OpsScheduledReportService.
 func ProvideOpsScheduledReportService(
 	opsService *OpsService,
@@ -1078,6 +1098,8 @@ var ProviderSet = wire.NewSet(
 	ProvideIdempotencyCleanupService,
 	ProvideScheduledTestService,
 	ProvideScheduledTestRunnerService,
+	ProvideBenchmarkGalleryService,
+	ProvideBenchmarkGalleryRunnerService,
 	NewGroupCapacityService,
 	NewChannelService,
 	wire.Bind(new(ChannelCacheInvalidator), new(*ChannelService)),
